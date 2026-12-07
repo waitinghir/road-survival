@@ -1,6 +1,8 @@
 // ===== LEVELS =====
 // map legend: # building  . 騎樓/sidewalk  ^ step (people can climb it, strollers can't)  P shopfront nook
-// r road  I junction  Z zebra  X no-scooter lane  M scooter lane  W left-turn box  G goal  ~ river
+// r road  I junction  Z zebra  X no-scooter lane  M scooter lane  W left-turn box (待轉區)  G goal  ~ river
+// lane options: speed (cells per turn), kind 'car'|'moto', msg (which crash message; msgJunction if the hit is inside the junction), npc (a rider turning left with you)
+// level option box: { dir, axis } = scooters in the 待轉區 move off in `dir` only when the `axis` light is green
 // fixed: s/S parked scooter  c/C parked car.  pushable: n shop sign  u potted plant  b trash bin  o/q cone  B stroller
 const LEVELS = [
   {
@@ -66,32 +68,41 @@ const LEVELS = [
   {
     id: 4, who: 'rider', name: '二段式左轉', goal: '家',
     issue: '禁行機車與兩段式左轉',
-    intro: '你騎機車往北，要在路口左轉回家。內側是禁行機車道，外側又有違停；路口不准直接左轉，得先騎進右前方的待轉區。',
-    tip: '三角錐推得動。在路口裡左轉或迴轉會被開單，紅燈進路口也會。待轉區裡車子會等你。',
-    fact: '兩段式左轉是為了讓機車不必切到內側車道左轉，但在車少、車道少的路口，常讓騎士多等一輪紅燈。',
+    intro: '你騎機車往北，要在路口左轉回家。這個路口規定機車兩段式左轉：先靠到最右邊、直行進右前方的待轉區，等橫向綠燈再往左走。最內側是禁行機車道，中間車道的汽車和外側的機車都比你快，路肩又擺滿施工三角錐。',
+    tip: '停在車道上，後面的車會撞上來，先把三角錐推上人行道，路肩才有地方躲。待轉區只停得下兩台，滿了就進不去；卡在路口的話，右轉車會從你旁邊切過。',
+    fact: '兩段式左轉要機車先靠右再進待轉區，途中得切過直行車流；尖峰時待轉區常常擠滿，後到的機車只好停在路口邊，暴露在右轉車和橫向車流前。',
     facing: 'up',
     map: [
-      '#####.rXr.####',
-      '#####.rXr.####',
-      '#G###.rXr.####',
-      'rrrrrrIIIWrrrr',
-      'rrrrrrIIIrrrrr',
-      '#####.rXr.####',
-      '#####.rXrr####',
-      '#####.rXro####',
-      '#####.rXcr####',
-      '#####.rXrr####',
-      '#####.rXr.####',
-      '#####.rX@.####',
+      '####.rXrr.####',
+      '####.rXrr.####',
+      '#G##.rXrr.####',
+      'rrrrrIIIIWWrrr',
+      'rrrrrIIIIIrrrr',
+      '####.rXrrr.###',
+      '####.rXrrr.###',
+      '####.rXrro.###',
+      '####.rXrro.###',
+      '####.rXrro.###',
+      '####.rXrro.###',
+      '####.rXrrr.###',
+      '####.rX@rr.###',
     ],
+    // scooters in the 待轉區 face west and leave when the east-west light turns green
+    box: { dir: 'left', axis: 'h' },
     lanes: [
-      { path: [[6, 0], [6, 11]], spawn: '100100' },
-      { path: [[7, 11], [7, 0]], spawn: '1010' },
-      { path: [[13, 3], [0, 3]], spawn: '1001' },
-      { path: [[0, 4], [13, 4]], spawn: '10010' },
+      { path: [[5, 0], [5, 12]], spawn: '1000000', msg: 'oncoming' },
+      { path: [[6, 12], [6, 0]], spawn: '0001000', speed: 2 },
+      { path: [[7, 12], [7, 0]], spawn: '1000000', speed: 2, msg: 'behind' },
+      { path: [[7, 12], [7, 4], [13, 4]], spawn: '0000001', msg: 'behind', msgJunction: 'rightturn' },
+      { path: [[8, 12], [8, 0]], spawn: '100', speed: 2, kind: 'moto', msg: 'behind' },
+      // other riders turning left: they move onto the shoulder and fill the 待轉區 (back cell first)
+      { path: [[8, 12], [8, 6], [9, 6], [9, 3], [10, 3], [0, 3]], spawn: '00000100000000', kind: 'moto', npc: true, msg: 'behind' },
+      { path: [[8, 12], [8, 6], [9, 6], [9, 3], [0, 3]], spawn: '00000010000000', kind: 'moto', npc: true, msg: 'behind' },
+      { path: [[13, 3], [0, 3]], spawn: '1000000', msg: 'cross' },
+      { path: [[0, 4], [13, 4]], spawn: '1000000', speed: 2, msg: 'cross' },
     ],
-    light: { g: 7, r: 2 },
-    signals: [{ x: 9, y: 5, axis: 'v' }, { x: 10, y: 2, axis: 'h' }],
+    light: { g: 6, r: 1 },
+    signals: [{ x: 10, y: 6, axis: 'v' }, { x: 11, y: 2, axis: 'h' }],
   },
   {
     id: 5, who: 'rider', name: '機車專用道過橋', goal: '公司',

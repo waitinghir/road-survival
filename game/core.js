@@ -39,7 +39,7 @@ function parseLevel(def) {
       if (i === 0) cells.push([x, y]);
       while (x !== x2 || y !== y2) { x += dx; y += dy; cells.push([x, y]); }
     }
-    return { cells, spawn: ln.spawn, kind: ln.kind || 'car', speed: ln.speed || 1, id: li };
+    return { cells, spawn: ln.spawn, kind: ln.kind || 'car', speed: ln.speed || 1, msg: ln.msg || ln.kind || 'car', msgJunction: ln.msgJunction, npc: !!ln.npc, id: li };
   });
   const laneCell = new Set();
   lanes.forEach(l => l.cells.forEach(([x, y]) => laneCell.add(x + ',' + y)));
@@ -59,6 +59,7 @@ function lightAt(L, tick) {
 }
 
 let CAR_ID = 1;
+function dirOf(a, b) { return b[0] > a[0] ? 'right' : b[0] < a[0] ? 'left' : b[1] > a[1] ? 'down' : 'up'; }
 function carCell(L, c) { return L.lanes[c.lane].cells[c.i]; }
 
 function trafficTick(L, s, withPlayer) {
@@ -77,15 +78,14 @@ function trafficTick(L, s, withPlayer) {
       if (c.i === lane.cells.length - 1) { occ.delete(cur.join(',')); c.gone = true; continue; }
       const n = lane.cells[c.i + 1], nk = n.join(',');
       const curT = tileAt(L, cur[0], cur[1]), nT = tileAt(L, n[0], n[1]);
-      if (!JUNCTION.has(curT) && JUNCTION.has(nT)) {
-        const axis = n[0] !== cur[0] ? 'h' : 'v';
-        if (lt[axis] !== 'g') continue;
-      }
+      const axis = n[0] !== cur[0] ? 'h' : 'v';
+      if (!JUNCTION.has(curT) && JUNCTION.has(nT) && lt[axis] !== 'g') continue;
+      // scooters waiting in the 待轉區 leave only when the cross street turns green
+      if (curT === 'W' && L.box && dirOf(cur, n) === L.box.dir && lt[L.box.axis] !== 'g') continue;
       if (occ.has(nk) || pushSet.has(nk) || parkSet.has(nk)) continue;
-      if (withPlayer && s.p.x === n[0] && s.p.y === n[1]) {
-        if (nT === 'W') continue; // 待轉區 is safe
-        if (s.status === 'play') { s.status = 'crash'; s.msg = lane.kind; }
-      }
+      // traffic waits behind whoever is parked in the 待轉區 (also when previewing)
+      if (nT === 'W' && s.p.x === n[0] && s.p.y === n[1]) continue;
+      if (withPlayer && s.p.x === n[0] && s.p.y === n[1] && s.status === 'play') { s.status = 'crash'; s.msg = (JUNCTION.has(nT) && lane.msgJunction) || lane.msg; }
       if (withPlayer && pram && pram.x === n[0] && pram.y === n[1] && s.status === 'play') { s.status = 'crash'; s.msg = 'stroller'; }
       occ.delete(cur.join(',')); occ.add(nk); c.i++;
     }
@@ -99,7 +99,7 @@ function trafficTick(L, s, withPlayer) {
       if (!occ.has(k)) {
         s.cars.push({ lane: lane.id, i: 0, id: CAR_ID++ }); occ.add(k);
         // a car driving in from off the map hits whoever stands at the edge
-        if (onPlayer && s.status === 'play') { s.status = 'crash'; s.msg = lane.kind; }
+        if (onPlayer && s.status === 'play') { s.status = 'crash'; s.msg = lane.msg; }
         if (withPlayer && pram && pram.x === lane.cells[0][0] && pram.y === lane.cells[0][1] && s.status === 'play') { s.status = 'crash'; s.msg = 'stroller'; }
       }
     }
@@ -130,6 +130,9 @@ function step(L, s0, dir) {
     const t = tileAt(L, nx, ny);
     const ok = rider ? RIDER_OK : PED_OK;
     if (!ok.has(t)) return null;
+    // a scooter can't ride backwards; it can only turn around while parked in the 待轉區
+    // (in a junction, a U-turn is a ticket, handled below)
+    if (rider && dir === BACK_OF[s.p.f] && fromT !== 'W' && fromT !== 'I') return null;
     if (L.parked.some(p => p.x === nx && p.y === ny)) return null;
     const carHere = s.cars.some(c => { const [cx, cy] = carCell(L, c); return cx === nx && cy === ny; });
     if (carHere) return null;
@@ -223,5 +226,5 @@ function solve(L, maxDepth = 80, limit = 400000) {
   return { steps: -1, explored: seen.size };
 }
 
-if (typeof module !== 'undefined') module.exports = { dangerTimeline, dangerCells, parseLevel, initState, step, solve, lightAt, tileAt, carCell };
+if (typeof module !== 'undefined') module.exports = { stateKey, dirOf, dangerTimeline, dangerCells, parseLevel, initState, step, solve, lightAt, tileAt, carCell };
 // ===== END CORE =====

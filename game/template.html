@@ -139,6 +139,10 @@ const FAIL = {
   moto: ['叭叭！', '被機車撞了。'],
   nomoto: ['嗶嗶！罰單', '騎上了禁行機車道。外側車道被擋住也不行。'],
   leftturn: ['嗶嗶！罰單', '在路口裡直接左轉或迴轉。要先進待轉區，等橫向綠燈再直行。'],
+  behind: ['叭叭——！', '被後面直行的車撞了。他們比你快，停在車道上就會被追撞；先找路肩的空位躲。'],
+  rightturn: ['叭——！', '右轉車從旁邊切過來了。待轉區滿了的時候，別卡在路口等。'],
+  cross: ['叭——！', '橫向的車開過來了。橫向綠燈一亮，車子就會衝進路口。'],
+  oncoming: ['叭——！', '被對向直行的車撞了。'],
   redlight: ['嗶嗶！罰單', '燈號還沒轉綠就進了路口。'],
   stroller: ['叭——！', '嬰兒車在馬路上被車撞了。推下馬路前，先看清楚紅框。'],
 };
@@ -190,7 +194,7 @@ function renderInfo() {
   ];
   const t = new Set(L.tiles.flat());
   if (t.has('X')) lg.push(['#8a6f8c', '禁行機車道：騎上去就開單']);
-  if (t.has('W')) lg.push(['#ffffff', '機車待轉區：車子會等你']);
+  if (t.has('W')) lg.push(['#ffffff', '機車待轉區：停進去車子會等你，但格子被其他機車佔滿就進不去']);
   if (t.has('M')) lg.push(['#5ea47a', '機車專用道']);
   if (t.has('P')) lg.push(['#fff1c9', '店門口空位：雜物可以推進去']);
   if (t.has('^')) lg.push(['linear-gradient(90deg,#c98a63 0 4px,#dca27a 4px 8px,#ffeedd 8px 16px,#dca27a 16px 20px,#c98a63 20px)', '台階：人跨得過，嬰兒車過不去']);
@@ -521,6 +525,16 @@ function drawPed(X, Y, dir, t, z0 = 0) {
     ctx.fillStyle = 'rgba(255,120,120,.5)'; ctx.beginPath(); ctx.arc(cx - 7 + ex, hy + 6, 2.5, 0, 7); ctx.arc(cx + 7 + ex, hy + 6, 2.5, 0, 7); ctx.fill(); }
   shine(cx - 12, hy - 12, 24, 24);
 }
+function drawTraffic(X, Y, col, dir, helmet) {
+  drawScooter(X, Y, col, dir);
+  const cx = X + CS / 2, cy = Y + CS / 2;
+  const off = { up: [0, 4], down: [0, -4], left: [4, 0], right: [-4, 0] }[dir] || [0, 0];
+  const hx = cx + off[0], hy = cy + off[1] - 12;
+  rr(hx - 8, hy + 5, 16, 12, 6); ctx.fillStyle = '#6b7088'; ctx.fill();
+  ctx.beginPath(); ctx.arc(hx, hy, 9.5, 0, Math.PI * 2); ctx.fillStyle = helmet; ctx.fill();
+  ctx.fillStyle = 'rgba(45,53,72,.7)'; const vx = { left: -5, right: 5 }[dir] || 0, vy = { up: -5, down: 4 }[dir] || 0;
+  ctx.beginPath(); ctx.ellipse(hx + vx, hy + vy, vx ? 3.5 : 6, vx ? 6 : 3.5, 0, 0, Math.PI * 2); ctx.fill();
+}
 function drawRider(X, Y, dir, t) {
   drawScooter(X, Y, '#ff7a59', dir, 0, true);
   const cx = X + CS / 2, cy = Y + CS / 2;
@@ -591,6 +605,8 @@ function frame(t) {
     const STYLE = { 1: ['255,80,70', .22 + .18 * pulse, .9], 2: ['255,150,60', .2, .7], 3: ['255,205,70', .16, .55] };
     for (const [key, kk] of dangerMap) {
       const [x, y] = key.split(',').map(Number);
+      // a rider can never stand on the no-scooter lane, so marking it is only noise
+      if (L.who === 'rider' && L.tiles[y][x] === 'X') continue;
       const [c, fa, sa] = STYLE[kk];
       rr(px(x) + 5, py(y) + 5, CS - 10, CS - 10, 12);
       ctx.fillStyle = `rgba(${c},${fa})`; ctx.fill();
@@ -625,15 +641,17 @@ function frame(t) {
       else { const d = carDir(lane, 0); fx0 = cx1 - (d === 'right' ? 1 : d === 'left' ? -1 : 0); fy0 = cy1 - (d === 'down' ? 1 : d === 'up' ? -1 : 0); }
       x = fx0 + (cx1 - fx0) * k; y = fy0 + (cy1 - fy0) * k;
     }
-    const col = lane.kind === 'moto' ? '#9ad0ff' : COLORS.carCols[c.id % COLORS.carCols.length];
-    const dir = carDir(lane, c.i);
-    items.push({ y, fn: () => lane.kind === 'moto' ? drawScooter(px(x), py(y), col, dir) : drawCar(px(x), py(y), col, dir) });
+    const col = lane.kind === 'moto' ? (lane.npc ? '#c9b3ff' : '#9ad0ff') : COLORS.carCols[c.id % COLORS.carCols.length];
+    // scooters parked in the 待轉區 face where they are about to go
+    let dir = carDir(lane, c.i);
+    if (L.box && L.tiles[cy1][cx1] === 'W') dir = L.box.dir;
+    items.push({ y, fn: () => lane.kind === 'moto' ? drawTraffic(px(x), py(y), col, dir, lane.npc ? '#ffffff' : '#4a5470') : drawCar(px(x), py(y), col, dir) });
   }
   // cars that just left the map: let them slide off
   if (anim) for (const pc of prev.cars) if (!S.cars.some(c => c.id === pc.id)) {
     const lane = L.lanes[pc.lane]; const [x0, y0] = lane.cells[pc.i]; const d = carDir(lane, pc.i);
     const x = x0 + (d === 'right' ? 1 : d === 'left' ? -1 : 0) * k * lane.speed, y = y0 + (d === 'down' ? 1 : d === 'up' ? -1 : 0) * k * lane.speed;
-    items.push({ y, fn: () => drawCar(px(x), py(y), COLORS.carCols[pc.id % COLORS.carCols.length], d) });
+    items.push({ y, fn: () => lane.kind === 'moto' ? drawTraffic(px(x), py(y), lane.npc ? '#c9b3ff' : '#9ad0ff', d, lane.npc ? '#ffffff' : '#4a5470') : drawCar(px(x), py(y), COLORS.carCols[pc.id % COLORS.carCols.length], d) });
   }
   // player
   let ppx = S.p.x, ppy = S.p.y;

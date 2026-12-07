@@ -168,7 +168,7 @@ function parseLevel(def) {
       if (i === 0) cells.push([x, y]);
       while (x !== x2 || y !== y2) { x += dx; y += dy; cells.push([x, y]); }
     }
-    return { cells, spawn: ln.spawn, kind: ln.kind || 'car', speed: ln.speed || 1, id: li };
+    return { cells, spawn: ln.spawn, kind: ln.kind || 'car', speed: ln.speed || 1, msg: ln.msg || ln.kind || 'car', msgJunction: ln.msgJunction, npc: !!ln.npc, id: li };
   });
   const laneCell = new Set();
   lanes.forEach(l => l.cells.forEach(([x, y]) => laneCell.add(x + ',' + y)));
@@ -188,6 +188,7 @@ function lightAt(L, tick) {
 }
 
 let CAR_ID = 1;
+function dirOf(a, b) { return b[0] > a[0] ? 'right' : b[0] < a[0] ? 'left' : b[1] > a[1] ? 'down' : 'up'; }
 function carCell(L, c) { return L.lanes[c.lane].cells[c.i]; }
 
 function trafficTick(L, s, withPlayer) {
@@ -206,15 +207,14 @@ function trafficTick(L, s, withPlayer) {
       if (c.i === lane.cells.length - 1) { occ.delete(cur.join(',')); c.gone = true; continue; }
       const n = lane.cells[c.i + 1], nk = n.join(',');
       const curT = tileAt(L, cur[0], cur[1]), nT = tileAt(L, n[0], n[1]);
-      if (!JUNCTION.has(curT) && JUNCTION.has(nT)) {
-        const axis = n[0] !== cur[0] ? 'h' : 'v';
-        if (lt[axis] !== 'g') continue;
-      }
+      const axis = n[0] !== cur[0] ? 'h' : 'v';
+      if (!JUNCTION.has(curT) && JUNCTION.has(nT) && lt[axis] !== 'g') continue;
+      // scooters waiting in the 待轉區 leave only when the cross street turns green
+      if (curT === 'W' && L.box && dirOf(cur, n) === L.box.dir && lt[L.box.axis] !== 'g') continue;
       if (occ.has(nk) || pushSet.has(nk) || parkSet.has(nk)) continue;
-      if (withPlayer && s.p.x === n[0] && s.p.y === n[1]) {
-        if (nT === 'W') continue; // 待轉區 is safe
-        if (s.status === 'play') { s.status = 'crash'; s.msg = lane.kind; }
-      }
+      // traffic waits behind whoever is parked in the 待轉區 (also when previewing)
+      if (nT === 'W' && s.p.x === n[0] && s.p.y === n[1]) continue;
+      if (withPlayer && s.p.x === n[0] && s.p.y === n[1] && s.status === 'play') { s.status = 'crash'; s.msg = (JUNCTION.has(nT) && lane.msgJunction) || lane.msg; }
       if (withPlayer && pram && pram.x === n[0] && pram.y === n[1] && s.status === 'play') { s.status = 'crash'; s.msg = 'stroller'; }
       occ.delete(cur.join(',')); occ.add(nk); c.i++;
     }
@@ -228,7 +228,7 @@ function trafficTick(L, s, withPlayer) {
       if (!occ.has(k)) {
         s.cars.push({ lane: lane.id, i: 0, id: CAR_ID++ }); occ.add(k);
         // a car driving in from off the map hits whoever stands at the edge
-        if (onPlayer && s.status === 'play') { s.status = 'crash'; s.msg = lane.kind; }
+        if (onPlayer && s.status === 'play') { s.status = 'crash'; s.msg = lane.msg; }
         if (withPlayer && pram && pram.x === lane.cells[0][0] && pram.y === lane.cells[0][1] && s.status === 'play') { s.status = 'crash'; s.msg = 'stroller'; }
       }
     }
@@ -259,6 +259,9 @@ function step(L, s0, dir) {
     const t = tileAt(L, nx, ny);
     const ok = rider ? RIDER_OK : PED_OK;
     if (!ok.has(t)) return null;
+    // a scooter can't ride backwards; it can only turn around while parked in the 待轉區
+    // (in a junction, a U-turn is a ticket, handled below)
+    if (rider && dir === BACK_OF[s.p.f] && fromT !== 'W' && fromT !== 'I') return null;
     if (L.parked.some(p => p.x === nx && p.y === ny)) return null;
     const carHere = s.cars.some(c => { const [cx, cy] = carCell(L, c); return cx === nx && cy === ny; });
     if (carHere) return null;
@@ -356,7 +359,9 @@ function solve(L, maxDepth = 80, limit = 400000) {
 
 // ===== LEVELS =====
 // map legend: # building  . 騎樓/sidewalk  ^ step (people can climb it, strollers can't)  P shopfront nook
-// r road  I junction  Z zebra  X no-scooter lane  M scooter lane  W left-turn box  G goal  ~ river
+// r road  I junction  Z zebra  X no-scooter lane  M scooter lane  W left-turn box (待轉區)  G goal  ~ river
+// lane options: speed (cells per turn), kind 'car'|'moto', msg (which crash message; msgJunction if the hit is inside the junction), npc (a rider turning left with you)
+// level option box: { dir, axis } = scooters in the 待轉區 move off in `dir` only when the `axis` light is green
 // fixed: s/S parked scooter  c/C parked car.  pushable: n shop sign  u potted plant  b trash bin  o/q cone  B stroller
 const LEVELS = [
   {
@@ -422,32 +427,41 @@ const LEVELS = [
   {
     id: 4, who: 'rider', name: '二段式左轉', goal: '家',
     issue: '禁行機車與兩段式左轉',
-    intro: '你騎機車往北，要在路口左轉回家。內側是禁行機車道，外側又有違停；路口不准直接左轉，得先騎進右前方的待轉區。',
-    tip: '三角錐推得動。在路口裡左轉或迴轉會被開單，紅燈進路口也會。待轉區裡車子會等你。',
-    fact: '兩段式左轉是為了讓機車不必切到內側車道左轉，但在車少、車道少的路口，常讓騎士多等一輪紅燈。',
+    intro: '你騎機車往北，要在路口左轉回家。這個路口規定機車兩段式左轉：先靠到最右邊、直行進右前方的待轉區，等橫向綠燈再往左走。最內側是禁行機車道，中間車道的汽車和外側的機車都比你快，路肩又擺滿施工三角錐。',
+    tip: '停在車道上，後面的車會撞上來，先把三角錐推上人行道，路肩才有地方躲。待轉區只停得下兩台，滿了就進不去；卡在路口的話，右轉車會從你旁邊切過。',
+    fact: '兩段式左轉要機車先靠右再進待轉區，途中得切過直行車流；尖峰時待轉區常常擠滿，後到的機車只好停在路口邊，暴露在右轉車和橫向車流前。',
     facing: 'up',
     map: [
-      '#####.rXr.####',
-      '#####.rXr.####',
-      '#G###.rXr.####',
-      'rrrrrrIIIWrrrr',
-      'rrrrrrIIIrrrrr',
-      '#####.rXr.####',
-      '#####.rXrr####',
-      '#####.rXro####',
-      '#####.rXcr####',
-      '#####.rXrr####',
-      '#####.rXr.####',
-      '#####.rX@.####',
+      '####.rXrr.####',
+      '####.rXrr.####',
+      '#G##.rXrr.####',
+      'rrrrrIIIIWWrrr',
+      'rrrrrIIIIIrrrr',
+      '####.rXrrr.###',
+      '####.rXrrr.###',
+      '####.rXrro.###',
+      '####.rXrro.###',
+      '####.rXrro.###',
+      '####.rXrro.###',
+      '####.rXrrr.###',
+      '####.rX@rr.###',
     ],
+    // scooters in the 待轉區 face west and leave when the east-west light turns green
+    box: { dir: 'left', axis: 'h' },
     lanes: [
-      { path: [[6, 0], [6, 11]], spawn: '100100' },
-      { path: [[7, 11], [7, 0]], spawn: '1010' },
-      { path: [[13, 3], [0, 3]], spawn: '1001' },
-      { path: [[0, 4], [13, 4]], spawn: '10010' },
+      { path: [[5, 0], [5, 12]], spawn: '1000000', msg: 'oncoming' },
+      { path: [[6, 12], [6, 0]], spawn: '0001000', speed: 2 },
+      { path: [[7, 12], [7, 0]], spawn: '1000000', speed: 2, msg: 'behind' },
+      { path: [[7, 12], [7, 4], [13, 4]], spawn: '0000001', msg: 'behind', msgJunction: 'rightturn' },
+      { path: [[8, 12], [8, 0]], spawn: '100', speed: 2, kind: 'moto', msg: 'behind' },
+      // other riders turning left: they move onto the shoulder and fill the 待轉區 (back cell first)
+      { path: [[8, 12], [8, 6], [9, 6], [9, 3], [10, 3], [0, 3]], spawn: '00000100000000', kind: 'moto', npc: true, msg: 'behind' },
+      { path: [[8, 12], [8, 6], [9, 6], [9, 3], [0, 3]], spawn: '00000010000000', kind: 'moto', npc: true, msg: 'behind' },
+      { path: [[13, 3], [0, 3]], spawn: '1000000', msg: 'cross' },
+      { path: [[0, 4], [13, 4]], spawn: '1000000', speed: 2, msg: 'cross' },
     ],
-    light: { g: 7, r: 2 },
-    signals: [{ x: 9, y: 5, axis: 'v' }, { x: 10, y: 2, axis: 'h' }],
+    light: { g: 6, r: 1 },
+    signals: [{ x: 10, y: 6, axis: 'v' }, { x: 11, y: 2, axis: 'h' }],
   },
   {
     id: 5, who: 'rider', name: '機車專用道過橋', goal: '公司',
@@ -500,7 +514,7 @@ const LEVELS = [
 // ===== END LEVELS =====
 
 // par = minimum steps, found by the solver at build time
-LEVELS.forEach(l => { l.par = {"1":27,"2":17,"3":30,"4":29,"5":25,"6":49}[l.id]; });
+LEVELS.forEach(l => { l.par = {"1":27,"2":17,"3":30,"4":34,"5":25,"6":49}[l.id]; });
 
 
 // ===== presentation =====
@@ -512,6 +526,10 @@ const FAIL = {
   moto: ['叭叭！', '被機車撞了。'],
   nomoto: ['嗶嗶！罰單', '騎上了禁行機車道。外側車道被擋住也不行。'],
   leftturn: ['嗶嗶！罰單', '在路口裡直接左轉或迴轉。要先進待轉區，等橫向綠燈再直行。'],
+  behind: ['叭叭——！', '被後面直行的車撞了。他們比你快，停在車道上就會被追撞；先找路肩的空位躲。'],
+  rightturn: ['叭——！', '右轉車從旁邊切過來了。待轉區滿了的時候，別卡在路口等。'],
+  cross: ['叭——！', '橫向的車開過來了。橫向綠燈一亮，車子就會衝進路口。'],
+  oncoming: ['叭——！', '被對向直行的車撞了。'],
   redlight: ['嗶嗶！罰單', '燈號還沒轉綠就進了路口。'],
   stroller: ['叭——！', '嬰兒車在馬路上被車撞了。推下馬路前，先看清楚紅框。'],
 };
@@ -563,7 +581,7 @@ function renderInfo() {
   ];
   const t = new Set(L.tiles.flat());
   if (t.has('X')) lg.push(['#8a6f8c', '禁行機車道：騎上去就開單']);
-  if (t.has('W')) lg.push(['#ffffff', '機車待轉區：車子會等你']);
+  if (t.has('W')) lg.push(['#ffffff', '機車待轉區：停進去車子會等你，但格子被其他機車佔滿就進不去']);
   if (t.has('M')) lg.push(['#5ea47a', '機車專用道']);
   if (t.has('P')) lg.push(['#fff1c9', '店門口空位：雜物可以推進去']);
   if (t.has('^')) lg.push(['linear-gradient(90deg,#c98a63 0 4px,#dca27a 4px 8px,#ffeedd 8px 16px,#dca27a 16px 20px,#c98a63 20px)', '台階：人跨得過，嬰兒車過不去']);
@@ -894,6 +912,16 @@ function drawPed(X, Y, dir, t, z0 = 0) {
     ctx.fillStyle = 'rgba(255,120,120,.5)'; ctx.beginPath(); ctx.arc(cx - 7 + ex, hy + 6, 2.5, 0, 7); ctx.arc(cx + 7 + ex, hy + 6, 2.5, 0, 7); ctx.fill(); }
   shine(cx - 12, hy - 12, 24, 24);
 }
+function drawTraffic(X, Y, col, dir, helmet) {
+  drawScooter(X, Y, col, dir);
+  const cx = X + CS / 2, cy = Y + CS / 2;
+  const off = { up: [0, 4], down: [0, -4], left: [4, 0], right: [-4, 0] }[dir] || [0, 0];
+  const hx = cx + off[0], hy = cy + off[1] - 12;
+  rr(hx - 8, hy + 5, 16, 12, 6); ctx.fillStyle = '#6b7088'; ctx.fill();
+  ctx.beginPath(); ctx.arc(hx, hy, 9.5, 0, Math.PI * 2); ctx.fillStyle = helmet; ctx.fill();
+  ctx.fillStyle = 'rgba(45,53,72,.7)'; const vx = { left: -5, right: 5 }[dir] || 0, vy = { up: -5, down: 4 }[dir] || 0;
+  ctx.beginPath(); ctx.ellipse(hx + vx, hy + vy, vx ? 3.5 : 6, vx ? 6 : 3.5, 0, 0, Math.PI * 2); ctx.fill();
+}
 function drawRider(X, Y, dir, t) {
   drawScooter(X, Y, '#ff7a59', dir, 0, true);
   const cx = X + CS / 2, cy = Y + CS / 2;
@@ -964,6 +992,8 @@ function frame(t) {
     const STYLE = { 1: ['255,80,70', .22 + .18 * pulse, .9], 2: ['255,150,60', .2, .7], 3: ['255,205,70', .16, .55] };
     for (const [key, kk] of dangerMap) {
       const [x, y] = key.split(',').map(Number);
+      // a rider can never stand on the no-scooter lane, so marking it is only noise
+      if (L.who === 'rider' && L.tiles[y][x] === 'X') continue;
       const [c, fa, sa] = STYLE[kk];
       rr(px(x) + 5, py(y) + 5, CS - 10, CS - 10, 12);
       ctx.fillStyle = `rgba(${c},${fa})`; ctx.fill();
@@ -998,15 +1028,17 @@ function frame(t) {
       else { const d = carDir(lane, 0); fx0 = cx1 - (d === 'right' ? 1 : d === 'left' ? -1 : 0); fy0 = cy1 - (d === 'down' ? 1 : d === 'up' ? -1 : 0); }
       x = fx0 + (cx1 - fx0) * k; y = fy0 + (cy1 - fy0) * k;
     }
-    const col = lane.kind === 'moto' ? '#9ad0ff' : COLORS.carCols[c.id % COLORS.carCols.length];
-    const dir = carDir(lane, c.i);
-    items.push({ y, fn: () => lane.kind === 'moto' ? drawScooter(px(x), py(y), col, dir) : drawCar(px(x), py(y), col, dir) });
+    const col = lane.kind === 'moto' ? (lane.npc ? '#c9b3ff' : '#9ad0ff') : COLORS.carCols[c.id % COLORS.carCols.length];
+    // scooters parked in the 待轉區 face where they are about to go
+    let dir = carDir(lane, c.i);
+    if (L.box && L.tiles[cy1][cx1] === 'W') dir = L.box.dir;
+    items.push({ y, fn: () => lane.kind === 'moto' ? drawTraffic(px(x), py(y), col, dir, lane.npc ? '#ffffff' : '#4a5470') : drawCar(px(x), py(y), col, dir) });
   }
   // cars that just left the map: let them slide off
   if (anim) for (const pc of prev.cars) if (!S.cars.some(c => c.id === pc.id)) {
     const lane = L.lanes[pc.lane]; const [x0, y0] = lane.cells[pc.i]; const d = carDir(lane, pc.i);
     const x = x0 + (d === 'right' ? 1 : d === 'left' ? -1 : 0) * k * lane.speed, y = y0 + (d === 'down' ? 1 : d === 'up' ? -1 : 0) * k * lane.speed;
-    items.push({ y, fn: () => drawCar(px(x), py(y), COLORS.carCols[pc.id % COLORS.carCols.length], d) });
+    items.push({ y, fn: () => lane.kind === 'moto' ? drawTraffic(px(x), py(y), lane.npc ? '#c9b3ff' : '#9ad0ff', d, lane.npc ? '#ffffff' : '#4a5470') : drawCar(px(x), py(y), COLORS.carCols[pc.id % COLORS.carCols.length], d) });
   }
   // player
   let ppx = S.p.x, ppy = S.p.y;
