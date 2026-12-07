@@ -236,6 +236,8 @@ function dangerCells(L, s) {
       const [x, y] = k.split(',').map(Number), fc = facing(x, y);
       const greenBox = tileAt(L, x, y) === 'W' && boxGo;
       if (fc && !greenBox && [...ds].every(d => d === fc.f)) continue;
+      // while the 待轉區 waits for its light, nobody drives into whoever is parked in it
+      if (fc && tileAt(L, x, y) === 'W' && !greenBox) continue;
     }
     out.add(k);
   }
