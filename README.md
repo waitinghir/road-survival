@@ -8,6 +8,8 @@
 
 用瀏覽器打開 `game/index.html` 就能玩，不需要安裝任何東西。
 
+第 3 關另有黏土風格的 3D 版：`game/clay3d.html`。three.js 從 jsDelivr 載入，所以要能連網。
+
 - 方向鍵或 WASD 移動，空白鍵原地等一步，Z 復原，R 重來；手機可以滑動或按畫面上的按鈕。
 - 你走一步，所有車子也動一步。
 - 紅、橘、黃框是一、二、三步後車子會開到的格子（假設你原地不動）。
@@ -37,8 +39,10 @@ game/
   core.js        遊戲規則（純邏輯，瀏覽器和 Node 共用）：移動、推動、車流、紅綠燈、罰單、危險預告、解題程式
   levels.js      關卡資料（地圖字元說明寫在檔案開頭）
   template.html  畫面與操作（2D 版）
-  build.js       解出每一關的最少步數，把以上三個檔案合成 index.html
-  index.html     建置好的遊戲，直接打開就能玩（不要手動改它）
+  template3d.html 黏土風格的 3D 版（three.js），目前只有第 3 關
+  build.js       解出每一關的最少步數，把規則、關卡和畫面合成 index.html 和 clay3d.html
+  index.html     建置好的 2D 遊戲，直接打開就能玩（不要手動改它）
+  clay3d.html    建置好的 3D 版（不要手動改它）
   tools/         檢查工具：危險預告是否準確（隨機亂走和往終點走兩種玩家）、模擬玩家通過率、在瀏覽器裡把每關的最短解跑一遍
 art/
   concepts/      五個美術方向的概念圖與提案頁（index.html）
@@ -54,7 +58,7 @@ art/
 npm install
 ```
 
-改了 `game/` 底下的 `core.js`、`levels.js` 或 `template.html` 之後：
+改了 `game/` 底下的 `core.js`、`levels.js`、`template.html` 或 `template3d.html` 之後：
 
 ```bash
 npm run build
@@ -66,7 +70,7 @@ npm run build
 npm run check
 ```
 
-用無頭瀏覽器把每一關的最短解玩一遍：
+用無頭瀏覽器把每一關的最短解玩一遍，3D 版的第 3 關也會玩一遍（連不到 CDN 時改用 `node_modules/three`，所以要先 `npm install`）：
 
 ```bash
 npm run play-all
@@ -87,4 +91,4 @@ npm run art:render
 - 車子從地圖邊緣開進來時，會撞到站在邊緣的人。早期版本沒有這條規則，站在邊緣會變成無敵。
 - 車道可以轉彎（`path` 給多個轉折點），所以能做右轉車切過機車的情境。車子的行為固定、不會因為玩家而改變（例外是騎士跟車時後車會跟著、等紅燈時停在待轉區裡後面的車會等，這些預告都有算進去），這樣危險預告才能完全準確。
 - 車流可以寫成一整段不重複的劇本：`spawn` 每個字元是一回合，`0` 沒車、`1` 一般車、`r` 闖紅燈的車。車道的 `sweep` 是大車轉彎時後輪掃過的格子，關卡的 `doors` 是違停車開門的時間表。
-- 美術方向尚未定案，目前的建議是以「黏土定格」為主，「夜市霓虹」做夜間關卡或宣傳圖，詳見 `art/concepts/index.html`。
+- 美術方向定為「黏土定格」（概念圖見 `art/concepts/index.html`）：霧面黏土、紙膠帶標題、手寫字（Iansui）、移軸景深。

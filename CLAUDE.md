@@ -4,8 +4,8 @@
 
 ## 檔案
 
-- 遊戲規則改 `game/core.js`，關卡改 `game/levels.js`，2D 畫面改 `game/template.html`。
-- `game/index.html` 和 `art/dist/` 是建置產物，不要手動修改；改完原始檔後重新建置，並把產物一起 commit。
+- 遊戲規則改 `game/core.js`，關卡改 `game/levels.js`，2D 畫面改 `game/template.html`，3D 黏土版改 `game/template3d.html`。
+- `game/index.html`、`game/clay3d.html` 和 `art/dist/` 是建置產物，不要手動修改；改完原始檔後重新建置，並把產物一起 commit。
 - 3D 概念圖的場景在 `art/concept.html`，樣張在 `art/keyart.html`；共用的遊戲瞬間在 `art/scene.json`，由 `art/export-scene.js` 產生。
 
 ## 每次改動遊戲或關卡之後
