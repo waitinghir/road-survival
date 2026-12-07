@@ -41,9 +41,15 @@ function parseLevel(def) {
     }
     return { cells, spawn: ln.spawn, kind: ln.kind || 'car', speed: ln.speed || 1, msg: ln.msg || ln.kind || 'car', msgJunction: ln.msgJunction, npc: !!ln.npc, id: li };
   });
+  // which way traffic drives through each lane cell
+  const flow = new Map();
+  lanes.forEach(l => l.cells.forEach((c, i) => {
+    const a = l.cells[Math.max(0, i - 1)], b = l.cells[Math.max(1, i)];
+    const k = c.join(','); if (!flow.has(k)) flow.set(k, []); flow.get(k).push(dirOf(i ? a : c, i ? c : b));
+  }));
   const laneCell = new Set();
   lanes.forEach(l => l.cells.forEach(([x, y]) => laneCell.add(x + ',' + y)));
-  return { ...def, w, h, tiles, start, push, parked, lanes, laneCell, stroller: push.some(p => p.k === 'stroller') };
+  return { ...def, w, h, tiles, start, push, parked, lanes, laneCell, flow, stroller: push.some(p => p.k === 'stroller') };
 }
 
 function tileAt(L, x, y) { return (x < 0 || y < 0 || x >= L.w || y >= L.h) ? '#' : L.tiles[y][x]; }
@@ -130,9 +136,6 @@ function step(L, s0, dir) {
     const t = tileAt(L, nx, ny);
     const ok = rider ? RIDER_OK : PED_OK;
     if (!ok.has(t)) return null;
-    // a scooter can't ride backwards; it can only turn around while parked in the 待轉區
-    // (in a junction, a U-turn is a ticket, handled below)
-    if (rider && dir === BACK_OF[s.p.f] && fromT !== 'W' && fromT !== 'I') return null;
     if (L.parked.some(p => p.x === nx && p.y === ny)) return null;
     const carHere = s.cars.some(c => { const [cx, cy] = carCell(L, c); return cx === nx && cy === ny; });
     if (carHere) return null;
@@ -151,6 +154,8 @@ function step(L, s0, dir) {
     if (rider) {
       const lt = lightAt(L, s.tick);
       if (t === 'X') { s.status = 'ticket'; s.msg = 'nomoto'; }
+      // riding into a lane against its traffic (junction U-turns are handled as left turns below)
+      else if (!JUNCTION.has(t) && (L.flow.get(nx + ',' + ny) || []).includes(BACK_OF[dir])) { s.status = 'ticket'; s.msg = 'wrongway'; }
       else if (fromT === 'I' && (dir === LEFT_OF[s.p.f] || dir === BACK_OF[s.p.f])) { s.status = 'ticket'; s.msg = 'leftturn'; }
       else if (t === 'I' && fromT !== 'I') {
         const axis = dx !== 0 ? 'h' : 'v';

@@ -170,9 +170,15 @@ function parseLevel(def) {
     }
     return { cells, spawn: ln.spawn, kind: ln.kind || 'car', speed: ln.speed || 1, msg: ln.msg || ln.kind || 'car', msgJunction: ln.msgJunction, npc: !!ln.npc, id: li };
   });
+  // which way traffic drives through each lane cell
+  const flow = new Map();
+  lanes.forEach(l => l.cells.forEach((c, i) => {
+    const a = l.cells[Math.max(0, i - 1)], b = l.cells[Math.max(1, i)];
+    const k = c.join(','); if (!flow.has(k)) flow.set(k, []); flow.get(k).push(dirOf(i ? a : c, i ? c : b));
+  }));
   const laneCell = new Set();
   lanes.forEach(l => l.cells.forEach(([x, y]) => laneCell.add(x + ',' + y)));
-  return { ...def, w, h, tiles, start, push, parked, lanes, laneCell, stroller: push.some(p => p.k === 'stroller') };
+  return { ...def, w, h, tiles, start, push, parked, lanes, laneCell, flow, stroller: push.some(p => p.k === 'stroller') };
 }
 
 function tileAt(L, x, y) { return (x < 0 || y < 0 || x >= L.w || y >= L.h) ? '#' : L.tiles[y][x]; }
@@ -259,9 +265,6 @@ function step(L, s0, dir) {
     const t = tileAt(L, nx, ny);
     const ok = rider ? RIDER_OK : PED_OK;
     if (!ok.has(t)) return null;
-    // a scooter can't ride backwards; it can only turn around while parked in the 待轉區
-    // (in a junction, a U-turn is a ticket, handled below)
-    if (rider && dir === BACK_OF[s.p.f] && fromT !== 'W' && fromT !== 'I') return null;
     if (L.parked.some(p => p.x === nx && p.y === ny)) return null;
     const carHere = s.cars.some(c => { const [cx, cy] = carCell(L, c); return cx === nx && cy === ny; });
     if (carHere) return null;
@@ -280,6 +283,8 @@ function step(L, s0, dir) {
     if (rider) {
       const lt = lightAt(L, s.tick);
       if (t === 'X') { s.status = 'ticket'; s.msg = 'nomoto'; }
+      // riding into a lane against its traffic (junction U-turns are handled as left turns below)
+      else if (!JUNCTION.has(t) && (L.flow.get(nx + ',' + ny) || []).includes(BACK_OF[dir])) { s.status = 'ticket'; s.msg = 'wrongway'; }
       else if (fromT === 'I' && (dir === LEFT_OF[s.p.f] || dir === BACK_OF[s.p.f])) { s.status = 'ticket'; s.msg = 'leftturn'; }
       else if (t === 'I' && fromT !== 'I') {
         const axis = dx !== 0 ? 'h' : 'v';
@@ -526,6 +531,7 @@ const FAIL = {
   moto: ['叭叭！', '被機車撞了。'],
   nomoto: ['嗶嗶！罰單', '騎上了禁行機車道。外側車道被擋住也不行。'],
   leftturn: ['嗶嗶！罰單', '在路口裡直接左轉或迴轉。要先進待轉區，等橫向綠燈再直行。'],
+  wrongway: ['嗶嗶！罰單', '逆向行駛：騎進了車流方向相反的車道。換車道可以，但不能掉頭往回騎。'],
   behind: ['叭叭——！', '被後面直行的車撞了。他們比你快，停在車道上就會被追撞；先找路肩的空位躲。'],
   rightturn: ['叭——！', '右轉車從旁邊切過來了。待轉區滿了的時候，別卡在路口等。'],
   cross: ['叭——！', '橫向的車開過來了。橫向綠燈一亮，車子就會衝進路口。'],
