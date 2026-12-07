@@ -140,8 +140,13 @@ const FAIL = {
   nomoto: ['嗶嗶！罰單', '騎上了禁行機車道。外側車道被擋住也不行。'],
   leftturn: ['嗶嗶！罰單', '在路口裡直接左轉或迴轉。要先進待轉區，等橫向綠燈再直行。'],
   overshoot: ['騎過頭了', '這條路回不了家，往回騎又是逆向。按「復原一步」回到上一步，或整關重來。'],
+  door: ['碰！開門殺', '違停車的車門突然打開。車裡有人的時候，別貼著車子騎。'],
+  truck: ['叭——！內輪差', '大貨車右轉，後輪掃過了轉角。看到大車打右轉燈，別停在路口轉角。'],
+  runner: ['叭——！', '有車搶黃燈衝進路口。綠燈一亮先看清楚，再走。'],
+  boxlate: ['叭叭叭！', '橫向綠燈亮了還停在待轉區，後面的車等不及撞上來。'],
+  junctionlane: ['嗶嗶！罰單', '在路口裡變換車道。要進待轉區，得在路口前就切到最外側，直直騎過去。'],
   wrongway: ['嗶嗶！罰單', '逆向行駛：騎進了車流方向相反的車道。換車道可以，但不能掉頭往回騎。'],
-  behind: ['叭叭——！', '被後面直行的車撞了。他們比你快，停在車道上就會被追撞；先找路肩的空位躲。'],
+  behind: ['叭叭——！', '切進車道的時候，後面的車來不及煞車。換車道前先看後面有沒有車。'],
   rightturn: ['叭——！', '右轉車從旁邊切過來了。待轉區滿了的時候，別卡在路口等。'],
   cross: ['叭——！', '橫向的車開過來了。橫向綠燈一亮，車子就會衝進路口。'],
   oncoming: ['叭——！', '被對向直行的車撞了。'],
@@ -208,7 +213,11 @@ function renderInfo() {
   if (t.has('Z')) lg.push(['repeating-linear-gradient(90deg,#fff 0 5px,#6f7c96 5px 9px)', '斑馬線']);
   lg.push(['#ffd166', '終點：' + GOAL_LABEL[d.id]]);
   if (L.lanes.length) {
-    lg.push(['rgba(255,80,70,.55)', '紅框：下一步車會開到'], ['rgba(255,150,60,.45)', '橘框：兩步後'], ['rgba(255,205,70,.45)', '黃框：三步後']);
+    lg.push(['rgba(255,80,70,.55)', '紅框：下一步車會開到'.replace('車會', L.doors.length ? '車或車門會' : '車會')]);
+    if ((L.preview || 3) >= 3) lg.push(['rgba(255,150,60,.45)', '橘框：兩步後'], ['rgba(255,205,70,.45)', '黃框：三步後']);
+    else lg.push(['#ffb020', '更遠的要自己看：方向燈、車裡有人、衝過來的車']);
+    if (L.doors.length) lg.push(['#2d3548', '違停車裡有人：車門隨時會打開']);
+    if (L.lanes.some(l => l.kind === 'truck')) lg.push(['#e0a93b', '大貨車右轉：後輪會掃過轉角']);
   }
   document.getElementById('legend').innerHTML = lg.map(([c, n]) => `<span class="sw" style="background:${c}"></span><span>${n}</span>`).join('');
 }
@@ -236,7 +245,7 @@ function hideCard() { overlay.hidden = true; cv.focus?.(); }
 function showIntro() {
   const d = LEVELS[levelIdx];
   showCard(`<span class="issue" style="align-self:flex-start;background:#ffe3d9;color:var(--accent-deep);font-size:12px;padding:2px 10px;border-radius:999px">${d.issue}</span>
-    <h2>第 ${d.id} 關・${d.name}</h2><p>${d.intro}</p><p style="color:var(--ink-soft);font-size:14px">你是${d.who === 'rider' ? '機車騎士' : L.stroller ? '推著嬰兒車的家長' : '行人'}。你走一步，車子也動一步；不動也可以按「等一下」。紅框是車子下一步會開到的格子，橘框是兩步後、黃框是三步後。</p>
+    <h2>第 ${d.id} 關・${d.name}</h2><p>${d.intro}</p><p style="color:var(--ink-soft);font-size:14px">你是${d.who === 'rider' ? '機車騎士' : L.stroller ? '推著嬰兒車的家長' : '行人'}。你走一步，車子也動一步；不動也可以按「等一下」。${(L.preview || 3) >= 3 ? '紅框是車子下一步會開到的格子，橘框是兩步後、黃框是三步後。' : '紅框只標出下一步會被撞的格子；更遠的危險要自己看：方向燈、違停車裡的人、加速衝過來的車。'}</p>
     <div class="row"><button class="btn primary" id="go">出發</button></div>`);
   card.querySelector('#go').onclick = hideCard;
 }
@@ -509,6 +518,59 @@ function drawCar(X, Y, col, dir, police = false) {
   ctx.restore();
   shine(cx - 18, cy - 28, 36, 40);
 }
+// the door of a parked car: someone sitting inside shows up a few turns before it swings open
+function drawDoor(car, d, open, person, t) {
+  const cx = px(car.x) + CS / 2, cy = py(car.y) + CS / 2, sx = Math.sign(d.x - car.x), sy = Math.sign(d.y - car.y);
+  if (person) {
+    const bob = Math.sin(t / 160) * 1.2;
+    ctx.beginPath(); ctx.arc(cx + sx * 6, cy - 6 + bob, 7, 0, 7); ctx.fillStyle = '#2d3548'; ctx.fill();
+    ctx.beginPath(); ctx.arc(cx + sx * 6, cy + 6 + bob, 9, Math.PI, 0); ctx.fill();
+    if (!open) { // a little "click" tag so the warning reads at a glance
+      rr(cx - 16, cy - 40, 32, 18, 7); ctx.fillStyle = '#ffb020'; ctx.fill();
+      ctx.fillStyle = '#2d3548'; ctx.font = '700 12px ' + getComputedStyle(document.body).fontFamily; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('喀', cx, cy - 30);
+    }
+  }
+  if (open) {
+    ctx.save(); ctx.translate(cx + sx * 18, cy - 4); ctx.rotate(sx ? 0 : Math.PI / 2);
+    rr(sx < 0 ? -34 : 0, -6, 34, 12, 4); ctx.fillStyle = '#9aa3b8'; ctx.fill(); ctx.strokeStyle = '#5b6378'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.restore();
+  }
+}
+// a long truck: the cab at the vehicle's cell, the box trailing one more cell behind
+function drawTruck(X, Y, dir, blink) {
+  const cx = X + CS / 2, cy = Y + CS / 2;
+  ctx.save(); ctx.translate(cx, cy);
+  ctx.rotate({ up: 0, right: Math.PI / 2, down: Math.PI, left: -Math.PI / 2 }[dir || 'up']);
+  ctx.fillStyle = 'rgba(40,40,60,.22)'; rr(-20, -22, 46, 86, 12); ctx.fill();
+  rr(-21, 6, 42, 66, 8); ctx.fillStyle = '#d9dde6'; ctx.fill(); ctx.strokeStyle = '#9aa3b8'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = '#e0a93b'; rr(-21, 28, 42, 10, 3); ctx.fill();
+  rr(-19, -26, 38, 32, 10); ctx.fillStyle = '#4d8df6'; ctx.fill();
+  rr(-14, -22, 28, 10, 4); ctx.fillStyle = '#c9e7ff'; ctx.fill();
+  if (blink) { ctx.fillStyle = '#ffb020'; ctx.beginPath(); ctx.arc(20, -24, 5, 0, 7); ctx.arc(20, 68, 5, 0, 7); ctx.fill(); }
+  ctx.restore();
+}
+function drawBlinker(X, Y, dir, side) {
+  // side: 'left' | 'right' relative to the direction of travel
+  const r = { up: [1, 0], down: [-1, 0], left: [0, -1], right: [0, 1] }[dir]; const k = side === 'right' ? 1 : -1;
+  const cx = X + CS / 2 + r[0] * k * 18, cy = Y + CS / 2 + r[1] * k * 18;
+  ctx.beginPath(); ctx.arc(cx, cy, 5, 0, 7); ctx.fillStyle = '#ffb020'; ctx.fill();
+  ctx.strokeStyle = 'rgba(255,176,32,.5)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(cx, cy, 9, 0, 7); ctx.stroke();
+}
+function drawSpeedLines(X, Y, dir) {
+  const d = DIRS[dir]; const cx = X + CS / 2 - d[0] * 30, cy = Y + CS / 2 - d[1] * 30;
+  ctx.strokeStyle = 'rgba(233,82,74,.85)'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+  for (const o of [-10, 0, 10]) { ctx.beginPath(); const ox = d[1] ? o : 0, oy = d[0] ? o : 0; ctx.moveTo(cx + ox, cy + oy); ctx.lineTo(cx + ox - d[0] * 16, cy + oy - d[1] * 16); ctx.stroke(); }
+}
+// is this vehicle about to turn? returns 'left' | 'right' | null, looking a few cells ahead along its lane
+function turnAhead(lane, i, n = 4) {
+  const d0 = carDir(lane, i);
+  for (let k = i; k < Math.min(lane.cells.length - 2, i + n); k++) {
+    const d1 = carDir(lane, k + 1); if (d1 === d0) continue;
+    if (d1 === LEFT_OF[d0]) return 'left'; if (LEFT_OF[d1] === d0) return 'right'; return null;
+  }
+  return null;
+}
 function drawPed(X, Y, dir, t, z0 = 0) {
   const cx = X + CS / 2, cy = Y + CS / 2 + 6;
   const bob = Math.sin(t / 220) * 1.5;
@@ -602,7 +664,7 @@ function frame(t) {
   drawGround(t);
   // danger preview: where cars will drive in the next 3 turns (red = next turn)
   if (S.status === 'play') {
-    if (dangerFor !== S) { dangerFor = S; dangerMap = dangerTimeline(L, S, 3); }
+    if (dangerFor !== S) { dangerFor = S; dangerMap = dangerTimeline(L, S, L.preview || 3); }
     const pulse = .5 + .5 * Math.sin(t / 180);
     const STYLE = { 1: ['255,80,70', .22 + .18 * pulse, .9], 2: ['255,150,60', .2, .7], 3: ['255,205,70', .16, .55] };
     for (const [key, kk] of dangerMap) {
@@ -620,6 +682,11 @@ function frame(t) {
   // collect drawables
   const items = [];
   for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) if (L.tiles[y][x] === '#') items.push({ y, fn: () => drawBuilding(x, y) });
+  L.doors.forEach(d => {
+    const car = L.parked.find(p => Math.abs(p.x - d.x) + Math.abs(p.y - d.y) === 1); if (!car) return;
+    const open = doorOpen(d, S.tick), soon = !open && (doorOpen(d, S.tick + 1) || doorOpen(d, S.tick + 2) || doorOpen(d, S.tick + 3));
+    items.push({ y: car.y + .02, fn: () => drawDoor(car, d, open, soon || open, t) });
+  });
   L.parked.forEach((p, i) => items.push({ y: p.y, fn: () => p.k === 'scooter'
     ? drawScooter(px(p.x), py(p.y), ['#9aa3b8', '#b4a6c9', '#a7bfb5', '#c9b3a6'][(p.x * 7 + p.y) % 4], 'up')
     : drawCar(px(p.x), py(p.y), '#b7bfd1', (L.tiles[p.y][p.x] === '.' ? 'right' : 'up')) }));
@@ -647,7 +714,14 @@ function frame(t) {
     // scooters parked in the 待轉區 face where they are about to go
     let dir = carDir(lane, c.i);
     if (L.box && L.tiles[cy1][cx1] === 'W') dir = L.box.dir;
-    items.push({ y, fn: () => lane.kind === 'moto' ? drawTraffic(px(x), py(y), col, dir, lane.npc ? '#ffffff' : '#4a5470') : drawCar(px(x), py(y), col, dir) });
+    const turn = turnAhead(lane, c.i), blink = turn && Math.floor(t / 300) % 2 === 0;
+    items.push({ y, fn: () => {
+      if (c.v === 'r') drawSpeedLines(px(x), py(y), dir);
+      if (lane.kind === 'truck') drawTruck(px(x), py(y), dir, blink);
+      else if (lane.kind === 'moto') drawTraffic(px(x), py(y), col, dir, lane.npc ? '#ffffff' : '#4a5470');
+      else drawCar(px(x), py(y), col, dir);
+      if (blink && lane.kind !== 'truck') drawBlinker(px(x), py(y), dir, turn);
+    } });
   }
   // cars that just left the map: let them slide off
   if (anim) for (const pc of prev.cars) if (!S.cars.some(c => c.id === pc.id)) {

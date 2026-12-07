@@ -168,7 +168,7 @@ function parseLevel(def) {
       if (i === 0) cells.push([x, y]);
       while (x !== x2 || y !== y2) { x += dx; y += dy; cells.push([x, y]); }
     }
-    return { cells, spawn: ln.spawn, kind: ln.kind || 'car', speed: ln.speed || 1, msg: ln.msg || ln.kind || 'car', msgJunction: ln.msgJunction, npc: !!ln.npc, id: li };
+    return { cells, spawn: ln.spawn, sweep: ln.sweep || null, kind: ln.kind || 'car', speed: ln.speed || 1, msg: ln.msg || ln.kind || 'car', msgJunction: ln.msgJunction, npc: !!ln.npc, id: li };
   });
   // which way traffic drives through each lane cell
   const flow = new Map();
@@ -178,7 +178,8 @@ function parseLevel(def) {
   }));
   const laneCell = new Set();
   lanes.forEach(l => l.cells.forEach(([x, y]) => laneCell.add(x + ',' + y)));
-  return { ...def, w, h, tiles, start, push, parked, lanes, laneCell, flow, stroller: push.some(p => p.k === 'stroller') };
+  const doors = (def.doors || []).map(d => ({ ...d }));
+  return { ...def, w, h, tiles, start, push, parked, lanes, laneCell, flow, doors, stroller: push.some(p => p.k === 'stroller') };
 }
 
 function tileAt(L, x, y) { return (x < 0 || y < 0 || x >= L.w || y >= L.h) ? '#' : L.tiles[y][x]; }
@@ -193,6 +194,11 @@ function lightAt(L, tick) {
   return { v: 'r', h: 'r', remain: len - t, phase: 3 };
 }
 
+// a parked car's door swinging open into the lane: d.open is a script, one character per turn ('1' = open)
+function doorOpen(d, tick) { return d.open[((tick % d.open.length) + d.open.length) % d.open.length] === '1'; }
+// spawn scripts: '0' nothing, '1' an ordinary vehicle, 'r' a driver who runs the red light
+function spawnAt(lane, tick) { const sp = lane.spawn; if (!sp) return null; const ch = sp[tick % sp.length]; return ch && ch !== '0' ? ch : null; }
+
 let CAR_ID = 1;
 function dirOf(a, b) { return b[0] > a[0] ? 'right' : b[0] < a[0] ? 'left' : b[1] > a[1] ? 'down' : 'up'; }
 function carCell(L, c) { return L.lanes[c.lane].cells[c.i]; }
@@ -203,6 +209,10 @@ function trafficTick(L, s, withPlayer) {
   const pushSet = new Set(s.push.filter(p => p.k !== 'stroller').map(p => p.x + ',' + p.y));
   const pram = s.push.find(p => p.k === 'stroller');
   const parkSet = new Set(L.parked.map(p => p.x + ',' + p.y));
+  for (const d of L.doors) if (doorOpen(d, s.tick)) parkSet.add(d.x + ',' + d.y);
+  const pAt = (x, y) => s.p.x === x && s.p.y === y;
+  const hit = msg => { if (withPlayer && s.status === 'play') { s.status = 'crash'; s.msg = msg; } };
+  s.swept = [];
   const maxSp = Math.max(1, ...L.lanes.map(l => l.speed));
   for (let sub = 0; sub < maxSp; sub++)
   for (const lane of L.lanes) {
@@ -214,25 +224,37 @@ function trafficTick(L, s, withPlayer) {
       const n = lane.cells[c.i + 1], nk = n.join(',');
       const curT = tileAt(L, cur[0], cur[1]), nT = tileAt(L, n[0], n[1]);
       const axis = n[0] !== cur[0] ? 'h' : 'v';
-      if (!JUNCTION.has(curT) && JUNCTION.has(nT) && lt[axis] !== 'g') continue;
+      if (!JUNCTION.has(curT) && JUNCTION.has(nT) && lt[axis] !== 'g' && c.v !== 'r') continue;
       // scooters waiting in the 待轉區 leave only when the cross street turns green
       if (curT === 'W' && L.box && dirOf(cur, n) === L.box.dir && lt[L.box.axis] !== 'g') continue;
       if (occ.has(nk) || pushSet.has(nk) || parkSet.has(nk)) continue;
-      // traffic waits behind whoever is parked in the 待轉區 (also when previewing)
-      if (nT === 'W' && s.p.x === n[0] && s.p.y === n[1]) continue;
-      if (withPlayer && s.p.x === n[0] && s.p.y === n[1] && s.status === 'play') { s.status = 'crash'; s.msg = (JUNCTION.has(nT) && lane.msgJunction) || lane.msg; }
+      // while the 待轉區 waits for its light, traffic waits behind whoever is parked in it (also when previewing);
+      // once the light turns green, whoever is still sitting there is in everybody's way
+      if (nT === 'W' && pAt(n[0], n[1]) && !(L.box && lt[L.box.axis] === 'g')) continue;
+      // a rider riding the same way as the traffic is traffic: whoever comes up behind slows down and follows.
+      // Cutting in sideways (still facing across the lane) or sitting in the 待轉區 after it turns green is what gets you hit.
+      if (L.who === 'rider' && pAt(n[0], n[1]) && s.p.f === dirOf(cur, n) && !s.p.cut && !(nT === 'W' && L.box && lt[L.box.axis] === 'g')) continue;
+      if (pAt(n[0], n[1])) hit(nT === 'W' ? 'boxlate' : (JUNCTION.has(nT) && lane.msgJunction) || lane.msg);
       if (withPlayer && pram && pram.x === n[0] && pram.y === n[1] && s.status === 'play') { s.status = 'crash'; s.msg = 'stroller'; }
       occ.delete(cur.join(',')); occ.add(nk); c.i++;
+      // a long truck turning: its rear wheels cut across the inside corner (內輪差)
+      const sw = lane.sweep && lane.sweep[c.i];
+      if (sw) for (const [x, y] of sw) { s.swept.push(x + ',' + y); if (pAt(x, y)) hit('truck'); }
     }
   }
   s.cars = s.cars.filter(c => !c.gone);
+  // doors that swing open now hit whoever is beside the car
+  for (const d of L.doors) if (!doorOpen(d, s.tick) && doorOpen(d, s.tick + 1)) { s.swept.push(d.x + ',' + d.y); if (pAt(d.x, d.y)) hit('door'); }
   for (const lane of L.lanes) {
-    const sp = lane.spawn;
-    if (sp && sp[s.tick % sp.length] === '1') {
+    const v = spawnAt(lane, s.tick);
+    if (v) {
       const k = lane.cells[0].join(',');
       const onPlayer = withPlayer && s.p.x === lane.cells[0][0] && s.p.y === lane.cells[0][1];
-      if (!occ.has(k)) {
-        s.cars.push({ lane: lane.id, i: 0, id: CAR_ID++ }); occ.add(k);
+      // a rider standing at the edge, riding the same way, is followed rather than hit (same as on the road)
+      const c0 = lane.cells[0], c1 = lane.cells[1] || c0;
+      const follows = L.who === 'rider' && pAt(c0[0], c0[1]) && s.p.f === dirOf(c0, c1) && !s.p.cut;
+      if (!occ.has(k) && !follows) {
+        s.cars.push({ lane: lane.id, i: 0, id: CAR_ID++, v }); occ.add(k);
         // a car driving in from off the map hits whoever stands at the edge
         if (onPlayer && s.status === 'play') { s.status = 'crash'; s.msg = lane.msg; }
         if (withPlayer && pram && pram.x === lane.cells[0][0] && pram.y === lane.cells[0][1] && s.status === 'play') { s.status = 'crash'; s.msg = 'stroller'; }
@@ -257,7 +279,7 @@ function step(L, s0, dir) {
   if (s0.status !== 'play') return null;
   const s = cloneState(s0);
   const rider = L.who === 'rider';
-  s.pushed = null;
+  s.pushed = null; s.p.cut = false;
   if (dir) {
     const [dx, dy] = DIRS[dir];
     const fromT = tileAt(L, s.p.x, s.p.y);
@@ -268,6 +290,7 @@ function step(L, s0, dir) {
     if (rider && (nx < 0 || ny < 0 || nx >= L.w || ny >= L.h)) { s.status = 'lost'; s.msg = 'overshoot'; s.steps++; return s; }
     if (!ok.has(t)) return null;
     if (L.parked.some(p => p.x === nx && p.y === ny)) return null;
+    if (L.doors.some(d => d.x === nx && d.y === ny && doorOpen(d, s.tick))) return null;
     const carHere = s.cars.some(c => { const [cx, cy] = carCell(L, c); return cx === nx && cy === ny; });
     if (carHere) return null;
     const pi = s.push.findIndex(p => p.x === nx && p.y === ny);
@@ -277,6 +300,7 @@ function step(L, s0, dir) {
       else if (!PUSH_OK.has(bt) || L.laneCell.has(bx + ',' + by)) return null;
       if (s.push.some(p => p.x === bx && p.y === by)) return null;
       if (L.parked.some(p => p.x === bx && p.y === by)) return null;
+      if (L.doors.some(d => d.x === bx && d.y === by && doorOpen(d, s.tick))) return null;
       if (s.cars.some(c => { const [cx, cy] = carCell(L, c); return cx === bx && cy === by; })) return null;
       s.push[pi] = { ...s.push[pi], x: bx, y: by };
       s.pushed = s.push[pi];
@@ -286,14 +310,22 @@ function step(L, s0, dir) {
       const lt = lightAt(L, s.tick);
       if (t === 'X') { s.status = 'ticket'; s.msg = 'nomoto'; }
       // riding into a lane against its traffic (junction U-turns are handled as left turns below)
-      else if (!JUNCTION.has(t) && (L.flow.get(nx + ',' + ny) || []).includes(BACK_OF[dir])) { s.status = 'ticket'; s.msg = 'wrongway'; }
+      else if (t !== 'W' && (L.flow.get(nx + ',' + ny) || []).includes(BACK_OF[dir])) { s.status = 'ticket'; s.msg = 'wrongway'; }
       else if (fromT === 'I' && (dir === LEFT_OF[s.p.f] || dir === BACK_OF[s.p.f])) { s.status = 'ticket'; s.msg = 'leftturn'; }
+      // inside a junction you may only go straight (or pull into the 待轉區): no lane changes, no turning off
+      else if (L.box && fromT === 'I' && t === 'I' && dir !== s.p.f) { s.status = 'ticket'; s.msg = 'junctionlane'; }
       else if (t === 'I' && fromT !== 'I') {
         const axis = dx !== 0 ? 'h' : 'v';
         if (lt[axis] !== 'g') { s.status = 'ticket'; s.msg = 'redlight'; }
       }
     }
-    s.p.x = nx; s.p.y = ny; s.p.f = dir;
+    s.p.x = nx; s.p.y = ny; s.p.f = dir; s.p.cut = false;
+    // a rider changing lanes straightens up right away: they now face the way the lane flows,
+    // but for this one turn they have cut in, so whoever was right behind can't stop in time
+    if (rider && !JUNCTION.has(t)) {
+      const fl = (L.flow.get(nx + ',' + ny) || []).filter(f => f !== dir);
+      if (fl.length && !(L.flow.get(nx + ',' + ny) || []).includes(dir)) { s.p.f = fl[0]; s.p.cut = true; }
+    }
   }
   s.steps++;
   if (s.status !== 'play') return s;
@@ -304,17 +336,39 @@ function step(L, s0, dir) {
 }
 
 
-// cells that a car will drive into (or through) during the next traffic tick
+// cells that a car will drive into (or through) during the next traffic tick, i.e. cells where you would be hit
+// if you ended your move there. A rider riding with the traffic isn't hit by whoever follows, so for a rider a cell
+// only counts if you would be facing across the car's way there (or have just cut in).
 function dangerCells(L, s) {
-  const t = cloneState(s); t.status = 'play';
+  const t = cloneState(s); t.status = 'play'; t.p.cut = false;
   const before = new Map(t.cars.map(c => [c.id, c.i]));
   trafficTick(L, t, false);
-  const out = new Set();
+  const dirs = new Map(), out = new Set();
+  const add = (k, d) => { if (!dirs.has(k)) dirs.set(k, new Set()); dirs.get(k).add(d); };
+  const mark = (lane, from, to) => { for (let i = from; i <= to; i++) { const [x, y] = lane.cells[i]; add(x + ',' + y, i ? dirOf(lane.cells[i - 1], lane.cells[i]) : dirOf(lane.cells[0], lane.cells[1])); } };
   const after = new Map(t.cars.map(c => [c.id, c]));
-  const mark = (lane, from, to) => { for (let i = from; i <= to; i++) { const [x, y] = lane.cells[i]; if (tileAt(L, x, y) !== 'W') out.add(x + ',' + y); } };
   for (const c of t.cars) mark(L.lanes[c.lane], before.has(c.id) ? before.get(c.id) + 1 : 0, c.i);
   // cars that drove off the map this tick still crossed the cells up to the edge
   for (const c of s.cars) if (!after.has(c.id)) { const lane = L.lanes[c.lane]; mark(lane, c.i + 1, lane.cells.length - 1); }
+  const lt = lightAt(L, s.tick), boxGo = L.box && lt[L.box.axis] === 'g';
+  // which way would a rider face in cell k (if they stood still, or moved there in one step), and would they be cutting in?
+  const facing = (x, y) => {
+    if (x === s.p.x && y === s.p.y) return { f: s.p.f, cut: false };
+    const m = Object.keys(DIRS).find(d => s.p.x + DIRS[d][0] === x && s.p.y + DIRS[d][1] === y);
+    if (!m) return null;
+    const t2 = tileAt(L, x, y), fl = L.flow.get(x + ',' + y) || [];
+    if (!JUNCTION.has(t2) && fl.length && !fl.includes(m)) return null; // a lane change: you'd be cutting in
+    return { f: m, cut: false };
+  };
+  for (const [k, ds] of dirs) {
+    if (L.who === 'rider') {
+      const [x, y] = k.split(',').map(Number), fc = facing(x, y);
+      const greenBox = tileAt(L, x, y) === 'W' && boxGo;
+      if (fc && !greenBox && [...ds].every(d => d === fc.f)) continue;
+    }
+    out.add(k);
+  }
+  for (const k of t.swept) out.add(k);
   return out;
 }
 
@@ -331,9 +385,9 @@ function dangerTimeline(L, s, n) {
 }
 
 function stateKey(L, s) {
-  return s.p.x + ',' + s.p.y + ',' + (L.who === 'rider' ? s.p.f : '') + '|' +
+  return s.p.x + ',' + s.p.y + ',' + (L.who === 'rider' ? s.p.f + (s.p.cut ? '*' : '') : '') + '|' +
     s.push.map(p => p.x + ',' + p.y).sort().join(';') + '|' +
-    s.cars.map(c => c.lane + ':' + c.i).sort().join(';') + '|' + (s.tick % (L.period || 840));
+    s.cars.map(c => c.lane + ':' + c.i + (c.v === '1' ? '' : c.v)).sort().join(';') + '|' + (s.tick % (L.period || 840));
 }
 
 function solve(L, maxDepth = 80, limit = 400000) {
@@ -433,11 +487,13 @@ const LEVELS = [
   },
   {
     id: 4, who: 'rider', name: '二段式左轉', goal: '家',
-    issue: '禁行機車與兩段式左轉',
-    intro: '你騎機車往北，要在路口左轉回家。這個路口規定機車兩段式左轉：先靠到最右邊、直行進右前方的待轉區，等橫向綠燈再往左走。最內側是禁行機車道，中間車道的汽車和外側的機車都比你快，路肩又擺滿施工三角錐。',
-    tip: '停在車道上，後面的車會撞上來，先把三角錐推上人行道，路肩才有地方躲。待轉區只停得下兩台，滿了就進不去；卡在路口的話，右轉車會從你旁邊切過。',
-    fact: '兩段式左轉要機車先靠右再進待轉區，途中得切過直行車流；尖峰時待轉區常常擠滿，後到的機車只好停在路口邊，暴露在右轉車和橫向車流前。',
+    issue: '兩段式左轉：待轉區還是待撞區',
+    intro: '你騎機車往北，要在路口左轉回家。這裡規定機車兩段式左轉：先切到最外側車道，在路口前就要切好，直直騎進右前方的待轉區，等橫向綠燈再往左走。外側車道邊停滿了違停車，待轉區只停得下兩台。',
+    tip: '紅框只預告下一步，更遠的要自己看：換車道前看後面；違停車裡有人，車門隨時會開；大貨車打右轉燈，別停在轉角；橫向綠燈一亮，先看有沒有車闖紅燈衝出來，但也別在待轉區待太久。',
+    fact: '待轉區常被機車族叫做「待撞區」：要先切過直行車流，外側車道又有違停開門；大車右轉的內輪差會掃過路口轉角，綠燈起步時還可能遇到搶黃燈、闖紅燈的車。也有騎士抱怨，乖乖待轉有時要等兩個綠燈。',
     facing: 'up',
+    // only next turn's danger is marked; everything further ahead has to be read from the street (blinkers, drivers in parked cars, speeding cars)
+    preview: 1,
     map: [
       '####.rXrr.####',
       '####.rXrr.####',
@@ -445,27 +501,31 @@ const LEVELS = [
       'rrrrrIIIIWWrrr',
       'rrrrrIIIIIrrrr',
       '####.rXrrr.###',
+      '####.rXrrc.###',
+      '####.rXrrc.###',
+      '####.rXrrc.###',
       '####.rXrrr.###',
-      '####.rXrro.###',
-      '####.rXrro.###',
-      '####.rXrro.###',
-      '####.rXrro.###',
-      '####.rXrrr.###',
-      '####.rX@rr.###',
+      '####.rXrrc.###',
+      '####.rXrrc.###',
+      '####.rX@rc.###',
     ],
-    // scooters in the 待轉區 face west and leave when the east-west light turns green
     box: { dir: 'left', axis: 'h' },
+    // the traffic is a script (seed 83 of the level generator), long enough not to repeat during a play
+    doors: [
+      { x: 8, y: 8, open: '111000000000111000000000110000000000000000000111000000000000000110000000000000110000' },
+      { x: 8, y: 11, open: '001100000000000011000000000000000000001110000000000000000000110000000000000000000111' },
+    ],
     lanes: [
-      { path: [[5, 0], [5, 12]], spawn: '1000000', msg: 'oncoming' },
-      { path: [[6, 12], [6, 0]], spawn: '0001000', speed: 2 },
-      { path: [[7, 12], [7, 0]], spawn: '1000000', speed: 2, msg: 'behind' },
-      { path: [[7, 12], [7, 4], [13, 4]], spawn: '0000001', msg: 'behind', msgJunction: 'rightturn' },
-      { path: [[8, 12], [8, 0]], spawn: '100', speed: 2, kind: 'moto', msg: 'behind' },
-      // other riders turning left: they move onto the shoulder and fill the 待轉區 (back cell first)
-      { path: [[8, 12], [8, 6], [9, 6], [9, 3], [10, 3], [0, 3]], spawn: '00000100000000', kind: 'moto', npc: true, msg: 'behind' },
-      { path: [[8, 12], [8, 6], [9, 6], [9, 3], [0, 3]], spawn: '00000010000000', kind: 'moto', npc: true, msg: 'behind' },
-      { path: [[13, 3], [0, 3]], spawn: '1000000', msg: 'cross' },
-      { path: [[0, 4], [13, 4]], spawn: '1000000', speed: 2, msg: 'cross' },
+      { path: [[5, 0], [5, 12]], spawn: '010000000010000000100000001000000010000000100001000000010000000100000100000010000001', msg: 'oncoming' },
+      { path: [[5, 0], [5, 12]], spawn: '0000000000000000000000000000000000000r00000000000000000000000000r0000000000000000000', speed: 2, msg: 'oncoming', msgJunction: 'runner' },
+      { path: [[6, 12], [6, 0]], spawn: '001000000010000001000000000100000001000001000000010000000100001000010000000001000000', speed: 2 },
+      { path: [[7, 12], [7, 0]], spawn: '010000000100001000000010000001000000010000000010000001000001000000100000001000000100', speed: 2, msg: 'behind' },
+      { path: [[7, 12], [7, 4], [13, 4]], spawn: '000000010000000000000000000000000000000010100000000000000100000000000010000000000000', kind: 'truck', msg: 'behind', msgJunction: 'truck', sweep: { 9: [[8, 5]], 10: [[9, 5]] } },
+      { path: [[8, 12], [8, 0]], spawn: '010000100100010001000100100010001000010010001001000010100100010001010100100001001010', kind: 'moto', msg: 'behind' },
+      { path: [[8, 12], [8, 3], [10, 3], [0, 3]], spawn: '000000000000000000000000000000000000000010000000000001000000000000010000000000001000', kind: 'moto', npc: true, msg: 'behind' },
+      { path: [[8, 12], [8, 3], [9, 3], [0, 3]], spawn: '000000000000000000000000000000000000000001000000000000100000000000000100000000000010', kind: 'moto', npc: true, msg: 'behind' },
+      { path: [[13, 3], [0, 3]], spawn: '001000100000000100000000100001000100000000100000010000001000001000000001000000010000', msg: 'cross' },
+      { path: [[0, 4], [13, 4]], spawn: '000100000010000001000000010001000000001000010001000001000000100000100001000000010001', speed: 2, msg: 'cross' },
     ],
     light: { g: 6, r: 1 },
     signals: [{ x: 10, y: 6, axis: 'v' }, { x: 11, y: 2, axis: 'h' }],
@@ -534,8 +594,13 @@ const FAIL = {
   nomoto: ['嗶嗶！罰單', '騎上了禁行機車道。外側車道被擋住也不行。'],
   leftturn: ['嗶嗶！罰單', '在路口裡直接左轉或迴轉。要先進待轉區，等橫向綠燈再直行。'],
   overshoot: ['騎過頭了', '這條路回不了家，往回騎又是逆向。按「復原一步」回到上一步，或整關重來。'],
+  door: ['碰！開門殺', '違停車的車門突然打開。車裡有人的時候，別貼著車子騎。'],
+  truck: ['叭——！內輪差', '大貨車右轉，後輪掃過了轉角。看到大車打右轉燈，別停在路口轉角。'],
+  runner: ['叭——！', '有車搶黃燈衝進路口。綠燈一亮先看清楚，再走。'],
+  boxlate: ['叭叭叭！', '橫向綠燈亮了還停在待轉區，後面的車等不及撞上來。'],
+  junctionlane: ['嗶嗶！罰單', '在路口裡變換車道。要進待轉區，得在路口前就切到最外側，直直騎過去。'],
   wrongway: ['嗶嗶！罰單', '逆向行駛：騎進了車流方向相反的車道。換車道可以，但不能掉頭往回騎。'],
-  behind: ['叭叭——！', '被後面直行的車撞了。他們比你快，停在車道上就會被追撞；先找路肩的空位躲。'],
+  behind: ['叭叭——！', '切進車道的時候，後面的車來不及煞車。換車道前先看後面有沒有車。'],
   rightturn: ['叭——！', '右轉車從旁邊切過來了。待轉區滿了的時候，別卡在路口等。'],
   cross: ['叭——！', '橫向的車開過來了。橫向綠燈一亮，車子就會衝進路口。'],
   oncoming: ['叭——！', '被對向直行的車撞了。'],
@@ -602,7 +667,11 @@ function renderInfo() {
   if (t.has('Z')) lg.push(['repeating-linear-gradient(90deg,#fff 0 5px,#6f7c96 5px 9px)', '斑馬線']);
   lg.push(['#ffd166', '終點：' + GOAL_LABEL[d.id]]);
   if (L.lanes.length) {
-    lg.push(['rgba(255,80,70,.55)', '紅框：下一步車會開到'], ['rgba(255,150,60,.45)', '橘框：兩步後'], ['rgba(255,205,70,.45)', '黃框：三步後']);
+    lg.push(['rgba(255,80,70,.55)', '紅框：下一步車會開到'.replace('車會', L.doors.length ? '車或車門會' : '車會')]);
+    if ((L.preview || 3) >= 3) lg.push(['rgba(255,150,60,.45)', '橘框：兩步後'], ['rgba(255,205,70,.45)', '黃框：三步後']);
+    else lg.push(['#ffb020', '更遠的要自己看：方向燈、車裡有人、衝過來的車']);
+    if (L.doors.length) lg.push(['#2d3548', '違停車裡有人：車門隨時會打開']);
+    if (L.lanes.some(l => l.kind === 'truck')) lg.push(['#e0a93b', '大貨車右轉：後輪會掃過轉角']);
   }
   document.getElementById('legend').innerHTML = lg.map(([c, n]) => `<span class="sw" style="background:${c}"></span><span>${n}</span>`).join('');
 }
@@ -630,7 +699,7 @@ function hideCard() { overlay.hidden = true; cv.focus?.(); }
 function showIntro() {
   const d = LEVELS[levelIdx];
   showCard(`<span class="issue" style="align-self:flex-start;background:#ffe3d9;color:var(--accent-deep);font-size:12px;padding:2px 10px;border-radius:999px">${d.issue}</span>
-    <h2>第 ${d.id} 關・${d.name}</h2><p>${d.intro}</p><p style="color:var(--ink-soft);font-size:14px">你是${d.who === 'rider' ? '機車騎士' : L.stroller ? '推著嬰兒車的家長' : '行人'}。你走一步，車子也動一步；不動也可以按「等一下」。紅框是車子下一步會開到的格子，橘框是兩步後、黃框是三步後。</p>
+    <h2>第 ${d.id} 關・${d.name}</h2><p>${d.intro}</p><p style="color:var(--ink-soft);font-size:14px">你是${d.who === 'rider' ? '機車騎士' : L.stroller ? '推著嬰兒車的家長' : '行人'}。你走一步，車子也動一步；不動也可以按「等一下」。${(L.preview || 3) >= 3 ? '紅框是車子下一步會開到的格子，橘框是兩步後、黃框是三步後。' : '紅框只標出下一步會被撞的格子；更遠的危險要自己看：方向燈、違停車裡的人、加速衝過來的車。'}</p>
     <div class="row"><button class="btn primary" id="go">出發</button></div>`);
   card.querySelector('#go').onclick = hideCard;
 }
@@ -903,6 +972,59 @@ function drawCar(X, Y, col, dir, police = false) {
   ctx.restore();
   shine(cx - 18, cy - 28, 36, 40);
 }
+// the door of a parked car: someone sitting inside shows up a few turns before it swings open
+function drawDoor(car, d, open, person, t) {
+  const cx = px(car.x) + CS / 2, cy = py(car.y) + CS / 2, sx = Math.sign(d.x - car.x), sy = Math.sign(d.y - car.y);
+  if (person) {
+    const bob = Math.sin(t / 160) * 1.2;
+    ctx.beginPath(); ctx.arc(cx + sx * 6, cy - 6 + bob, 7, 0, 7); ctx.fillStyle = '#2d3548'; ctx.fill();
+    ctx.beginPath(); ctx.arc(cx + sx * 6, cy + 6 + bob, 9, Math.PI, 0); ctx.fill();
+    if (!open) { // a little "click" tag so the warning reads at a glance
+      rr(cx - 16, cy - 40, 32, 18, 7); ctx.fillStyle = '#ffb020'; ctx.fill();
+      ctx.fillStyle = '#2d3548'; ctx.font = '700 12px ' + getComputedStyle(document.body).fontFamily; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('喀', cx, cy - 30);
+    }
+  }
+  if (open) {
+    ctx.save(); ctx.translate(cx + sx * 18, cy - 4); ctx.rotate(sx ? 0 : Math.PI / 2);
+    rr(sx < 0 ? -34 : 0, -6, 34, 12, 4); ctx.fillStyle = '#9aa3b8'; ctx.fill(); ctx.strokeStyle = '#5b6378'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.restore();
+  }
+}
+// a long truck: the cab at the vehicle's cell, the box trailing one more cell behind
+function drawTruck(X, Y, dir, blink) {
+  const cx = X + CS / 2, cy = Y + CS / 2;
+  ctx.save(); ctx.translate(cx, cy);
+  ctx.rotate({ up: 0, right: Math.PI / 2, down: Math.PI, left: -Math.PI / 2 }[dir || 'up']);
+  ctx.fillStyle = 'rgba(40,40,60,.22)'; rr(-20, -22, 46, 86, 12); ctx.fill();
+  rr(-21, 6, 42, 66, 8); ctx.fillStyle = '#d9dde6'; ctx.fill(); ctx.strokeStyle = '#9aa3b8'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = '#e0a93b'; rr(-21, 28, 42, 10, 3); ctx.fill();
+  rr(-19, -26, 38, 32, 10); ctx.fillStyle = '#4d8df6'; ctx.fill();
+  rr(-14, -22, 28, 10, 4); ctx.fillStyle = '#c9e7ff'; ctx.fill();
+  if (blink) { ctx.fillStyle = '#ffb020'; ctx.beginPath(); ctx.arc(20, -24, 5, 0, 7); ctx.arc(20, 68, 5, 0, 7); ctx.fill(); }
+  ctx.restore();
+}
+function drawBlinker(X, Y, dir, side) {
+  // side: 'left' | 'right' relative to the direction of travel
+  const r = { up: [1, 0], down: [-1, 0], left: [0, -1], right: [0, 1] }[dir]; const k = side === 'right' ? 1 : -1;
+  const cx = X + CS / 2 + r[0] * k * 18, cy = Y + CS / 2 + r[1] * k * 18;
+  ctx.beginPath(); ctx.arc(cx, cy, 5, 0, 7); ctx.fillStyle = '#ffb020'; ctx.fill();
+  ctx.strokeStyle = 'rgba(255,176,32,.5)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(cx, cy, 9, 0, 7); ctx.stroke();
+}
+function drawSpeedLines(X, Y, dir) {
+  const d = DIRS[dir]; const cx = X + CS / 2 - d[0] * 30, cy = Y + CS / 2 - d[1] * 30;
+  ctx.strokeStyle = 'rgba(233,82,74,.85)'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+  for (const o of [-10, 0, 10]) { ctx.beginPath(); const ox = d[1] ? o : 0, oy = d[0] ? o : 0; ctx.moveTo(cx + ox, cy + oy); ctx.lineTo(cx + ox - d[0] * 16, cy + oy - d[1] * 16); ctx.stroke(); }
+}
+// is this vehicle about to turn? returns 'left' | 'right' | null, looking a few cells ahead along its lane
+function turnAhead(lane, i, n = 4) {
+  const d0 = carDir(lane, i);
+  for (let k = i; k < Math.min(lane.cells.length - 2, i + n); k++) {
+    const d1 = carDir(lane, k + 1); if (d1 === d0) continue;
+    if (d1 === LEFT_OF[d0]) return 'left'; if (LEFT_OF[d1] === d0) return 'right'; return null;
+  }
+  return null;
+}
 function drawPed(X, Y, dir, t, z0 = 0) {
   const cx = X + CS / 2, cy = Y + CS / 2 + 6;
   const bob = Math.sin(t / 220) * 1.5;
@@ -996,7 +1118,7 @@ function frame(t) {
   drawGround(t);
   // danger preview: where cars will drive in the next 3 turns (red = next turn)
   if (S.status === 'play') {
-    if (dangerFor !== S) { dangerFor = S; dangerMap = dangerTimeline(L, S, 3); }
+    if (dangerFor !== S) { dangerFor = S; dangerMap = dangerTimeline(L, S, L.preview || 3); }
     const pulse = .5 + .5 * Math.sin(t / 180);
     const STYLE = { 1: ['255,80,70', .22 + .18 * pulse, .9], 2: ['255,150,60', .2, .7], 3: ['255,205,70', .16, .55] };
     for (const [key, kk] of dangerMap) {
@@ -1014,6 +1136,11 @@ function frame(t) {
   // collect drawables
   const items = [];
   for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) if (L.tiles[y][x] === '#') items.push({ y, fn: () => drawBuilding(x, y) });
+  L.doors.forEach(d => {
+    const car = L.parked.find(p => Math.abs(p.x - d.x) + Math.abs(p.y - d.y) === 1); if (!car) return;
+    const open = doorOpen(d, S.tick), soon = !open && (doorOpen(d, S.tick + 1) || doorOpen(d, S.tick + 2) || doorOpen(d, S.tick + 3));
+    items.push({ y: car.y + .02, fn: () => drawDoor(car, d, open, soon || open, t) });
+  });
   L.parked.forEach((p, i) => items.push({ y: p.y, fn: () => p.k === 'scooter'
     ? drawScooter(px(p.x), py(p.y), ['#9aa3b8', '#b4a6c9', '#a7bfb5', '#c9b3a6'][(p.x * 7 + p.y) % 4], 'up')
     : drawCar(px(p.x), py(p.y), '#b7bfd1', (L.tiles[p.y][p.x] === '.' ? 'right' : 'up')) }));
@@ -1041,7 +1168,14 @@ function frame(t) {
     // scooters parked in the 待轉區 face where they are about to go
     let dir = carDir(lane, c.i);
     if (L.box && L.tiles[cy1][cx1] === 'W') dir = L.box.dir;
-    items.push({ y, fn: () => lane.kind === 'moto' ? drawTraffic(px(x), py(y), col, dir, lane.npc ? '#ffffff' : '#4a5470') : drawCar(px(x), py(y), col, dir) });
+    const turn = turnAhead(lane, c.i), blink = turn && Math.floor(t / 300) % 2 === 0;
+    items.push({ y, fn: () => {
+      if (c.v === 'r') drawSpeedLines(px(x), py(y), dir);
+      if (lane.kind === 'truck') drawTruck(px(x), py(y), dir, blink);
+      else if (lane.kind === 'moto') drawTraffic(px(x), py(y), col, dir, lane.npc ? '#ffffff' : '#4a5470');
+      else drawCar(px(x), py(y), col, dir);
+      if (blink && lane.kind !== 'truck') drawBlinker(px(x), py(y), dir, turn);
+    } });
   }
   // cars that just left the map: let them slide off
   if (anim) for (const pc of prev.cars) if (!S.cars.some(c => c.id === pc.id)) {
