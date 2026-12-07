@@ -462,7 +462,7 @@ function resize() {
   camera.fov = w < h ? 34 : 24; camBase.el = THREE.MathUtils.degToRad(w < h ? 66 : 56);
   camera.updateProjectionMatrix();
   const vfov = THREE.MathUtils.degToRad(camera.fov), hfov = 2 * Math.atan(Math.tan(vfov / 2) * camera.aspect);
-  const bw = w < h ? W + 0.8 : W + 2.2, bd = H + 3.2; // leave room for the HUD above and below
+  const bw = (w < h ? W + 0.8 : W + 2.2) + Math.abs(camBase.target.x) * 2, bd = H + 3.2; // leave room for the HUD above and below
   camBase.dist = Math.max((bw / 2) / Math.tan(hfov / 2), (bd / 2) / Math.tan(vfov / 2) / Math.sin(camBase.el) ** 0.35) * 1.02;
 }
 function placeCamera(dt) {
