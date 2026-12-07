@@ -135,6 +135,8 @@ function step(L, s0, dir) {
     const nx = s.p.x + dx, ny = s.p.y + dy;
     const t = tileAt(L, nx, ny);
     const ok = rider ? RIDER_OK : PED_OK;
+    // riding off the edge of the map: you went the wrong way and can't come back (that would be riding against traffic)
+    if (rider && (nx < 0 || ny < 0 || nx >= L.w || ny >= L.h)) { s.status = 'lost'; s.msg = 'overshoot'; s.steps++; return s; }
     if (!ok.has(t)) return null;
     if (L.parked.some(p => p.x === nx && p.y === ny)) return null;
     const carHere = s.cars.some(c => { const [cx, cy] = carCell(L, c); return cx === nx && cy === ny; });
