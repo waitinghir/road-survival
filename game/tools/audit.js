@@ -1,5 +1,5 @@
 // compare the red preview with what actually happens, over random play in every level
-const C=require('../core.js');const {LEVELS}=require('../levels.js');
+const C=require('../core.js');const LEVELS=[...require('../levels.js').LEVELS,...require('../proto-levels.js').LEVELS];
 for(const d of LEVELS){const L=C.parseLevel(d);let redSafe=0,greenDeath=0,n=0;const ex={};
  for(let k=0;k<300;k++){let s=C.initState(L);for(let i=0;i<80;i++){const dz=C.dangerCells(L,s);
   const m=['up','down','left','right',null][Math.floor(Math.random()*5)];const nx=C.step(L,s,m);if(!nx)continue;

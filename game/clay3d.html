@@ -156,8 +156,25 @@ function parseLevel(def) {
       if (i === 0) cells.push([x, y]);
       while (x !== x2 || y !== y2) { x += dx; y += dy; cells.push([x, y]); }
     }
-    return { cells, spawn: ln.spawn, sweep: ln.sweep || null, kind: ln.kind || 'car', speed: ln.speed || 1, msg: ln.msg || ln.kind || 'car', msgJunction: ln.msgJunction, npc: !!ln.npc, id: li };
+    // stop: { at: [x, y], wait: n } a bus pulls in at that cell and stands there n turns
+    const stopAt = ln.stop ? cells.findIndex(([x, y]) => x === ln.stop.at[0] && y === ln.stop.at[1]) : -1;
+    return { cells, spawn: ln.spawn, sweep: ln.sweep || null, kind: ln.kind || 'car', speed: ln.speed || 1, msg: ln.msg || ln.kind || 'car', msgJunction: ln.msgJunction, npc: !!ln.npc, id: li,
+      stopAt, stopWait: ln.stop ? ln.stop.wait : 0, weave: ln.weave ?? null };
   });
+  // weave: scooters in this lane that find the way ahead blocked swerve into the lane next to them (鑽車縫).
+  // weaveMap[i] = index of the cell in the other lane that sits right beside cells[i]
+  for (const l of lanes) if (l.weave != null) {
+    const o = lanes[l.weave];
+    l.weaveMap = l.cells.map(([x, y]) => { const j = o.cells.findIndex(([a, b]) => Math.abs(a - x) + Math.abs(b - y) === 1); return j < 0 ? null : j; });
+  }
+  // zebra crossings, one id per connected run of Z cells: drivers stop for a pedestrian who is already on it
+  const zebra = new Map();
+  if (def.yieldZebra) { let id = 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { if (tiles[y][x] !== 'Z' || zebra.has(x + ',' + y)) continue;
+      const q = [[x, y]]; zebra.set(x + ',' + y, id);
+      while (q.length) { const [a, b] = q.pop(); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const k = (a + dx) + ',' + (b + dy);
+        if (tiles[b + dy]?.[a + dx] === 'Z' && !zebra.has(k)) { zebra.set(k, id); q.push([a + dx, b + dy]); } } }
+      id++; } }
   // which way traffic drives through each lane cell
   const flow = new Map();
   lanes.forEach(l => l.cells.forEach((c, i) => {
@@ -167,7 +184,7 @@ function parseLevel(def) {
   const laneCell = new Set();
   lanes.forEach(l => l.cells.forEach(([x, y]) => laneCell.add(x + ',' + y)));
   const doors = (def.doors || []).map(d => ({ ...d }));
-  return { ...def, w, h, tiles, start, push, parked, lanes, laneCell, flow, doors, stroller: push.some(p => p.k === 'stroller') };
+  return { ...def, w, h, tiles, start, push, parked, lanes, laneCell, flow, doors, zebra, stroller: push.some(p => p.k === 'stroller') };
 }
 
 function tileAt(L, x, y) { return (x < 0 || y < 0 || x >= L.w || y >= L.h) ? '#' : L.tiles[y][x]; }
@@ -202,19 +219,36 @@ function trafficTick(L, s, withPlayer) {
   const hit = msg => { if (withPlayer && s.status === 'play') { s.status = 'crash'; s.msg = msg; } };
   s.swept = [];
   const maxSp = Math.max(1, ...L.lanes.map(l => l.speed));
-  for (let sub = 0; sub < maxSp; sub++)
+  for (let sub = 0; sub < maxSp; sub++) { const moved = new Set();
   for (const lane of L.lanes) {
     if (sub >= lane.speed) continue;
     const mine = s.cars.filter(c => c.lane === lane.id && !c.gone).sort((a, b) => b.i - a.i);
     for (const c of mine) {
       const cur = lane.cells[c.i];
+      if (moved.has(c.id)) continue;
       if (c.i === lane.cells.length - 1) { occ.delete(cur.join(',')); c.gone = true; continue; }
+      // a bus standing at its stop
+      if (c.w > 0) { c.w--; continue; }
       const n = lane.cells[c.i + 1], nk = n.join(',');
       const curT = tileAt(L, cur[0], cur[1]), nT = tileAt(L, n[0], n[1]);
       const axis = n[0] !== cur[0] ? 'h' : 'v';
       if (!JUNCTION.has(curT) && JUNCTION.has(nT) && lt[axis] !== 'g' && c.v !== 'r') continue;
       // scooters waiting in the 待轉區 leave only when the cross street turns green
       if (curT === 'W' && L.box && dirOf(cur, n) === L.box.dir && lt[L.box.axis] !== 'g') continue;
+      // drivers stop before a zebra crossing while a pedestrian is on it, except the one in a hurry ('r')
+      if (L.yieldZebra && nT === 'Z' && curT !== 'Z' && c.v !== 'r' && L.zebra.has(nk) && L.zebra.get(s.p.x + ',' + s.p.y) === L.zebra.get(nk)) continue;
+      // a scooter that finds the way ahead blocked (a car, a bus at its stop, a rider in front) swerves into the lane beside it
+      const follow = L.who === 'rider' && pAt(n[0], n[1]) && s.p.f === dirOf(cur, n) && !s.p.cut;
+      if (lane.weaveMap && (occ.has(nk) || follow)) {
+        const o = L.lanes[lane.weave], j = lane.weaveMap[c.i + 1];
+        if (j == null) continue;
+        const tg = o.cells[j], tk = tg.join(',');
+        if (occ.has(tk) || pushSet.has(tk) || parkSet.has(tk)) continue;
+        if (pAt(tg[0], tg[1])) hit('weave');
+        if (withPlayer && pram && pram.x === tg[0] && pram.y === tg[1] && s.status === 'play') { s.status = 'crash'; s.msg = 'stroller'; }
+        occ.delete(cur.join(',')); occ.add(tk); c.lane = o.id; c.i = j; moved.add(c.id);
+        continue;
+      }
       if (occ.has(nk) || pushSet.has(nk) || parkSet.has(nk)) continue;
       // while the 待轉區 waits for its light, traffic waits behind whoever is parked in it (also when previewing);
       // once the light turns green, whoever is still sitting there is in everybody's way
@@ -225,11 +259,12 @@ function trafficTick(L, s, withPlayer) {
       if (pAt(n[0], n[1])) hit(nT === 'W' ? 'boxlate' : (JUNCTION.has(nT) && lane.msgJunction) || lane.msg);
       if (withPlayer && pram && pram.x === n[0] && pram.y === n[1] && s.status === 'play') { s.status = 'crash'; s.msg = 'stroller'; }
       occ.delete(cur.join(',')); occ.add(nk); c.i++;
+      if (c.i === lane.stopAt && c.w === undefined) c.w = lane.stopWait;
       // a long truck turning: its rear wheels cut across the inside corner (內輪差)
       const sw = lane.sweep && lane.sweep[c.i];
       if (sw) for (const [x, y] of sw) { s.swept.push(x + ',' + y); if (pAt(x, y)) hit('truck'); }
     }
-  }
+  } }
   s.cars = s.cars.filter(c => !c.gone);
   // doors that swing open now hit whoever is beside the car
   for (const d of L.doors) if (!doorOpen(d, s.tick) && doorOpen(d, s.tick + 1)) { s.swept.push(d.x + ',' + d.y); if (pAt(d.x, d.y)) hit('door'); }
@@ -253,13 +288,17 @@ function trafficTick(L, s, withPlayer) {
 }
 
 function initState(L) {
-  const s = { p: { ...L.start, f: L.facing || 'up' }, push: L.push.map(p => ({ ...p })), cars: [], tick: 0, status: 'play', msg: '', steps: 0 };
+  const s = { p: { ...L.start, f: L.facing || 'up' }, push: L.push.map(p => ({ ...p })), cars: [], tick: 0, status: 'play', msg: '', steps: 0, tickets: 0 };
+  // warmAway: traffic warms up as if you weren't there yet (so a bus can already be ahead of you); a vehicle that
+  // happens to sit on your start cell at the end is dropped
+  if (L.warmAway) s.p = { x: -99, y: -99, f: s.p.f };
   for (let i = 0; i < (L.warm ?? 24); i++) trafficTick(L, s, false);
+  if (L.warmAway) { s.p = { ...L.start, f: L.facing || 'up' }; s.cars = s.cars.filter(c => { const [x, y] = carCell(L, c); return x !== s.p.x || y !== s.p.y; }); }
   return s;
 }
 
 function cloneState(s) {
-  return { p: { ...s.p }, push: s.push.map(p => ({ ...p })), cars: s.cars.map(c => ({ ...c })), tick: s.tick, status: s.status, msg: s.msg, steps: s.steps };
+  return { p: { ...s.p }, push: s.push.map(p => ({ ...p })), cars: s.cars.map(c => ({ ...c })), tick: s.tick, status: s.status, msg: s.msg, steps: s.steps, tickets: s.tickets || 0 };
 }
 
 // returns new state, or null if the move is blocked (no turn spent)
@@ -267,13 +306,15 @@ function step(L, s0, dir) {
   if (s0.status !== 'play') return null;
   const s = cloneState(s0);
   const rider = L.who === 'rider';
-  s.pushed = null; s.p.cut = false;
+  s.pushed = null; s.p.cut = false; s.ticketMsg = '';
+  // softTickets levels: a ticket costs you (it is counted against the level's goals) instead of ending the level
+  const ticket = m => { if (L.softTickets) { s.tickets++; s.ticketMsg = m; } else { s.status = 'ticket'; s.msg = m; } };
   if (dir) {
     const [dx, dy] = DIRS[dir];
     const fromT = tileAt(L, s.p.x, s.p.y);
     const nx = s.p.x + dx, ny = s.p.y + dy;
     const t = tileAt(L, nx, ny);
-    const ok = rider ? RIDER_OK : PED_OK;
+    const ok = rider ? (L.sidewalkTicket ? new Set([...RIDER_OK, '.']) : RIDER_OK) : PED_OK;
     // riding off the edge of the map: you went the wrong way and can't come back (that would be riding against traffic)
     if (rider && (nx < 0 || ny < 0 || nx >= L.w || ny >= L.h)) { s.status = 'lost'; s.msg = 'overshoot'; s.steps++; return s; }
     if (!ok.has(t)) return null;
@@ -296,17 +337,20 @@ function step(L, s0, dir) {
     // rider traffic rules
     if (rider) {
       const lt = lightAt(L, s.tick);
-      if (t === 'X') { s.status = 'ticket'; s.msg = 'nomoto'; }
+      if (t === 'X') ticket('nomoto');
       // riding into a lane against its traffic (junction U-turns are handled as left turns below)
-      else if (t !== 'W' && (L.flow.get(nx + ',' + ny) || []).includes(BACK_OF[dir])) { s.status = 'ticket'; s.msg = 'wrongway'; }
-      else if (fromT === 'I' && (dir === LEFT_OF[s.p.f] || dir === BACK_OF[s.p.f])) { s.status = 'ticket'; s.msg = 'leftturn'; }
+      else if (t !== 'W' && (L.flow.get(nx + ',' + ny) || []).includes(BACK_OF[dir])) ticket('wrongway');
+      else if (fromT === 'I' && (dir === LEFT_OF[s.p.f] || dir === BACK_OF[s.p.f])) ticket('leftturn');
       // inside a junction you may only go straight (or pull into the 待轉區): no lane changes, no turning off
-      else if (L.box && fromT === 'I' && t === 'I' && dir !== s.p.f) { s.status = 'ticket'; s.msg = 'junctionlane'; }
+      else if (L.box && fromT === 'I' && t === 'I' && dir !== s.p.f) ticket('junctionlane');
       else if (t === 'I' && fromT !== 'I') {
         const axis = dx !== 0 ? 'h' : 'v';
-        if (lt[axis] !== 'g') { s.status = 'ticket'; s.msg = 'redlight'; }
+        if (lt[axis] !== 'g') ticket('redlight');
       }
     }
+    // riding up onto the sidewalk to get round a jam, or crossing the road away from the zebra
+    if (rider && L.sidewalkTicket && t === '.' && fromT !== '.') ticket('sidewalk');
+    if (!rider && L.jaywalk && t === 'r' && fromT !== 'r') ticket('jaywalk');
     s.p.x = nx; s.p.y = ny; s.p.f = dir; s.p.cut = false;
     // a rider changing lanes straightens up right away: they now face the way the lane flows,
     // but for this one turn they have cut in, so whoever was right behind can't stop in time
@@ -359,6 +403,13 @@ function dangerCells(L, s) {
     out.add(k);
   }
   for (const k of t.swept) out.add(k);
+  // exact levels: for the cells you can actually end this turn in, play the turn out and mark exactly what would hit you
+  // (zebra yielding and weaving scooters react to where you stand, so "if you stayed put" isn't the whole story there)
+  if (L.exact && s.status === 'play') for (const m of [null, ...Object.keys(DIRS)]) {
+    const n = step(L, s, m); if (!n || n.status === 'lost') continue;
+    const k = n.p.x + ',' + n.p.y;
+    if (n.status === 'crash' && n.msg !== 'stroller') out.add(k); else if (n.status !== 'crash') out.delete(k);
+  }
   return out;
 }
 
@@ -377,10 +428,11 @@ function dangerTimeline(L, s, n) {
 function stateKey(L, s) {
   return s.p.x + ',' + s.p.y + ',' + (L.who === 'rider' ? s.p.f + (s.p.cut ? '*' : '') : '') + '|' +
     s.push.map(p => p.x + ',' + p.y).sort().join(';') + '|' +
-    s.cars.map(c => c.lane + ':' + c.i + (c.v === '1' ? '' : c.v)).sort().join(';') + '|' + (s.tick % (L.period || 840));
+    s.cars.map(c => c.lane + ':' + c.i + (c.v === '1' ? '' : c.v) + (c.w ? '@' + c.w : '')).sort().join(';') + '|' + (s.tick % (L.period || 840));
 }
 
-function solve(L, maxDepth = 80, limit = 400000) {
+// opts.legal: never take a ticket (on softTickets levels a ticket otherwise only costs a goal)
+function solve(L, maxDepth = 80, limit = 400000, opts = {}) {
   const s0 = initState(L);
   let frontier = [{ s: s0, path: '' }];
   const seen = new Set([stateKey(L, s0)]);
@@ -391,6 +443,7 @@ function solve(L, maxDepth = 80, limit = 400000) {
       for (const m of moves) {
         const n = step(L, s, m);
         if (!n) continue;
+        if (opts.legal && n.tickets > (s.tickets || 0)) continue;
         const np = path + (m ? m[0].toUpperCase() : '.');
         if (n.status === 'win') return { steps: d + 1, path: np, explored: seen.size };
         if (n.status !== 'play') continue;
@@ -570,8 +623,8 @@ const LEVELS = [
 ];
 // ===== END LEVELS =====
 
-// par = minimum steps, found by the solver at build time
-LEVELS.forEach(l => { l.par = {"1":27,"2":17,"3":30,"4":36,"5":25,"6":49}[l.id]; });
+// par = minimum steps, found by the solver at build time (parLegal: without any ticket)
+LEVELS.forEach(l => { l.par = {"1":27,"2":17,"3":30,"4":36,"5":25,"6":49}[l.id]; l.parLegal = {}[l.id]; });
 
 </script>
 <script type="importmap">

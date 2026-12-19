@@ -1,0 +1,1279 @@
+<title>馬路求生記</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Huninn&family=Bagel+Fat+One&display=swap">
+<style>
+/* Layout: playfield on a clay "table", side panel of chunky clay buttons; stacks on phones. Single deliberate light, toy-box look. */
+:root {
+  --bg: #cfe6e1;          /* minty table */
+  --bg-dot: #bcdad4;
+  --ink: #2d3548;         /* soft navy ink */
+  --ink-soft: #5d6680;
+  --panel: #fffaf2;
+  --panel-edge: #e7dccb;
+  --accent: #ff7a59;      /* tomato clay */
+  --accent-deep: #d9583a;
+  --go: #3fb57a;
+  --stop: #e9524a;
+  --gold: #ffc53d;
+  --f-display: "Bagel Fat One", "Huninn", system-ui, sans-serif;
+  --f-body: "Huninn", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body {
+  background: var(--bg) radial-gradient(var(--bg-dot) 1.5px, transparent 1.6px) 0 0 / 22px 22px;
+  color: var(--ink); font-family: var(--f-body); font-size: 15px; line-height: 1.55;
+}
+.wrap {
+  max-width: 1120px; margin: 0 auto;
+  padding-block: 18px 28px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: flex; flex-direction: column; gap: 14px;
+}
+header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.brand { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+h1 { font-family: var(--f-display); font-weight: 400; font-size: clamp(28px, 5vw, 40px); margin: 0; letter-spacing: .02em;
+  color: var(--accent); text-shadow: 0 3px 0 var(--accent-deep), 0 6px 10px rgba(80,40,20,.18); }
+.brand small { color: var(--ink-soft); font-size: 14px; }
+.levels { display: flex; gap: 8px; flex-wrap: wrap; }
+.lv { font: inherit; border: 0; cursor: pointer; padding: 6px 12px 8px; border-radius: 14px; background: var(--panel); color: var(--ink);
+  box-shadow: 0 4px 0 var(--panel-edge), 0 6px 12px rgba(40,60,60,.12); display: flex; gap: 6px; align-items: center; }
+.lv[aria-current="true"] { background: var(--ink); color: #fff; box-shadow: 0 4px 0 #161b28; }
+.lv .who { font-size: 12px; opacity: .7; }
+.lv .stars { color: var(--gold); font-size: 12px; letter-spacing: -1px; }
+.lv:focus-visible, .btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.main { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
+@media (max-width: 860px) { .main { grid-template-columns: minmax(0, 1fr); } #info { order: 2; } #legendp { order: 3; } }
+
+.stage { position: relative; background: #f6efe3; border-radius: 26px; padding: 12px;
+  box-shadow: 0 8px 0 #e2d5c0, 0 14px 30px rgba(40,60,60,.18); min-width: 0; }
+canvas { display: block; width: 100%; height: auto; max-height: 72vh; object-fit: contain; border-radius: 18px; touch-action: none; }
+.hud { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; align-items: center; }
+.chip { background: var(--panel); border-radius: 999px; padding: 4px 12px; font-size: 14px; box-shadow: 0 2px 0 var(--panel-edge);
+  font-variant-numeric: tabular-nums; display: inline-flex; gap: 6px; align-items: center; }
+.dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; box-shadow: inset 0 -2px 0 rgba(0,0,0,.18); }
+
+.overlay { position: absolute; inset: 12px; border-radius: 18px; display: grid; place-items: center; background: rgba(45,53,72,.38); padding: 16px; }
+.card { background: var(--panel); border-radius: 22px; padding: 20px 22px; max-width: 420px; width: 100%;
+  box-shadow: 0 6px 0 var(--panel-edge), 0 16px 40px rgba(0,0,0,.25); display: flex; flex-direction: column; gap: 10px; text-align: left; }
+.card h2 { font-family: var(--f-display); font-weight: 400; margin: 0; font-size: 28px; text-wrap: balance; }
+.card h2.bad { color: var(--stop); } .card h2.good { color: var(--go); }
+.card p { margin: 0; }
+.card .fact { background: #eef6f3; border-radius: 14px; padding: 10px 12px; font-size: 14px; color: var(--ink-soft); }
+.card .big-stars { font-size: 30px; color: var(--gold); letter-spacing: 4px; text-shadow: 0 2px 0 #d49a12; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.panel { background: var(--panel); border-radius: 22px; padding: 16px 18px; box-shadow: 0 6px 0 var(--panel-edge), 0 10px 22px rgba(40,60,60,.12); }
+.panel h3 { margin: 0 0 4px; font-size: 20px; text-wrap: balance; }
+.panel .issue { display: inline-block; background: #ffe3d9; color: var(--accent-deep); font-size: 12px; padding: 2px 10px; border-radius: 999px; letter-spacing: .05em; margin-bottom: 8px; }
+.panel p { margin: 0 0 8px; }
+.panel .tip { font-size: 14px; color: var(--ink-soft); margin: 0; }
+
+.btn { font: inherit; border: 0; cursor: pointer; border-radius: 16px; padding: 10px 14px; background: #fff; color: var(--ink);
+  box-shadow: 0 5px 0 var(--panel-edge), 0 8px 14px rgba(40,60,60,.12); transition: transform .06s, box-shadow .06s; }
+.btn:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--panel-edge); }
+.btn.primary { background: var(--accent); color: #fff; box-shadow: 0 5px 0 var(--accent-deep), 0 8px 14px rgba(150,60,30,.25); }
+.btn.primary:active { box-shadow: 0 1px 0 var(--accent-deep); }
+.pad { display: grid; grid-template-columns: repeat(3, 64px); grid-template-rows: repeat(3, 56px); gap: 8px; justify-content: center; }
+.pad .btn { font-size: 22px; padding: 0; }
+.pad .wait { font-size: 14px; background: #fff6d6; box-shadow: 0 5px 0 #ead9a0; }
+.tools { display: flex; gap: 8px; justify-content: center; margin-top: 12px; flex-wrap: wrap; }
+.keys { font-size: 13px; color: var(--ink-soft); text-align: center; margin-top: 10px; }
+kbd { font-family: inherit; background: #fff; border-radius: 6px; padding: 0 6px; box-shadow: 0 2px 0 var(--panel-edge); }
+.legend { display: grid; grid-template-columns: 26px 1fr; gap: 6px 8px; font-size: 13px; align-items: center; }
+.sw { width: 24px; height: 18px; border-radius: 6px; box-shadow: inset 0 -3px 0 rgba(0,0,0,.15); }
+@media (prefers-reduced-motion: reduce) { .btn { transition: none; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="brand"><h1>馬路求生記</h1><small>台灣街頭推箱子・回合制閃車</small></div>
+    <nav class="levels" id="levels" aria-label="選擇關卡"></nav>
+  </header>
+
+  <div class="main">
+    <section class="stage">
+      <div class="hud" id="hud"></div>
+      <canvas id="cv" aria-label="遊戲畫面"></canvas>
+      <div class="overlay" id="overlay" hidden><div class="card" id="card"></div></div>
+    </section>
+
+    <aside class="side">
+      <div class="panel" id="info"></div>
+      <div class="panel">
+        <div class="pad">
+          <span></span><button class="btn" id="b-up" aria-label="往上">▲</button><span></span>
+          <button class="btn" id="b-left" aria-label="往左">◀</button><button class="btn wait" id="b-wait">等一下</button><button class="btn" id="b-right" aria-label="往右">▶</button>
+          <span></span><button class="btn" id="b-down" aria-label="往下">▼</button><span></span>
+        </div>
+        <div class="tools">
+          <button class="btn" id="b-undo">↶ 復原</button>
+          <button class="btn" id="b-reset">⟲ 重來</button>
+        </div>
+        <div class="keys"><kbd>方向鍵</kbd>/<kbd>WASD</kbd> 移動　<kbd>空白</kbd> 等待　<kbd>Z</kbd> 復原　<kbd>R</kbd> 重來</div>
+      </div>
+      <div class="panel" id="legendp">
+        <div class="legend" id="legend"></div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<script>
+// ===== CORE (pure game logic, no DOM) =====
+const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+const LEFT_OF = { up: 'left', left: 'down', down: 'right', right: 'up' };
+const BACK_OF = { up: 'down', down: 'up', left: 'right', right: 'left' };
+const JUNCTION = new Set(['I', 'Z', 'W']);
+const PED_OK = new Set(['.', 'r', 'I', 'Z', 'X', 'M', 'W', 'G', 'P', '^']);
+const RIDER_OK = new Set(['r', 'I', 'Z', 'X', 'M', 'W', 'G']);
+const PUSH_OK = new Set(['.', 'P', 'M', 'r']);
+// a stroller can roll onto the road (and get hit there), but not up or down a step
+const STROLLER_OK = new Set(['.', 'P', 'r', 'Z', 'I', 'G']);
+// entity chars -> [entity kind, underlying tile]
+// fixed: s/S parked scooter, c/C parked car. pushable: n shop sign, u potted plant, b trash bin, o/q cone, B stroller
+const ENT = {
+  s: ['scooter', '.', 1], S: ['scooter', 'M', 1], c: ['car', 'r', 1], C: ['car', '.', 1],
+  n: ['sign', '.'], u: ['plant', '.'], b: ['bin', '.'], o: ['cone', 'r'], q: ['cone', 'M'], B: ['stroller', '.'],
+};
+
+function parseLevel(def) {
+  const h = def.map.length, w = def.map[0].length;
+  const tiles = [], push = [], parked = [];
+  let start = null;
+  for (let y = 0; y < h; y++) {
+    const row = [];
+    for (let x = 0; x < w; x++) {
+      const ch = def.map[y][x];
+      if (ch === '@') { start = { x, y }; row.push(def.who === 'rider' ? (def.startTile || 'r') : (def.startTile || '.')); }
+      else if (ENT[ch]) {
+        const [k, t, fixed] = ENT[ch]; row.push(t);
+        if (fixed) parked.push({ x, y, k }); else push.push({ x, y, k });
+      } else row.push(ch);
+    }
+    tiles.push(row);
+  }
+  const lanes = (def.lanes || []).map((ln, li) => {
+    const cells = [];
+    for (let i = 0; i < ln.path.length - 1; i++) {
+      let [x, y] = ln.path[i]; const [x2, y2] = ln.path[i + 1];
+      const dx = Math.sign(x2 - x), dy = Math.sign(y2 - y);
+      if (i === 0) cells.push([x, y]);
+      while (x !== x2 || y !== y2) { x += dx; y += dy; cells.push([x, y]); }
+    }
+    // stop: { at: [x, y], wait: n } a bus pulls in at that cell and stands there n turns
+    const stopAt = ln.stop ? cells.findIndex(([x, y]) => x === ln.stop.at[0] && y === ln.stop.at[1]) : -1;
+    return { cells, spawn: ln.spawn, sweep: ln.sweep || null, kind: ln.kind || 'car', speed: ln.speed || 1, msg: ln.msg || ln.kind || 'car', msgJunction: ln.msgJunction, npc: !!ln.npc, id: li,
+      stopAt, stopWait: ln.stop ? ln.stop.wait : 0, weave: ln.weave ?? null };
+  });
+  // weave: scooters in this lane that find the way ahead blocked swerve into the lane next to them (鑽車縫).
+  // weaveMap[i] = index of the cell in the other lane that sits right beside cells[i]
+  for (const l of lanes) if (l.weave != null) {
+    const o = lanes[l.weave];
+    l.weaveMap = l.cells.map(([x, y]) => { const j = o.cells.findIndex(([a, b]) => Math.abs(a - x) + Math.abs(b - y) === 1); return j < 0 ? null : j; });
+  }
+  // zebra crossings, one id per connected run of Z cells: drivers stop for a pedestrian who is already on it
+  const zebra = new Map();
+  if (def.yieldZebra) { let id = 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { if (tiles[y][x] !== 'Z' || zebra.has(x + ',' + y)) continue;
+      const q = [[x, y]]; zebra.set(x + ',' + y, id);
+      while (q.length) { const [a, b] = q.pop(); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const k = (a + dx) + ',' + (b + dy);
+        if (tiles[b + dy]?.[a + dx] === 'Z' && !zebra.has(k)) { zebra.set(k, id); q.push([a + dx, b + dy]); } } }
+      id++; } }
+  // which way traffic drives through each lane cell
+  const flow = new Map();
+  lanes.forEach(l => l.cells.forEach((c, i) => {
+    const a = l.cells[Math.max(0, i - 1)], b = l.cells[Math.max(1, i)];
+    const k = c.join(','); if (!flow.has(k)) flow.set(k, []); flow.get(k).push(dirOf(i ? a : c, i ? c : b));
+  }));
+  const laneCell = new Set();
+  lanes.forEach(l => l.cells.forEach(([x, y]) => laneCell.add(x + ',' + y)));
+  const doors = (def.doors || []).map(d => ({ ...d }));
+  return { ...def, w, h, tiles, start, push, parked, lanes, laneCell, flow, doors, zebra, stroller: push.some(p => p.k === 'stroller') };
+}
+
+function tileAt(L, x, y) { return (x < 0 || y < 0 || x >= L.w || y >= L.h) ? '#' : L.tiles[y][x]; }
+
+function lightAt(L, tick) {
+  if (!L.light) return { v: 'g', h: 'g', remain: 0, phase: -1 };
+  const { g, r } = L.light, len = 2 * g + 2 * r;
+  const t = ((tick + (L.light.offset || 0)) % len + len) % len;
+  if (t < g) return { v: 'g', h: 'r', remain: g - t, phase: 0 };
+  if (t < g + r) return { v: 'r', h: 'r', remain: g + r - t, phase: 1 };
+  if (t < 2 * g + r) return { v: 'r', h: 'g', remain: 2 * g + r - t, phase: 2 };
+  return { v: 'r', h: 'r', remain: len - t, phase: 3 };
+}
+
+// a parked car's door swinging open into the lane: d.open is a script, one character per turn ('1' = open)
+function doorOpen(d, tick) { return d.open[((tick % d.open.length) + d.open.length) % d.open.length] === '1'; }
+// spawn scripts: '0' nothing, '1' an ordinary vehicle, 'r' a driver who runs the red light
+function spawnAt(lane, tick) { const sp = lane.spawn; if (!sp) return null; const ch = sp[tick % sp.length]; return ch && ch !== '0' ? ch : null; }
+
+let CAR_ID = 1;
+function dirOf(a, b) { return b[0] > a[0] ? 'right' : b[0] < a[0] ? 'left' : b[1] > a[1] ? 'down' : 'up'; }
+function carCell(L, c) { return L.lanes[c.lane].cells[c.i]; }
+
+function trafficTick(L, s, withPlayer) {
+  const lt = lightAt(L, s.tick);
+  const occ = new Set(s.cars.map(c => carCell(L, c).join(',')));
+  const pushSet = new Set(s.push.filter(p => p.k !== 'stroller').map(p => p.x + ',' + p.y));
+  const pram = s.push.find(p => p.k === 'stroller');
+  const parkSet = new Set(L.parked.map(p => p.x + ',' + p.y));
+  for (const d of L.doors) if (doorOpen(d, s.tick)) parkSet.add(d.x + ',' + d.y);
+  const pAt = (x, y) => s.p.x === x && s.p.y === y;
+  const hit = msg => { if (withPlayer && s.status === 'play') { s.status = 'crash'; s.msg = msg; } };
+  s.swept = [];
+  const maxSp = Math.max(1, ...L.lanes.map(l => l.speed));
+  for (let sub = 0; sub < maxSp; sub++) { const moved = new Set();
+  for (const lane of L.lanes) {
+    if (sub >= lane.speed) continue;
+    const mine = s.cars.filter(c => c.lane === lane.id && !c.gone).sort((a, b) => b.i - a.i);
+    for (const c of mine) {
+      const cur = lane.cells[c.i];
+      if (moved.has(c.id)) continue;
+      if (c.i === lane.cells.length - 1) { occ.delete(cur.join(',')); c.gone = true; continue; }
+      // a bus standing at its stop
+      if (c.w > 0) { c.w--; continue; }
+      const n = lane.cells[c.i + 1], nk = n.join(',');
+      const curT = tileAt(L, cur[0], cur[1]), nT = tileAt(L, n[0], n[1]);
+      const axis = n[0] !== cur[0] ? 'h' : 'v';
+      if (!JUNCTION.has(curT) && JUNCTION.has(nT) && lt[axis] !== 'g' && c.v !== 'r') continue;
+      // scooters waiting in the 待轉區 leave only when the cross street turns green
+      if (curT === 'W' && L.box && dirOf(cur, n) === L.box.dir && lt[L.box.axis] !== 'g') continue;
+      // drivers stop before a zebra crossing while a pedestrian is on it, except the one in a hurry ('r')
+      if (L.yieldZebra && nT === 'Z' && curT !== 'Z' && c.v !== 'r' && L.zebra.has(nk) && L.zebra.get(s.p.x + ',' + s.p.y) === L.zebra.get(nk)) continue;
+      // a scooter that finds the way ahead blocked (a car, a bus at its stop, a rider in front) swerves into the lane beside it
+      const follow = L.who === 'rider' && pAt(n[0], n[1]) && s.p.f === dirOf(cur, n) && !s.p.cut;
+      if (lane.weaveMap && (occ.has(nk) || follow)) {
+        const o = L.lanes[lane.weave], j = lane.weaveMap[c.i + 1];
+        if (j == null) continue;
+        const tg = o.cells[j], tk = tg.join(',');
+        if (occ.has(tk) || pushSet.has(tk) || parkSet.has(tk)) continue;
+        if (pAt(tg[0], tg[1])) hit('weave');
+        if (withPlayer && pram && pram.x === tg[0] && pram.y === tg[1] && s.status === 'play') { s.status = 'crash'; s.msg = 'stroller'; }
+        occ.delete(cur.join(',')); occ.add(tk); c.lane = o.id; c.i = j; moved.add(c.id);
+        continue;
+      }
+      if (occ.has(nk) || pushSet.has(nk) || parkSet.has(nk)) continue;
+      // while the 待轉區 waits for its light, traffic waits behind whoever is parked in it (also when previewing);
+      // once the light turns green, whoever is still sitting there is in everybody's way
+      if (nT === 'W' && pAt(n[0], n[1]) && !(L.box && lt[L.box.axis] === 'g')) continue;
+      // a rider riding the same way as the traffic is traffic: whoever comes up behind slows down and follows.
+      // Cutting in sideways (still facing across the lane) or sitting in the 待轉區 after it turns green is what gets you hit.
+      if (L.who === 'rider' && pAt(n[0], n[1]) && s.p.f === dirOf(cur, n) && !s.p.cut && !(nT === 'W' && L.box && lt[L.box.axis] === 'g')) continue;
+      if (pAt(n[0], n[1])) hit(nT === 'W' ? 'boxlate' : (JUNCTION.has(nT) && lane.msgJunction) || lane.msg);
+      if (withPlayer && pram && pram.x === n[0] && pram.y === n[1] && s.status === 'play') { s.status = 'crash'; s.msg = 'stroller'; }
+      occ.delete(cur.join(',')); occ.add(nk); c.i++;
+      if (c.i === lane.stopAt && c.w === undefined) c.w = lane.stopWait;
+      // a long truck turning: its rear wheels cut across the inside corner (內輪差)
+      const sw = lane.sweep && lane.sweep[c.i];
+      if (sw) for (const [x, y] of sw) { s.swept.push(x + ',' + y); if (pAt(x, y)) hit('truck'); }
+    }
+  } }
+  s.cars = s.cars.filter(c => !c.gone);
+  // doors that swing open now hit whoever is beside the car
+  for (const d of L.doors) if (!doorOpen(d, s.tick) && doorOpen(d, s.tick + 1)) { s.swept.push(d.x + ',' + d.y); if (pAt(d.x, d.y)) hit('door'); }
+  for (const lane of L.lanes) {
+    const v = spawnAt(lane, s.tick);
+    if (v) {
+      const k = lane.cells[0].join(',');
+      const onPlayer = withPlayer && s.p.x === lane.cells[0][0] && s.p.y === lane.cells[0][1];
+      // a rider standing at the edge, riding the same way, is followed rather than hit (same as on the road)
+      const c0 = lane.cells[0], c1 = lane.cells[1] || c0;
+      const follows = L.who === 'rider' && pAt(c0[0], c0[1]) && s.p.f === dirOf(c0, c1) && !s.p.cut;
+      if (!occ.has(k) && !follows) {
+        s.cars.push({ lane: lane.id, i: 0, id: CAR_ID++, v }); occ.add(k);
+        // a car driving in from off the map hits whoever stands at the edge
+        if (onPlayer && s.status === 'play') { s.status = 'crash'; s.msg = lane.msg; }
+        if (withPlayer && pram && pram.x === lane.cells[0][0] && pram.y === lane.cells[0][1] && s.status === 'play') { s.status = 'crash'; s.msg = 'stroller'; }
+      }
+    }
+  }
+  s.tick++;
+}
+
+function initState(L) {
+  const s = { p: { ...L.start, f: L.facing || 'up' }, push: L.push.map(p => ({ ...p })), cars: [], tick: 0, status: 'play', msg: '', steps: 0, tickets: 0 };
+  // warmAway: traffic warms up as if you weren't there yet (so a bus can already be ahead of you); a vehicle that
+  // happens to sit on your start cell at the end is dropped
+  if (L.warmAway) s.p = { x: -99, y: -99, f: s.p.f };
+  for (let i = 0; i < (L.warm ?? 24); i++) trafficTick(L, s, false);
+  if (L.warmAway) { s.p = { ...L.start, f: L.facing || 'up' }; s.cars = s.cars.filter(c => { const [x, y] = carCell(L, c); return x !== s.p.x || y !== s.p.y; }); }
+  return s;
+}
+
+function cloneState(s) {
+  return { p: { ...s.p }, push: s.push.map(p => ({ ...p })), cars: s.cars.map(c => ({ ...c })), tick: s.tick, status: s.status, msg: s.msg, steps: s.steps, tickets: s.tickets || 0 };
+}
+
+// returns new state, or null if the move is blocked (no turn spent)
+function step(L, s0, dir) {
+  if (s0.status !== 'play') return null;
+  const s = cloneState(s0);
+  const rider = L.who === 'rider';
+  s.pushed = null; s.p.cut = false; s.ticketMsg = '';
+  // softTickets levels: a ticket costs you (it is counted against the level's goals) instead of ending the level
+  const ticket = m => { if (L.softTickets) { s.tickets++; s.ticketMsg = m; } else { s.status = 'ticket'; s.msg = m; } };
+  if (dir) {
+    const [dx, dy] = DIRS[dir];
+    const fromT = tileAt(L, s.p.x, s.p.y);
+    const nx = s.p.x + dx, ny = s.p.y + dy;
+    const t = tileAt(L, nx, ny);
+    const ok = rider ? (L.sidewalkTicket ? new Set([...RIDER_OK, '.']) : RIDER_OK) : PED_OK;
+    // riding off the edge of the map: you went the wrong way and can't come back (that would be riding against traffic)
+    if (rider && (nx < 0 || ny < 0 || nx >= L.w || ny >= L.h)) { s.status = 'lost'; s.msg = 'overshoot'; s.steps++; return s; }
+    if (!ok.has(t)) return null;
+    if (L.parked.some(p => p.x === nx && p.y === ny)) return null;
+    if (L.doors.some(d => d.x === nx && d.y === ny && doorOpen(d, s.tick))) return null;
+    const carHere = s.cars.some(c => { const [cx, cy] = carCell(L, c); return cx === nx && cy === ny; });
+    if (carHere) return null;
+    const pi = s.push.findIndex(p => p.x === nx && p.y === ny);
+    if (pi >= 0) {
+      const bx = nx + dx, by = ny + dy, bt = tileAt(L, bx, by);
+      if (s.push[pi].k === 'stroller') { if (!STROLLER_OK.has(bt) || tileAt(L, nx, ny) === '^') return null; }
+      else if (!PUSH_OK.has(bt) || L.laneCell.has(bx + ',' + by)) return null;
+      if (s.push.some(p => p.x === bx && p.y === by)) return null;
+      if (L.parked.some(p => p.x === bx && p.y === by)) return null;
+      if (L.doors.some(d => d.x === bx && d.y === by && doorOpen(d, s.tick))) return null;
+      if (s.cars.some(c => { const [cx, cy] = carCell(L, c); return cx === bx && cy === by; })) return null;
+      s.push[pi] = { ...s.push[pi], x: bx, y: by };
+      s.pushed = s.push[pi];
+    }
+    // rider traffic rules
+    if (rider) {
+      const lt = lightAt(L, s.tick);
+      if (t === 'X') ticket('nomoto');
+      // riding into a lane against its traffic (junction U-turns are handled as left turns below)
+      else if (t !== 'W' && (L.flow.get(nx + ',' + ny) || []).includes(BACK_OF[dir])) ticket('wrongway');
+      else if (fromT === 'I' && (dir === LEFT_OF[s.p.f] || dir === BACK_OF[s.p.f])) ticket('leftturn');
+      // inside a junction you may only go straight (or pull into the 待轉區): no lane changes, no turning off
+      else if (L.box && fromT === 'I' && t === 'I' && dir !== s.p.f) ticket('junctionlane');
+      else if (t === 'I' && fromT !== 'I') {
+        const axis = dx !== 0 ? 'h' : 'v';
+        if (lt[axis] !== 'g') ticket('redlight');
+      }
+    }
+    // riding up onto the sidewalk to get round a jam, or crossing the road away from the zebra
+    if (rider && L.sidewalkTicket && t === '.' && fromT !== '.') ticket('sidewalk');
+    if (!rider && L.jaywalk && t === 'r' && fromT !== 'r') ticket('jaywalk');
+    s.p.x = nx; s.p.y = ny; s.p.f = dir; s.p.cut = false;
+    // a rider changing lanes straightens up right away: they now face the way the lane flows,
+    // but for this one turn they have cut in, so whoever was right behind can't stop in time
+    if (rider && !JUNCTION.has(t)) {
+      const fl = (L.flow.get(nx + ',' + ny) || []).filter(f => f !== dir);
+      if (fl.length && !(L.flow.get(nx + ',' + ny) || []).includes(dir)) { s.p.f = fl[0]; s.p.cut = true; }
+    }
+  }
+  s.steps++;
+  if (s.status !== 'play') return s;
+  if (L.stroller) { const pr = s.push.find(p => p.k === 'stroller'); if (tileAt(L, pr.x, pr.y) === 'G') { s.status = 'win'; return s; } }
+  else if (tileAt(L, s.p.x, s.p.y) === 'G') { s.status = 'win'; return s; }
+  trafficTick(L, s, true);
+  return s;
+}
+
+
+// cells that a car will drive into (or through) during the next traffic tick, i.e. cells where you would be hit
+// if you ended your move there. A rider riding with the traffic isn't hit by whoever follows, so for a rider a cell
+// only counts if you would be facing across the car's way there (or have just cut in).
+function dangerCells(L, s) {
+  const t = cloneState(s); t.status = 'play'; t.p.cut = false;
+  const before = new Map(t.cars.map(c => [c.id, c.i]));
+  trafficTick(L, t, false);
+  const dirs = new Map(), out = new Set();
+  const add = (k, d) => { if (!dirs.has(k)) dirs.set(k, new Set()); dirs.get(k).add(d); };
+  const mark = (lane, from, to) => { for (let i = from; i <= to; i++) { const [x, y] = lane.cells[i]; add(x + ',' + y, i ? dirOf(lane.cells[i - 1], lane.cells[i]) : dirOf(lane.cells[0], lane.cells[1])); } };
+  const after = new Map(t.cars.map(c => [c.id, c]));
+  for (const c of t.cars) mark(L.lanes[c.lane], before.has(c.id) ? before.get(c.id) + 1 : 0, c.i);
+  // cars that drove off the map this tick still crossed the cells up to the edge
+  for (const c of s.cars) if (!after.has(c.id)) { const lane = L.lanes[c.lane]; mark(lane, c.i + 1, lane.cells.length - 1); }
+  const lt = lightAt(L, s.tick), boxGo = L.box && lt[L.box.axis] === 'g';
+  // which way would a rider face in cell k (if they stood still, or moved there in one step), and would they be cutting in?
+  const facing = (x, y) => {
+    if (x === s.p.x && y === s.p.y) return { f: s.p.f, cut: false };
+    const m = Object.keys(DIRS).find(d => s.p.x + DIRS[d][0] === x && s.p.y + DIRS[d][1] === y);
+    if (!m) return null;
+    const t2 = tileAt(L, x, y), fl = L.flow.get(x + ',' + y) || [];
+    if (!JUNCTION.has(t2) && fl.length && !fl.includes(m)) return null; // a lane change: you'd be cutting in
+    return { f: m, cut: false };
+  };
+  for (const [k, ds] of dirs) {
+    if (L.who === 'rider') {
+      const [x, y] = k.split(',').map(Number), fc = facing(x, y);
+      const greenBox = tileAt(L, x, y) === 'W' && boxGo;
+      if (fc && !greenBox && [...ds].every(d => d === fc.f)) continue;
+      // while the 待轉區 waits for its light, nobody drives into whoever is parked in it
+      if (fc && tileAt(L, x, y) === 'W' && !greenBox) continue;
+    }
+    out.add(k);
+  }
+  for (const k of t.swept) out.add(k);
+  // exact levels: for the cells you can actually end this turn in, play the turn out and mark exactly what would hit you
+  // (zebra yielding and weaving scooters react to where you stand, so "if you stayed put" isn't the whole story there)
+  if (L.exact && s.status === 'play') for (const m of [null, ...Object.keys(DIRS)]) {
+    const n = step(L, s, m); if (!n || n.status === 'lost') continue;
+    const k = n.p.x + ',' + n.p.y;
+    if (n.status === 'crash' && n.msg !== 'stroller') out.add(k); else if (n.status !== 'crash') out.delete(k);
+  }
+  return out;
+}
+
+
+// for the next n traffic ticks (player standing still), the first tick at which a car drives into each cell
+function dangerTimeline(L, s, n) {
+  const out = new Map();
+  let cur = cloneState(s); cur.status = 'play';
+  for (let k = 1; k <= n; k++) {
+    for (const key of dangerCells(L, cur)) if (!out.has(key)) out.set(key, k);
+    const nx = cloneState(cur); trafficTick(L, nx, false); cur = nx;
+  }
+  return out;
+}
+
+function stateKey(L, s) {
+  return s.p.x + ',' + s.p.y + ',' + (L.who === 'rider' ? s.p.f + (s.p.cut ? '*' : '') : '') + '|' +
+    s.push.map(p => p.x + ',' + p.y).sort().join(';') + '|' +
+    s.cars.map(c => c.lane + ':' + c.i + (c.v === '1' ? '' : c.v) + (c.w ? '@' + c.w : '')).sort().join(';') + '|' + (s.tick % (L.period || 840));
+}
+
+// opts.legal: never take a ticket (on softTickets levels a ticket otherwise only costs a goal)
+function solve(L, maxDepth = 80, limit = 400000, opts = {}) {
+  const s0 = initState(L);
+  let frontier = [{ s: s0, path: '' }];
+  const seen = new Set([stateKey(L, s0)]);
+  const moves = [null, 'left', 'up', 'down', 'right'];
+  for (let d = 0; d < maxDepth && frontier.length; d++) {
+    const next = [];
+    for (const { s, path } of frontier) {
+      for (const m of moves) {
+        const n = step(L, s, m);
+        if (!n) continue;
+        if (opts.legal && n.tickets > (s.tickets || 0)) continue;
+        const np = path + (m ? m[0].toUpperCase() : '.');
+        if (n.status === 'win') return { steps: d + 1, path: np, explored: seen.size };
+        if (n.status !== 'play') continue;
+        const k = stateKey(L, n);
+        if (seen.has(k)) continue;
+        seen.add(k);
+        next.push({ s: n, path: np });
+      }
+    }
+    if (seen.size > limit) return { steps: -1, explored: seen.size, reason: 'limit' };
+    frontier = next;
+  }
+  return { steps: -1, explored: seen.size };
+}
+
+// ===== END CORE =====
+
+// ===== PROTOTYPE LEVELS =====
+// 車輛行為規則原型：公車靠站、機車鑽車縫、斑馬線停讓，罰單改成扣分（三個目標）。
+// Built into game/proto.html. Lane options added for these levels (see game/core.js):
+//   stop: { at: [x, y], wait: n }  a bus pulls in at that cell and stands there n turns
+//   weave: laneIndex                scooters that find the way ahead blocked swerve into that lane
+// Level options: softTickets (a ticket costs a goal instead of ending the level), jaywalk (crossing the road
+// away from the zebra is a ticket), sidewalkTicket (a rider may ride up onto the sidewalk, for a ticket),
+// yieldZebra (drivers stop for a pedestrian already on the zebra; 'r' drivers do not), warmAway (traffic warms up
+// without you, so a bus can already be ahead), exact (the red preview plays out each move you can make), stops (bus stop signs).
+// The traffic scripts were generated by a seeded generator and chosen with the solver and a careful-player simulation.
+const LEVELS = [
+  {
+    id: 101,
+    who: "ped",
+    name: "斑馬線",
+    goal: "對面",
+    issue: "行人優先",
+    proto: true,
+    intro: "你要走到對面。斑馬線在遠遠的另一頭；直接穿越比較近，但會被開罰單。",
+    tip: "你已經站上斑馬線，車子就要停下來讓你；但趕時間的車（有速度線）不會停。",
+    fact: "2023 年起，汽車在斑馬線前不停讓行人的罰則大幅提高；但行人不走行人穿越道，一樣會被罰。",
+    map: [
+      "###########",
+      "..@........",
+      "rrrrrrrrZrr",
+      "rrrrrrrrZrr",
+      "..G........",
+      "###########",
+    ],
+    softTickets: true,
+    jaywalk: true,
+    yieldZebra: true,
+    exact: true,
+    preview: 1,
+    lanes: [
+      {"path":[[10,2],[0,2]],"spawn":"r0r1r101011101111001111r101011100100001101100010100010000001110000000100011rr1001111r01011"},
+      {"path":[[0,3],[10,3]],"spawn":"1r0111r0000111000001010001r0000r0000011111r0010000100011101000000010001001r0000r0100000100","speed":2},
+    ],
+  },
+  {
+    id: 102,
+    who: "rider",
+    name: "公車靠站",
+    goal: "公司",
+    issue: "公車進站",
+    proto: true,
+    intro: "你騎在外側車道，前面的公車要進站了。停在後面等，還是切出去超車？",
+    tip: "公車打右轉燈就是要靠站，會停好幾回合。後面的機車會從旁邊鑽過去。",
+    fact: "公車靠站時，後方機車常從左側切出超車，或騎上人行道繞過去，是常見的事故情境。",
+    map: [
+      "#GG.#",
+      "#rr.#",
+      "#rr.#",
+      "#rr.#",
+      "#rr.#",
+      "#rr.#",
+      "#rr.#",
+      "#rr.#",
+      "#rr.#",
+      "#rr.#",
+      "#r@.#",
+    ],
+    startTile: "r",
+    warmAway: true,
+    softTickets: true,
+    sidewalkTicket: true,
+    exact: true,
+    preview: 1,
+    stops: [{"x":3,"y":4}],
+    lanes: [
+      {"path":[[1,10],[1,0]],"spawn":"111000111101111101101011101110111011110100101011101101100111111101110110000000111101000001","speed":2,"msg":"behind"},
+      {"path":[[2,10],[2,0]],"spawn":"000000000000000000000010000000000000000000000000000010000000000000000000000000000010000000","kind":"bus","stop":{"at":[2,4],"wait":5},"msg":"behind"},
+      {"path":[[2,10],[2,0]],"spawn":"100000000100000100010000010001000000001000000000100100100000010000100100100010001000100000","kind":"moto","weave":0,"msg":"behind"},
+    ],
+  },
+  {
+    id: 103,
+    who: "ped",
+    name: "公車前面穿越",
+    goal: "公車站",
+    issue: "從公車前面穿越",
+    proto: true,
+    intro: "對面的公車站有公車停著。斑馬線在右邊；從公車前面穿過去最近，但要罰單，而且……",
+    tip: "公車停站時，後面的汽車只能等，但機車會從公車旁邊鑽出來。",
+    fact: "行人從停靠的公車前方穿越，被鑽出的機車撞到，是公車站附近很常見的事故。",
+    map: [
+      "############",
+      "..@.........",
+      "rrrrrrrrrrZr",
+      "rrrrrrrrrrZr",
+      ".....GG.....",
+      "############",
+    ],
+    softTickets: true,
+    jaywalk: true,
+    yieldZebra: true,
+    exact: true,
+    preview: 1,
+    lanes: [
+      {"path":[[0,2],[11,2]],"spawn":"1001001000100001000100000100100100001000010000001000000100100100000000r00100r0010000000100","speed":2},
+      {"path":[[0,3],[11,3]],"spawn":"000100000000000000000000010000000000000000000001000000000000000000000100000000000000000000","kind":"bus","stop":{"at":[5,3],"wait":6}},
+      {"path":[[0,3],[11,3]],"spawn":"100101010010001000010001010101010100000010000100010100000000001001010010001010101001010010","kind":"moto","weave":0},
+      {"path":[[0,3],[11,3]],"spawn":"010000010001000000000100000000000000010000000000000010000100000000100000000000100010000000"},
+    ],
+  },
+];
+// ===== END LEVELS =====
+
+// par = minimum steps, found by the solver at build time (parLegal: without any ticket)
+LEVELS.forEach(l => { l.par = {"101":5,"102":12,"103":9}[l.id]; l.parLegal = {"101":16,"102":13,"103":15}[l.id]; });
+
+
+// ===== presentation =====
+const PAR = Object.fromEntries(LEVELS.map(l => [l.id, l.par]));
+const GOAL_LABEL = Object.fromEntries(LEVELS.map(l => [l.id, l.goal]));
+const FACTS = Object.fromEntries(LEVELS.map(l => [l.id, l.fact]));
+const FAIL = {
+  car: ['叭——！', '被車撞了。下次等車流有空檔再走。'],
+  moto: ['叭叭！', '被機車撞了。'],
+  nomoto: ['嗶嗶！罰單', '騎上了禁行機車道。外側車道被擋住也不行。'],
+  leftturn: ['嗶嗶！罰單', '在路口裡直接左轉或迴轉。要先進待轉區，等橫向綠燈再直行。'],
+  overshoot: ['騎過頭了', '這條路回不了家，往回騎又是逆向。按「復原一步」回到上一步，或整關重來。'],
+  door: ['碰！開門殺', '違停車的車門突然打開。車裡有人的時候，別貼著車子騎。'],
+  truck: ['叭——！內輪差', '大貨車右轉，後輪掃過了轉角。看到大車打右轉燈，別停在路口轉角。'],
+  runner: ['叭——！', '有車搶黃燈衝進路口。綠燈一亮先看清楚，再走。'],
+  boxlate: ['叭叭叭！', '橫向綠燈亮了還停在待轉區，後面的車等不及撞上來。'],
+  junctionlane: ['嗶嗶！罰單', '在路口裡變換車道。要進待轉區，得在路口前就切到最外側，直直騎過去。'],
+  wrongway: ['嗶嗶！罰單', '逆向行駛：騎進了車流方向相反的車道。換車道可以，但不能掉頭往回騎。'],
+  behind: ['叭叭——！', '切進車道的時候，後面的車來不及煞車。換車道前先看後面有沒有車。'],
+  rightturn: ['叭——！', '右轉車從旁邊切過來了。待轉區滿了的時候，別卡在路口等。'],
+  cross: ['叭——！', '橫向的車開過來了。橫向綠燈一亮，車子就會衝進路口。'],
+  oncoming: ['叭——！', '被對向直行的車撞了。'],
+  redlight: ['嗶嗶！罰單', '燈號還沒轉綠就進了路口。'],
+  stroller: ['叭——！', '嬰兒車在馬路上被車撞了。推下馬路前，先看清楚紅框。'],
+  weave: ['叭——！', '機車從旁邊鑽出來了。前面的車一停住，後面的機車就會往旁邊的車道鑽。'],
+};
+// tickets on softTickets levels: they don't end the level, they cost the 零罰單 goal
+const TICKET = { jaywalk: '沒走斑馬線', sidewalk: '騎上人行道', wrongway: '逆向', nomoto: '騎上禁行機車道', leftturn: '直接左轉', redlight: '闖紅燈', junctionlane: '路口變換車道' };
+const PROTO = LEVELS.some(l => l.proto);
+
+const COLORS = {
+  sidewalk: '#f4c7a6', sidewalkLine: '#e6ad87', road: '#6f7c96', roadLight: '#7f8ca6', lane: '#e9eef7',
+  nomoto: '#8a6f8c', moto: '#5ea47a', water: '#5fc7c9', wall: ['#ffb4a2', '#a3d9ff', '#ffe08a', '#c6b3ff', '#9fe0b5', '#ffc6e0'],
+  carCols: ['#ff8fa3', '#7cc6fe', '#ffd166', '#a0e7a0', '#c9a7ff', '#ff9f68', '#8ee3dc'],
+};
+
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const CS = 56, TOP = 34, MX = 0, MB = 0;
+let L, S, hist, anim = null, levelIdx = 0, fx = null, dangerFor = null, dangerMap = new Map();
+let best = {};
+try { best = JSON.parse(localStorage.getItem('mlqs-best-v2') || '{}') || {}; } catch (e) { best = {}; }
+
+function saveBest() { try { localStorage.setItem('mlqs-best-v2', JSON.stringify(best)); } catch (e) {} }
+function starsFor(id, steps) { const p = PAR[id]; return steps <= p + 2 ? 3 : steps <= p + 10 ? 2 : 1; }
+// softTickets levels have three separate goals (like a Hitman GO level): each one can be earned on a different run
+let goalsDone = {};
+try { goalsDone = JSON.parse(localStorage.getItem('mlqs-proto-goals') || '{}') || {}; } catch (e) { goalsDone = {}; }
+function goalsOf(d) { return [['safe', '平安抵達'], ['legal', '零罰單'], ['fast', `${PAR[d.id] + 2} 步內`]]; }
+function goalsMet(d, st) { return { safe: st.status === 'win', legal: st.status === 'win' && !st.tickets, fast: st.status === 'win' && st.steps <= PAR[d.id] + 2 }; }
+
+function hash(x, y) { let h = (x * 374761393 + y * 668265263) ^ 0x5bf03635; h = (h ^ (h >> 13)) * 1274126177; return ((h ^ (h >> 16)) >>> 0) / 4294967295; }
+
+function loadLevel(i) {
+  levelIdx = i; L = parseLevel(LEVELS[i]); L.period = 840;
+  S = initState(L); hist = []; anim = null; fx = null;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  cv.width = (L.w * CS + 2 * MX) * dpr; cv.height = (L.h * CS + TOP + MB) * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  cv.style.aspectRatio = (L.w * CS + 2 * MX) + ' / ' + (L.h * CS + TOP + MB);
+  renderLevels(); renderInfo(); renderHud(); showIntro();
+}
+
+function renderLevels() {
+  const el = document.getElementById('levels'); el.innerHTML = '';
+  LEVELS.forEach((d, i) => {
+    const b = document.createElement('button'); b.className = 'lv'; b.id = 'lv-' + d.id;
+    b.setAttribute('aria-current', i === levelIdx ? 'true' : 'false');
+    const st = d.softTickets ? '★'.repeat((goalsDone[d.id] || []).length) : best[d.id] ? '★'.repeat(starsFor(d.id, best[d.id])) : '';
+    b.innerHTML = `<span>${d.proto ? '原型 ' + (i + 1) : d.id}</span><span class="who">${d.who === 'rider' ? '機車' : '行人'}</span><span class="stars">${st}</span>`;
+    b.onclick = () => loadLevel(i);
+    el.appendChild(b);
+  });
+}
+function renderInfo() {
+  const d = LEVELS[levelIdx];
+  document.getElementById('info').innerHTML =
+    `<span class="issue">${d.issue}</span><h3>${d.proto ? '原型 ' + (levelIdx + 1) : '第 ' + d.id + ' 關'}・${d.name}</h3><p>${d.intro}</p><p class="tip">提示：${d.tip}</p>` +
+    (d.softTickets ? `<p class="tip" style="margin-top:8px">目標（可以分開達成）：${goalsOf(d).map(([k, n]) => ((goalsDone[d.id] || []).includes(k) ? '★' : '☆') + n).join('　')}</p>` : '');
+  const lg = [
+    ['#f4c7a6', '騎樓／人行道'], ['#6f7c96', '車道（箭頭是車流方向）'],
+  ];
+  const t = new Set(L.tiles.flat());
+  if (t.has('X')) lg.push(['#8a6f8c', '禁行機車道：騎上去就開單']);
+  if (t.has('W')) lg.push(['#ffffff', '機車待轉區：停進去車子會等你，但格子被其他機車佔滿就進不去']);
+  if (t.has('M')) lg.push(['#5ea47a', '機車專用道']);
+  if (t.has('P')) lg.push(['#fff1c9', '店門口空位：雜物可以推進去']);
+  if (t.has('^')) lg.push(['linear-gradient(90deg,#c98a63 0 4px,#dca27a 4px 8px,#ffeedd 8px 16px,#dca27a 16px 20px,#c98a63 20px)', '台階：人跨得過，嬰兒車過不去']);
+  const kinds = new Set(L.push.map(p => p.k));
+  const pushNames = [['sign', '招牌'], ['plant', '盆栽'], ['bin', '垃圾桶'], ['cone', '三角錐']].filter(([k]) => kinds.has(k)).map(([, n]) => n);
+  if (pushNames.length) lg.push(['#ff9f68', pushNames.join('、') + '：推得動，一次推一個']);
+  if (L.parked.some(p => p.k === 'scooter')) lg.push(['#9aa3b8', '違停機車：推不動，只能繞過去']);
+  if (L.stroller) lg.push(['#ff9ec4', '嬰兒車：要推到終點，只能推不能拉']);
+  if (t.has('Z')) lg.push(['repeating-linear-gradient(90deg,#fff 0 5px,#6f7c96 5px 9px)', '斑馬線']);
+  lg.push(['#ffd166', '終點：' + GOAL_LABEL[d.id]]);
+  if (L.lanes.length) {
+    lg.push(['rgba(255,80,70,.55)', '紅框：下一步車會開到'.replace('車會', L.doors.length ? '車或車門會' : '車會')]);
+    if ((L.preview || 3) >= 3) lg.push(['rgba(255,150,60,.45)', '橘框：兩步後'], ['rgba(255,205,70,.45)', '黃框：三步後']);
+    else lg.push(['#ffb020', '更遠的要自己看：方向燈、車裡有人、衝過來的車']);
+    if (L.doors.length) lg.push(['#2d3548', '違停車裡有人：車門隨時會打開']);
+    if (L.lanes.some(l => l.kind === 'truck')) lg.push(['#e0a93b', '大貨車右轉：後輪會掃過轉角']);
+    if (L.lanes.some(l => l.kind === 'bus')) lg.push(['#3fb57a', '公車：打右轉燈就要靠站，會停好幾回合（頭上的數字）']);
+    if (L.lanes.some(l => l.weave != null)) lg.push(['#9ad0ff', '機車：前面被擋住就往旁邊的車道鑽']);
+    if (L.yieldZebra) lg.push(['repeating-linear-gradient(90deg,#fff 0 5px,#6f7c96 5px 9px)', '你站上斑馬線，車子會停；有速度線的車不會']);
+    if (L.softTickets) lg.push(['#3f6ff0', '罰單不會結束這一關，但拿不到「零罰單」']);
+  }
+  document.getElementById('legend').innerHTML = lg.map(([c, n]) => `<span class="sw" style="background:${c}"></span><span>${n}</span>`).join('');
+}
+function renderHud() {
+  const lt = lightAt(L, S.tick);
+  const isRider = L.who === 'rider';
+  let html = L.softTickets
+    ? `<span class="chip">步數 <b>${S.steps}</b></span><span class="chip" style="${S.tickets ? 'background:#e4ebff' : ''}">罰單 <b>${S.tickets}</b></span><span class="chip">目標：平安・零罰單・${PAR[L.id] + 2} 步內</span>`
+    : `<span class="chip">步數 <b>${S.steps}</b></span><span class="chip">最佳 ${best[L.id] ?? '—'}</span><span class="chip">目標 ≤ ${PAR[L.id] + 2} 步 ★★★</span>`;
+  if (L.light) {
+    const lab = isRider ? ['南北向', '東西向'] : ['行人', '車輛'];
+    const v = lt.v === 'g', h = lt.h === 'g';
+    const sec = lt.remain;
+    if (isRider) {
+      html += `<span class="chip"><span class="dot" style="background:${v ? 'var(--go)' : 'var(--stop)'}"></span>${lab[0]}${v ? ' 綠 ' + sec : ''}</span>`;
+      html += `<span class="chip"><span class="dot" style="background:${h ? 'var(--go)' : 'var(--stop)'}"></span>${lab[1]}${h ? ' 綠 ' + sec : ''}</span>`;
+    } else {
+      html += `<span class="chip"><span class="dot" style="background:${v ? 'var(--go)' : 'var(--stop)'}"></span>行人號誌 ${v ? '綠燈 ' + sec : '紅燈 ' + sec}</span>`;
+    }
+  }
+  document.getElementById('hud').innerHTML = html;
+}
+
+const overlay = document.getElementById('overlay'), card = document.getElementById('card');
+function showCard(html) { card.innerHTML = html; overlay.hidden = false; const b = card.querySelector('button'); if (b) b.focus(); }
+function hideCard() { overlay.hidden = true; cv.focus?.(); }
+function showIntro() {
+  const d = LEVELS[levelIdx];
+  showCard(`<span class="issue" style="align-self:flex-start;background:#ffe3d9;color:var(--accent-deep);font-size:12px;padding:2px 10px;border-radius:999px">${d.issue}</span>
+    <h2>${d.proto ? '原型 ' + (levelIdx + 1) : '第 ' + d.id + ' 關'}・${d.name}</h2><p>${d.intro}</p><p style="color:var(--ink-soft);font-size:14px">你是${d.who === 'rider' ? '機車騎士' : L.stroller ? '推著嬰兒車的家長' : '行人'}。你走一步，車子也動一步；不動也可以按「等一下」。${(L.preview || 3) >= 3 ? '紅框是車子下一步會開到的格子，橘框是兩步後、黃框是三步後。' : '紅框只標出下一步會被撞的格子；更遠的危險要自己看：方向燈、違停車裡的人、加速衝過來的車。'}</p>
+    ${d.softTickets ? `<p style="font-size:14px">這一關有三個目標，可以分開達成：<b>平安抵達</b>、<b>零罰單</b>、<b>${PAR[d.id] + 2} 步內</b>。罰單不會讓你失敗，只是拿不到「零罰單」。</p>` : ''}
+    <div class="row"><button class="btn primary" id="go">出發</button></div>`);
+  card.querySelector('#go').onclick = hideCard;
+}
+function showEnd() {
+  const d = LEVELS[levelIdx];
+  if (S.status === 'win' && d.softTickets) {
+    const met = goalsMet(d, S), had = new Set(goalsDone[d.id] || []);
+    for (const [k] of goalsOf(d)) if (met[k]) had.add(k);
+    goalsDone[d.id] = [...had]; try { localStorage.setItem('mlqs-proto-goals', JSON.stringify(goalsDone)); } catch (e) {}
+    renderLevels(); renderInfo();
+    const last = levelIdx === LEVELS.length - 1;
+    const missing = goalsOf(d).filter(([k]) => !had.has(k)).map(([, n]) => n);
+    showCard(`<h2 class="good">平安抵達${GOAL_LABEL[d.id]}！</h2>
+      <div style="display:grid;grid-template-columns:auto 1fr;gap:4px 10px;font-size:16px">${goalsOf(d).map(([k, n]) => `<span style="color:${met[k] ? 'var(--gold)' : '#c9c2b4'};font-size:20px">${met[k] ? '★' : '☆'}</span><span>${n}${k === 'legal' && S.tickets ? `（這次 ${S.tickets} 張）` : ''}${k === 'fast' ? `（這次 ${S.steps} 步）` : ''}</span>`).join('')}</div>
+      <p>${missing.length ? '還沒拿到：' + missing.join('、') + '。換個走法再試試。' : '三個目標都拿到了！'}</p><p class="fact">${FACTS[d.id]}</p>
+      <div class="row">${last ? '' : '<button class="btn primary" id="next">下一關</button>'}<button class="btn" id="again">再玩一次</button></div>`);
+    card.querySelector('#again').onclick = () => { loadLevel(levelIdx); hideCard(); };
+    if (!last) card.querySelector('#next').onclick = () => loadLevel(levelIdx + 1);
+  } else if (S.status === 'win') {
+    const st = starsFor(d.id, S.steps);
+    if (!best[d.id] || S.steps < best[d.id]) { best[d.id] = S.steps; saveBest(); renderLevels(); }
+    const last = levelIdx === LEVELS.length - 1;
+    showCard(`<h2 class="good">平安抵達${GOAL_LABEL[d.id]}！</h2><div class="big-stars">${'★'.repeat(st)}${'☆'.repeat(3 - st)}</div>
+      <p>用了 ${S.steps} 步。最少可以 ${PAR[d.id]} 步完成。</p><p class="fact">${FACTS[d.id]}</p>
+      <div class="row">${last ? '' : '<button class="btn primary" id="next">下一關</button>'}<button class="btn" id="again">再玩一次</button></div>`);
+    card.querySelector('#again').onclick = () => { loadLevel(levelIdx); hideCard(); };
+    if (!last) card.querySelector('#next').onclick = () => loadLevel(levelIdx + 1);
+  } else {
+    const [t, m] = FAIL[S.msg] || FAIL.car;
+    showCard(`<h2 class="bad">${t}</h2><p>${m}</p><div class="row"><button class="btn primary" id="undo2">復原一步</button><button class="btn" id="reset2">整關重來</button></div>`);
+    card.querySelector('#undo2').onclick = () => { undo(); hideCard(); };
+    card.querySelector('#reset2').onclick = () => { reset(); hideCard(); };
+  }
+}
+
+function act(dir) {
+  if (!overlay.hidden) return;
+  if (S.status !== 'play') return;
+  const n = step(L, S, dir);
+  if (!n) { fx = { kind: 'bump', t0: performance.now(), dir }; return; }
+  hist.push(S);
+  anim = { from: S, to: n, t0: performance.now(), dur: 170 };
+  S = n; renderHud();
+  if (S.ticketMsg && S.status === 'play') fx = { kind: 'tk', t0: performance.now(), text: TICKET[S.ticketMsg] || '罰單' };
+  if (S.status !== 'play') {
+    fx = { kind: S.status, t0: performance.now() };
+    setTimeout(showEnd, S.status === 'win' ? 420 : 700);
+  }
+}
+function undo() { if (!hist.length) return; S = hist.pop(); anim = null; fx = null; renderHud(); }
+function reset() { S = initState(L); hist = []; anim = null; fx = null; renderHud(); }
+
+document.addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  if (!overlay.hidden) { if (k === 'enter' || k === ' ') { const b = card.querySelector('.btn.primary'); if (b) { e.preventDefault(); b.click(); } } return; }
+  const map = { arrowup: 'up', w: 'up', arrowdown: 'down', s: 'down', arrowleft: 'left', a: 'left', arrowright: 'right', d: 'right' };
+  if (map[k]) { e.preventDefault(); act(map[k]); }
+  else if (k === ' ' || k === '.') { e.preventDefault(); act(null); }
+  else if (k === 'z' || k === 'backspace') { e.preventDefault(); undo(); }
+  else if (k === 'r') { e.preventDefault(); reset(); }
+});
+[['b-up', 'up'], ['b-down', 'down'], ['b-left', 'left'], ['b-right', 'right'], ['b-wait', null]].forEach(([id, d]) => document.getElementById(id).onclick = () => act(d));
+document.getElementById('b-undo').onclick = undo;
+document.getElementById('b-reset').onclick = reset;
+let sw = null;
+cv.addEventListener('pointerdown', e => { sw = { x: e.clientX, y: e.clientY }; });
+cv.addEventListener('pointerup', e => {
+  if (!sw) return; const dx = e.clientX - sw.x, dy = e.clientY - sw.y; sw = null;
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
+  act(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'));
+});
+
+// ===== drawing helpers (clay look) =====
+function rr(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, Math.min(r, w / 2, h / 2)); }
+function shade(hex, amt) {
+  const n = parseInt(hex.slice(1), 16); let r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  const f = amt < 0 ? 0 : 255, p = Math.abs(amt);
+  r = Math.round((f - r) * p + r); g = Math.round((f - g) * p + g); b = Math.round((f - b) * p + b);
+  return '#' + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1);
+}
+function clayFill(x, y, w, h, r, col) {
+  rr(x, y, w, h, r);
+  const g = ctx.createLinearGradient(x, y, x + w * .4, y + h);
+  g.addColorStop(0, shade(col, .28)); g.addColorStop(.55, col); g.addColorStop(1, shade(col, -.08));
+  ctx.fillStyle = g; ctx.fill();
+}
+function shine(x, y, w, h) {
+  ctx.fillStyle = 'rgba(255,255,255,.45)';
+  ctx.beginPath(); ctx.ellipse(x + w * .3, y + h * .25, w * .16, h * .09, -0.5, 0, Math.PI * 2); ctx.fill();
+}
+// a chunky clay block: footprint (x,y,w,h), raised by z
+function block(x, y, w, h, z, col, r = 10) {
+  ctx.fillStyle = 'rgba(40,40,60,.18)';
+  ctx.beginPath(); ctx.ellipse(x + w / 2 + 3, y + h - 2, w * .52, h * .22, 0, 0, Math.PI * 2); ctx.fill();
+  rr(x, y - z + 4, w, h + z - 4, r); ctx.fillStyle = shade(col, -.22); ctx.fill();
+  clayFill(x, y - z, w, h - 4, r, col);
+  shine(x, y - z, w, h - 4);
+}
+const px = x => x * CS + MX, py = y => y * CS + TOP;
+
+function drawGround(t) {
+  ctx.fillStyle = '#f6efe3'; ctx.fillRect(0, 0, L.w * CS + 2 * MX, L.h * CS + TOP + MB);
+  for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {
+    const T = L.tiles[y][x], X = px(x), Y = py(y);
+    if (T === '#') { ctx.fillStyle = '#e8dccb'; ctx.fillRect(X, Y, CS, CS); continue; }
+    if (T === '~') {
+      ctx.fillStyle = COLORS.water; ctx.fillRect(X, Y, CS, CS);
+      ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+      const o = Math.sin(t / 700 + x * .9 + y * 1.7) * 5;
+      ctx.beginPath(); ctx.moveTo(X + 12 + o, Y + 22); ctx.quadraticCurveTo(X + 20 + o, Y + 15, X + 28 + o, Y + 22); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(X + 26 - o, Y + 40); ctx.quadraticCurveTo(X + 34 - o, Y + 33, X + 42 - o, Y + 40); ctx.stroke();
+      continue;
+    }
+    if (T === '^') {
+      // a raised platform: stair treads climb up from the left and right edges to a higher, lighter top
+      ctx.fillStyle = COLORS.sidewalk; ctx.fillRect(X, Y, CS, CS);
+      const treads = ['#c98a63', '#dca27a', '#ebbb94'];
+      treads.forEach((c, k) => { ctx.fillStyle = c; ctx.fillRect(X + k * 6, Y, 6, CS); ctx.fillRect(X + CS - 6 - k * 6, Y, 6, CS); });
+      ctx.fillStyle = 'rgba(255,255,255,.35)';
+      for (let k = 1; k < 3; k++) { ctx.fillRect(X + k * 6, Y, 1.5, CS); ctx.fillRect(X + CS - k * 6 - 1.5, Y, 1.5, CS); }
+      const top = ctx.createLinearGradient(X, Y, X, Y + CS); top.addColorStop(0, '#ffeedd'); top.addColorStop(1, '#fbdcc2');
+      ctx.fillStyle = top; ctx.fillRect(X + 18, Y, CS - 36, CS);
+      const above = L.tiles[y - 1]?.[x] === '^', below = L.tiles[y + 1]?.[x] === '^';
+      if (!below) { ctx.fillStyle = 'rgba(110,60,30,.28)'; ctx.fillRect(X, Y + CS - 5, CS, 5); }
+      // label the middle of the run once
+      let top0 = y; while (L.tiles[top0 - 1]?.[x] === '^') top0--;
+      let bot0 = y; while (L.tiles[bot0 + 1]?.[x] === '^') bot0++;
+      if (y === Math.floor((top0 + bot0) / 2)) {
+        rr(X + 9, Y + CS / 2 - 11, CS - 18, 22, 8); ctx.fillStyle = '#b8714a'; ctx.fill();
+        ctx.fillStyle = '#fff'; ctx.font = '700 12px ' + getComputedStyle(document.body).fontFamily; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('台階', X + CS / 2, Y + CS / 2 + 1);
+      }
+      continue;
+    }
+    if (T === '.' || T === 'P') {
+      ctx.fillStyle = COLORS.sidewalk; ctx.fillRect(X, Y, CS, CS);
+      ctx.strokeStyle = COLORS.sidewalkLine; ctx.lineWidth = 1.5;
+      ctx.strokeRect(X + 1, Y + 1, CS / 2 - 1, CS / 2 - 1); ctx.strokeRect(X + CS / 2, Y + CS / 2, CS / 2 - 1, CS / 2 - 1);
+      if (T === 'P') {
+        rr(X + 6, Y + 6, CS - 12, CS - 12, 10); ctx.fillStyle = '#fff1c9'; ctx.fill();
+        ctx.setLineDash([6, 5]); ctx.strokeStyle = '#e0a93b'; ctx.lineWidth = 2.5; ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = '#d0952a'; ctx.font = '700 13px ' + getComputedStyle(document.body).fontFamily; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('空位', X + CS / 2, Y + CS / 2 + 1);
+      }
+      continue;
+    }
+    // road-like
+    let base = COLORS.road;
+    if (T === 'I') base = COLORS.roadLight;
+    if (T === 'X') base = COLORS.nomoto;
+    if (T === 'M') base = COLORS.moto;
+    if (T === 'G') base = '#ffd166';
+    ctx.fillStyle = base; ctx.fillRect(X, Y, CS, CS);
+    if (T === 'Z') {
+      ctx.fillStyle = '#f7f9ff';
+      const vert = !(L.tiles[y][x - 1] === 'Z' || L.tiles[y][x + 1] === 'Z') ;
+      for (let k = 0; k < 4; k++) vert ? ctx.fillRect(X + 4, Y + 3 + k * 14, CS - 8, 8) : ctx.fillRect(X + 3 + k * 14, Y + 4, 8, CS - 8);
+    }
+    if (T === 'W') {
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; rr(X + 5, Y + 5, CS - 10, CS - 10, 6); ctx.stroke();
+      ctx.fillStyle = '#fff'; ctx.font = '700 13px ' + getComputedStyle(document.body).fontFamily; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('待轉', X + CS / 2, Y + CS / 2 + 1);
+    }
+    if (T === 'X' || T === 'M') {
+      // vertical lanes show one character per cell
+      const vert = (L.tiles[y - 1]?.[x] === T) || (L.tiles[y + 1]?.[x] === T);
+      const word = T === 'X' ? '禁行機車' : '機車專用';
+      const idx = vert ? y : x;
+      ctx.fillStyle = T === 'X' ? 'rgba(255,220,230,.9)' : 'rgba(240,255,240,.85)';
+      ctx.font = '700 20px ' + getComputedStyle(document.body).fontFamily; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(word[((idx % 4) + 4) % 4], X + CS / 2, Y + CS / 2 + 1);
+      if (T === 'X') { ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 2; ctx.strokeRect(X + 2, Y, CS - 4, CS); }
+    }
+    if (T === 'G') {
+      ctx.fillStyle = '#e9a92a'; rr(X + 6, Y + 6, CS - 12, CS - 12, 12); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.font = '700 16px ' + getComputedStyle(document.body).fontFamily; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(GOAL_LABEL[L.id], X + CS / 2, Y + CS / 2 + 1);
+    }
+  }
+  // lane arrows
+  ctx.fillStyle = 'rgba(255,255,255,.35)';
+  for (const lane of L.lanes) {
+    lane.cells.forEach((c, i) => {
+      if (i % 3 !== 1 || i >= lane.cells.length - 1) return;
+      const T = L.tiles[c[1]][c[0]]; if (T !== 'r') return;
+      const n = lane.cells[i + 1], dx = n[0] - c[0], dy = n[1] - c[1];
+      const cx = px(c[0]) + CS / 2, cy = py(c[1]) + CS / 2;
+      ctx.save(); ctx.translate(cx, cy); ctx.rotate(Math.atan2(dy, dx));
+      ctx.beginPath(); ctx.moveTo(10, 0); ctx.lineTo(-4, -8); ctx.lineTo(-4, 8); ctx.closePath(); ctx.fill();
+      ctx.fillRect(-14, -2.5, 12, 5); ctx.restore();
+    });
+  }
+}
+
+function drawBuilding(x, y) {
+  const col = COLORS.wall[Math.floor(hash(x, y) * COLORS.wall.length)];
+  const X = px(x), Y = py(y);
+  const z = 14 + Math.floor(hash(y, x) * 3) * 6;
+  rr(X, Y - z + 4, CS, CS - 2 + z - 4, 6); ctx.fillStyle = shade(col, -.22); ctx.fill();
+  clayFill(X, Y - z, CS, CS - 4, 6, col);
+  // little windows / AC units
+  ctx.fillStyle = 'rgba(255,255,255,.55)';
+  if (hash(x + 7, y) > .35) { rr(X + 10, Y - z + 12, 12, 10, 3); ctx.fill(); rr(X + 32, Y - z + 12, 12, 10, 3); ctx.fill(); }
+  if (hash(x, y + 9) > .7) { ctx.fillStyle = '#eef2f5'; rr(X + 18, Y - z + 30, 20, 10, 3); ctx.fill(); }
+}
+function drawScooter(X, Y, col, dir, z0 = 0, rider = false) {
+  // footprint centered at X,Y (cell top-left), oriented by dir
+  const cx = X + CS / 2, cy = Y + CS / 2;
+  ctx.save(); ctx.translate(cx, cy - z0);
+  const rot = { up: 0, right: Math.PI / 2, down: Math.PI, left: -Math.PI / 2 }[dir || 'up'];
+  ctx.fillStyle = 'rgba(40,40,60,.2)'; ctx.beginPath(); ctx.ellipse(3, 14, 16, 9, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.rotate(rot);
+  rr(-11, -20, 22, 40, 11); ctx.fillStyle = shade(col, -.25); ctx.fill();
+  clayFill(-11, -24, 22, 40, 11, col);
+  rr(-7, -6, 14, 18, 7); ctx.fillStyle = '#3b3f52'; ctx.fill();   // seat
+  ctx.fillStyle = '#3b3f52'; rr(-14, -22, 28, 5, 2.5); ctx.fill(); // handlebar
+  ctx.fillStyle = '#fff6b3'; ctx.beginPath(); ctx.arc(0, -25, 3.5, 0, Math.PI * 2); ctx.fill(); // headlight
+  ctx.restore();
+}
+function drawSign(X, Y) {
+  const cx = X + CS / 2, cy = Y + CS / 2 + 6;
+  ctx.fillStyle = 'rgba(40,40,60,.2)'; ctx.beginPath(); ctx.ellipse(cx + 3, cy + 12, 17, 6, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = '#8a6a52'; ctx.fillRect(cx - 14, cy, 4, 14); ctx.fillRect(cx + 10, cy, 4, 14);
+  rr(cx - 17, cy - 26, 34, 32, 7); ctx.fillStyle = '#c98f63'; ctx.fill();
+  clayFill(cx - 15, cy - 24, 30, 26, 6, '#fffdf5');
+  rr(cx - 15, cy - 24, 30, 9, 5); ctx.fillStyle = '#e9524a'; ctx.fill();
+  ctx.fillStyle = '#e9524a'; ctx.font = '700 11px ' + getComputedStyle(document.body).fontFamily; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('特價', cx, cy - 6);
+}
+function drawPlant(X, Y) {
+  const cx = X + CS / 2, cy = Y + CS / 2 + 8;
+  ctx.fillStyle = 'rgba(40,40,60,.2)'; ctx.beginPath(); ctx.ellipse(cx + 3, cy + 10, 16, 6, 0, 0, 7); ctx.fill();
+  rr(cx - 12, cy - 6, 24, 18, 6); ctx.fillStyle = '#b5573a'; ctx.fill();
+  clayFill(cx - 12, cy - 8, 24, 16, 6, '#e07a52');
+  for (const [ox, oy, r] of [[-8, -16, 10], [8, -16, 10], [0, -26, 11], [0, -14, 9]]) {
+    ctx.beginPath(); ctx.arc(cx + ox, cy + oy, r, 0, 7);
+    const g = ctx.createRadialGradient(cx + ox - 3, cy + oy - 4, 1, cx + ox, cy + oy, r); g.addColorStop(0, '#9be59a'); g.addColorStop(1, '#3f9e5a');
+    ctx.fillStyle = g; ctx.fill();
+  }
+}
+function drawBin(X, Y) {
+  const cx = X + CS / 2, cy = Y + CS / 2 + 6;
+  ctx.fillStyle = 'rgba(40,40,60,.2)'; ctx.beginPath(); ctx.ellipse(cx + 3, cy + 12, 15, 6, 0, 0, 7); ctx.fill();
+  rr(cx - 12, cy - 16, 24, 30, 7); ctx.fillStyle = '#2f7d6b'; ctx.fill();
+  clayFill(cx - 12, cy - 20, 24, 30, 7, '#47a88f');
+  rr(cx - 14, cy - 24, 28, 9, 5); ctx.fillStyle = '#2f6f60'; ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.8)'; rr(cx - 8, cy - 6, 16, 4, 2); ctx.fill();
+}
+function drawStroller(X, Y) {
+  const cx = X + CS / 2, cy = Y + CS / 2 + 4;
+  ctx.fillStyle = 'rgba(40,40,60,.22)'; ctx.beginPath(); ctx.ellipse(cx + 3, cy + 14, 20, 7, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = '#3b3f52';
+  for (const ox of [-13, 13]) { ctx.beginPath(); ctx.arc(cx + ox, cy + 12, 5.5, 0, 7); ctx.fill(); }
+  rr(cx - 18, cy - 10, 36, 20, 10); ctx.fillStyle = '#d96b98'; ctx.fill();
+  clayFill(cx - 18, cy - 14, 36, 20, 10, '#ff9ec4');
+  ctx.beginPath(); ctx.moveTo(cx - 18, cy - 6); ctx.arc(cx - 4, cy - 6, 14, Math.PI, Math.PI * 1.9); ctx.closePath();
+  const g = ctx.createLinearGradient(cx - 18, cy - 20, cx + 8, cy); g.addColorStop(0, '#9fd3ff'); g.addColorStop(1, '#5aa7e6');
+  ctx.fillStyle = g; ctx.fill();
+  ctx.beginPath(); ctx.arc(cx + 7, cy - 9, 5, 0, 7); ctx.fillStyle = '#ffe0c4'; ctx.fill();
+  ctx.strokeStyle = '#3b3f52'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(cx + 16, cy - 8); ctx.lineTo(cx + 22, cy - 22); ctx.stroke();
+}
+function drawCone(X, Y) {
+  const cx = X + CS / 2, cy = Y + CS / 2 + 8;
+  ctx.fillStyle = 'rgba(40,40,60,.2)'; ctx.beginPath(); ctx.ellipse(cx + 3, cy + 4, 16, 7, 0, 0, Math.PI * 2); ctx.fill();
+  rr(cx - 15, cy - 6, 30, 12, 5); ctx.fillStyle = '#e0592a'; ctx.fill();
+  ctx.beginPath(); ctx.moveTo(cx - 10, cy - 2); ctx.quadraticCurveTo(cx, cy - 40, cx + 10, cy - 2); ctx.closePath();
+  const g = ctx.createLinearGradient(cx - 10, 0, cx + 10, 0); g.addColorStop(0, '#ffb27a'); g.addColorStop(.5, '#ff8a3d'); g.addColorStop(1, '#e0592a');
+  ctx.fillStyle = g; ctx.fill();
+  ctx.fillStyle = '#fff'; rr(cx - 7, cy - 18, 14, 5, 2.5); ctx.fill();
+}
+function drawCar(X, Y, col, dir, police = false) {
+  const cx = X + CS / 2, cy = Y + CS / 2;
+  ctx.save(); ctx.translate(cx, cy);
+  ctx.fillStyle = 'rgba(40,40,60,.22)'; ctx.beginPath(); ctx.ellipse(3, 12, 24, 14, 0, 0, Math.PI * 2); ctx.fill();
+  const rot = { up: 0, right: Math.PI / 2, down: Math.PI, left: -Math.PI / 2 }[dir || 'up'];
+  ctx.rotate(rot);
+  const w = 38, h = 50;
+  rr(-w / 2, -h / 2 + 4, w, h, 13); ctx.fillStyle = shade(col, -.25); ctx.fill();
+  clayFill(-w / 2, -h / 2 - 4, w, h, 13, col);
+  rr(-w / 2 + 6, -h / 2 + 4, w - 12, 12, 5); ctx.fillStyle = '#c9e7ff'; ctx.fill(); // windshield
+  rr(-w / 2 + 7, h / 2 - 16, w - 14, 7, 4); ctx.fillStyle = 'rgba(60,70,100,.35)'; ctx.fill();
+  ctx.fillStyle = '#fff7c2'; ctx.beginPath(); ctx.arc(-11, -h / 2 - 1, 3.5, 0, 7); ctx.arc(11, -h / 2 - 1, 3.5, 0, 7); ctx.fill();
+  ctx.restore();
+  shine(cx - 18, cy - 28, 36, 40);
+}
+// the door of a parked car: someone sitting inside shows up a few turns before it swings open
+function drawDoor(car, d, open, person, t) {
+  const cx = px(car.x) + CS / 2, cy = py(car.y) + CS / 2, sx = Math.sign(d.x - car.x), sy = Math.sign(d.y - car.y);
+  if (person) {
+    const bob = Math.sin(t / 160) * 1.2;
+    ctx.beginPath(); ctx.arc(cx + sx * 6, cy - 6 + bob, 7, 0, 7); ctx.fillStyle = '#2d3548'; ctx.fill();
+    ctx.beginPath(); ctx.arc(cx + sx * 6, cy + 6 + bob, 9, Math.PI, 0); ctx.fill();
+    if (!open) { // a little "click" tag so the warning reads at a glance
+      rr(cx - 16, cy - 40, 32, 18, 7); ctx.fillStyle = '#ffb020'; ctx.fill();
+      ctx.fillStyle = '#2d3548'; ctx.font = '700 12px ' + getComputedStyle(document.body).fontFamily; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('喀', cx, cy - 30);
+    }
+  }
+  if (open) {
+    ctx.save(); ctx.translate(cx + sx * 18, cy - 4); ctx.rotate(sx ? 0 : Math.PI / 2);
+    rr(sx < 0 ? -34 : 0, -6, 34, 12, 4); ctx.fillStyle = '#9aa3b8'; ctx.fill(); ctx.strokeStyle = '#5b6378'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.restore();
+  }
+}
+// a long truck: the cab at the vehicle's cell, the box trailing one more cell behind
+function drawTruck(X, Y, dir, blink) {
+  const cx = X + CS / 2, cy = Y + CS / 2;
+  ctx.save(); ctx.translate(cx, cy);
+  ctx.rotate({ up: 0, right: Math.PI / 2, down: Math.PI, left: -Math.PI / 2 }[dir || 'up']);
+  ctx.fillStyle = 'rgba(40,40,60,.22)'; rr(-20, -22, 46, 86, 12); ctx.fill();
+  rr(-21, 6, 42, 66, 8); ctx.fillStyle = '#d9dde6'; ctx.fill(); ctx.strokeStyle = '#9aa3b8'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = '#e0a93b'; rr(-21, 28, 42, 10, 3); ctx.fill();
+  rr(-19, -26, 38, 32, 10); ctx.fillStyle = '#4d8df6'; ctx.fill();
+  rr(-14, -22, 28, 10, 4); ctx.fillStyle = '#c9e7ff'; ctx.fill();
+  if (blink) { ctx.fillStyle = '#ffb020'; ctx.beginPath(); ctx.arc(20, -24, 5, 0, 7); ctx.arc(20, 68, 5, 0, 7); ctx.fill(); }
+  ctx.restore();
+}
+function drawBlinker(X, Y, dir, side) {
+  // side: 'left' | 'right' relative to the direction of travel
+  const r = { up: [1, 0], down: [-1, 0], left: [0, -1], right: [0, 1] }[dir]; const k = side === 'right' ? 1 : -1;
+  const cx = X + CS / 2 + r[0] * k * 18, cy = Y + CS / 2 + r[1] * k * 18;
+  ctx.beginPath(); ctx.arc(cx, cy, 5, 0, 7); ctx.fillStyle = '#ffb020'; ctx.fill();
+  ctx.strokeStyle = 'rgba(255,176,32,.5)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(cx, cy, 9, 0, 7); ctx.stroke();
+}
+function drawSpeedLines(X, Y, dir) {
+  const d = DIRS[dir]; const cx = X + CS / 2 - d[0] * 30, cy = Y + CS / 2 - d[1] * 30;
+  ctx.strokeStyle = 'rgba(233,82,74,.85)'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+  for (const o of [-10, 0, 10]) { ctx.beginPath(); const ox = d[1] ? o : 0, oy = d[0] ? o : 0; ctx.moveTo(cx + ox, cy + oy); ctx.lineTo(cx + ox - d[0] * 16, cy + oy - d[1] * 16); ctx.stroke(); }
+}
+// a city bus; when it is standing at its stop, a tag shows how many more turns it will stay
+function drawBus(X, Y, dir, blink, wait) {
+  const cx = X + CS / 2, cy = Y + CS / 2;
+  ctx.save(); ctx.translate(cx, cy);
+  ctx.rotate({ up: 0, right: Math.PI / 2, down: Math.PI, left: -Math.PI / 2 }[dir || 'up']);
+  ctx.fillStyle = 'rgba(40,40,60,.22)'; rr(-22, -26, 48, 60, 12); ctx.fill();
+  rr(-22, -28, 44, 58, 10); ctx.fillStyle = shade('#3fb57a', -.25); ctx.fill();
+  clayFill(-22, -30, 44, 56, 10, '#3fb57a');
+  rr(-17, -26, 34, 10, 4); ctx.fillStyle = '#c9e7ff'; ctx.fill();
+  ctx.fillStyle = '#e9f6ef'; for (let k = 0; k < 3; k++) { rr(-19, -10 + k * 12, 6, 8, 2); ctx.fill(); rr(13, -10 + k * 12, 6, 8, 2); ctx.fill(); }
+  ctx.fillStyle = '#ffd166'; rr(-12, 18, 24, 6, 2); ctx.fill();
+  if (blink) { ctx.fillStyle = '#ffb020'; ctx.beginPath(); ctx.arc(21, -26, 5, 0, 7); ctx.arc(21, 26, 5, 0, 7); ctx.fill(); }
+  ctx.restore();
+  if (wait) { rr(cx - 19, cy - 44, 38, 20, 8); ctx.fillStyle = '#2d3548'; ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.font = '700 12px ' + getComputedStyle(document.body).fontFamily; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('停 ' + wait, cx, cy - 33); }
+}
+function drawBusStop(x, y) {
+  const X = px(x), Y = py(y);
+  ctx.fillStyle = '#5b6378'; ctx.fillRect(X + CS / 2 - 2, Y + 14, 4, CS - 18);
+  rr(X + 10, Y + 4, CS - 20, 18, 6); ctx.fillStyle = '#3fb57a'; ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.font = '700 11px ' + getComputedStyle(document.body).fontFamily; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('公車', X + CS / 2, Y + 13.5);
+}
+// is this vehicle about to turn? returns 'left' | 'right' | null, looking a few cells ahead along its lane
+function turnAhead(lane, i, n = 4) {
+  const d0 = carDir(lane, i);
+  for (let k = i; k < Math.min(lane.cells.length - 2, i + n); k++) {
+    const d1 = carDir(lane, k + 1); if (d1 === d0) continue;
+    if (d1 === LEFT_OF[d0]) return 'left'; if (LEFT_OF[d1] === d0) return 'right'; return null;
+  }
+  return null;
+}
+function drawPed(X, Y, dir, t, z0 = 0) {
+  const cx = X + CS / 2, cy = Y + CS / 2 + 6;
+  const bob = Math.sin(t / 220) * 1.5;
+  ctx.fillStyle = 'rgba(40,40,60,.22)'; ctx.beginPath(); ctx.ellipse(cx + 2, cy + 12, 14, 6, 0, 0, Math.PI * 2); ctx.fill();
+  // body
+  rr(cx - 12, cy - 14 + bob - z0, 24, 26, 12); ctx.fillStyle = shade('#4d8df6', -.2); ctx.fill();
+  clayFill(cx - 12, cy - 17 + bob - z0, 24, 24, 12, '#4d8df6');
+  // backpack strap hint
+  ctx.fillStyle = '#ffd166'; rr(cx - 9, cy - 8 + bob - z0, 18, 6, 3); ctx.fill();
+  // head
+  const hy = cy - 26 + bob - z0;
+  ctx.beginPath(); ctx.arc(cx, hy, 12, 0, Math.PI * 2); ctx.fillStyle = '#ffd9b8'; ctx.fill();
+  ctx.beginPath(); ctx.arc(cx, hy - 3, 12, Math.PI * 1.05, Math.PI * 1.95); ctx.fillStyle = '#3b3048'; ctx.fill();
+  const ex = { left: -4, right: 4, up: 0, down: 0 }[dir] || 0;
+  if (dir !== 'up') { ctx.fillStyle = '#2d3548'; ctx.beginPath(); ctx.arc(cx - 4 + ex, hy + 2, 1.8, 0, 7); ctx.arc(cx + 4 + ex, hy + 2, 1.8, 0, 7); ctx.fill();
+    ctx.fillStyle = 'rgba(255,120,120,.5)'; ctx.beginPath(); ctx.arc(cx - 7 + ex, hy + 6, 2.5, 0, 7); ctx.arc(cx + 7 + ex, hy + 6, 2.5, 0, 7); ctx.fill(); }
+  shine(cx - 12, hy - 12, 24, 24);
+}
+function drawTraffic(X, Y, col, dir, helmet) {
+  drawScooter(X, Y, col, dir);
+  const cx = X + CS / 2, cy = Y + CS / 2;
+  const off = { up: [0, 4], down: [0, -4], left: [4, 0], right: [-4, 0] }[dir] || [0, 0];
+  const hx = cx + off[0], hy = cy + off[1] - 12;
+  rr(hx - 8, hy + 5, 16, 12, 6); ctx.fillStyle = '#6b7088'; ctx.fill();
+  ctx.beginPath(); ctx.arc(hx, hy, 9.5, 0, Math.PI * 2); ctx.fillStyle = helmet; ctx.fill();
+  ctx.fillStyle = 'rgba(45,53,72,.7)'; const vx = { left: -5, right: 5 }[dir] || 0, vy = { up: -5, down: 4 }[dir] || 0;
+  ctx.beginPath(); ctx.ellipse(hx + vx, hy + vy, vx ? 3.5 : 6, vx ? 6 : 3.5, 0, 0, Math.PI * 2); ctx.fill();
+}
+function drawRider(X, Y, dir, t) {
+  drawScooter(X, Y, '#ff7a59', dir, 0, true);
+  const cx = X + CS / 2, cy = Y + CS / 2;
+  const off = { up: [0, 4], down: [0, -4], left: [4, 0], right: [-4, 0] }[dir] || [0, 0];
+  const hx = cx + off[0], hy = cy + off[1] - 16 + Math.sin(t / 260) * 1;
+  rr(hx - 10, hy + 6, 20, 16, 8); ctx.fillStyle = '#3f8ff0'; ctx.fill();
+  ctx.beginPath(); ctx.arc(hx, hy, 13, 0, Math.PI * 2);
+  const g = ctx.createRadialGradient(hx - 4, hy - 5, 2, hx, hy, 13); g.addColorStop(0, '#fff3b0'); g.addColorStop(1, '#ffc53d');
+  ctx.fillStyle = g; ctx.fill();
+  // visor faces travel direction
+  const vx = { up: 0, down: 0, left: -7, right: 7 }[dir] || 0, vy = { up: -7, down: 6, left: 0, right: 0 }[dir] || 0;
+  ctx.fillStyle = 'rgba(45,53,72,.75)'; ctx.beginPath(); ctx.ellipse(hx + vx * .8, hy + vy * .8, dir === 'left' || dir === 'right' ? 5 : 9, dir === 'left' || dir === 'right' ? 9 : 5, 0, 0, Math.PI * 2); ctx.fill();
+}
+function drawSignal(sx, sy, axis, lt) {
+  const X = px(sx) + CS / 2, Y = py(sy);
+  const on = lt[axis] === 'g';
+  ctx.fillStyle = '#4a4f63'; ctx.fillRect(X - 2, Y - 10, 4, 34);
+  rr(X - 15, Y - 34, 30, 28, 9); ctx.fillStyle = '#2d3548'; ctx.fill();
+  ctx.beginPath(); ctx.arc(X - 6, Y - 20, 5.5, 0, 7); ctx.fillStyle = on ? '#4a5168' : '#ff5a4f'; ctx.fill();
+  ctx.beginPath(); ctx.arc(X + 6, Y - 20, 5.5, 0, 7); ctx.fillStyle = on ? '#4fe08f' : '#4a5168'; ctx.fill();
+  rr(X - 13, Y - 50, 26, 15, 6); ctx.fillStyle = '#1f2433'; ctx.fill();
+  ctx.fillStyle = on ? '#7dffb0' : '#ff8a80'; ctx.font = '700 12px ui-monospace, monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(String(lt.remain).padStart(2, '0'), X, Y - 42);
+}
+
+// in the margin where each lane enters the map: a small car with how many turns until the next cars drive in
+function drawIncoming() {
+  for (const lane of L.lanes) {
+    const sp = lane.spawn; if (!sp || !sp.includes('1')) continue;
+    const arr = [];
+    for (let k = 1; k <= 12 && arr.length < 2; k++) if (sp[(S.tick + k - 1) % sp.length] === '1') arr.push(k);
+    const [x0, y0] = lane.cells[0], [x1, y1] = lane.cells[1];
+    const dx = x1 - x0, dy = y1 - y0;
+    const cx = px(x0) + CS / 2 - dx * (CS / 2 + MX / 2 - 2), cy = py(y0) + CS / 2 - dy * (CS / 2 + (dy > 0 ? TOP - 6 : MB) / 2);
+    const horiz = dx !== 0;
+    const w = horiz ? 34 : 46, h = horiz ? 46 : 30;
+    ctx.save(); ctx.translate(cx, cy);
+    const soon = arr[0] === 1;
+    rr(-w / 2, -h / 2, w, h, 10); ctx.fillStyle = soon ? '#e9524a' : '#2d3548'; ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '700 15px ui-monospace, monospace';
+    const main = String(arr[0] ?? '–'), sub = arr[1] ? String(arr[1]) : '';
+    if (horiz) { ctx.fillText(main, 0, -8); ctx.font = '700 11px ui-monospace, monospace'; ctx.globalAlpha = .7; ctx.fillText(sub, 0, 10); }
+    else { ctx.fillText(main, -8, 0); ctx.font = '700 11px ui-monospace, monospace'; ctx.globalAlpha = .7; ctx.fillText(sub, 11, 0); }
+    ctx.globalAlpha = 1;
+    // arrow pointing into the lane
+    ctx.fillStyle = soon ? '#e9524a' : '#2d3548';
+    ctx.rotate(Math.atan2(dy, dx)); ctx.beginPath();
+    const tip = (horiz ? w : h) / 2 + 9; ctx.moveTo(tip, 0); ctx.lineTo(tip - 8, -6); ctx.lineTo(tip - 8, 6); ctx.fill();
+    ctx.restore();
+  }
+}
+function ease(k) { return k < 0 ? 0 : k > 1 ? 1 : 1 - Math.pow(1 - k, 3); }
+function carDir(lane, i) {
+  const c = lane.cells[Math.min(i, lane.cells.length - 2)], n = lane.cells[Math.min(i, lane.cells.length - 2) + 1];
+  return n[0] > c[0] ? 'right' : n[0] < c[0] ? 'left' : n[1] > c[1] ? 'down' : 'up';
+}
+
+function frame(t) {
+  const k = anim ? ease((t - anim.t0) / anim.dur) : 1;
+  if (anim && k >= 1) anim = null;
+  const prev = anim ? anim.from : null;
+  drawGround(t);
+  // danger preview: where cars will drive in the next 3 turns (red = next turn)
+  if (S.status === 'play') {
+    if (dangerFor !== S) { dangerFor = S; dangerMap = dangerTimeline(L, S, L.preview || 3); }
+    const pulse = .5 + .5 * Math.sin(t / 180);
+    const STYLE = { 1: ['255,80,70', .22 + .18 * pulse, .9], 2: ['255,150,60', .2, .7], 3: ['255,205,70', .16, .55] };
+    for (const [key, kk] of dangerMap) {
+      const [x, y] = key.split(',').map(Number);
+      // a rider can never stand on the no-scooter lane, so marking it is only noise
+      if (L.who === 'rider' && L.tiles[y][x] === 'X') continue;
+      const [c, fa, sa] = STYLE[kk];
+      rr(px(x) + 5, py(y) + 5, CS - 10, CS - 10, 12);
+      ctx.fillStyle = `rgba(${c},${fa})`; ctx.fill();
+      ctx.strokeStyle = `rgba(${c},${sa})`; ctx.lineWidth = kk === 1 ? 2.5 : 2; ctx.setLineDash(kk === 1 ? [7, 5] : [4, 5]); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = `rgba(${c},1)`; ctx.font = '700 12px ui-monospace, monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(String(kk), px(x) + 14, py(y) + 15);
+    }
+  }
+  // collect drawables
+  const items = [];
+  for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) if (L.tiles[y][x] === '#') items.push({ y, fn: () => drawBuilding(x, y) });
+  L.doors.forEach(d => {
+    const car = L.parked.find(p => Math.abs(p.x - d.x) + Math.abs(p.y - d.y) === 1); if (!car) return;
+    const open = doorOpen(d, S.tick), soon = !open && (doorOpen(d, S.tick + 1) || doorOpen(d, S.tick + 2) || doorOpen(d, S.tick + 3));
+    items.push({ y: car.y + .02, fn: () => drawDoor(car, d, open, soon || open, t) });
+  });
+  L.parked.forEach((p, i) => items.push({ y: p.y, fn: () => p.k === 'scooter'
+    ? drawScooter(px(p.x), py(p.y), ['#9aa3b8', '#b4a6c9', '#a7bfb5', '#c9b3a6'][(p.x * 7 + p.y) % 4], 'up')
+    : drawCar(px(p.x), py(p.y), '#b7bfd1', (L.tiles[p.y][p.x] === '.' ? 'right' : 'up')) }));
+  // parked-car hazard tag
+  S.push.forEach((p, i) => {
+    let x = p.x, y = p.y;
+    if (prev && prev.push[i]) { x = prev.push[i].x + (p.x - prev.push[i].x) * k; y = prev.push[i].y + (p.y - prev.push[i].y) * k; }
+    const col = COLORS.carCols[(i * 3 + L.id) % COLORS.carCols.length];
+    const draw = { cone: drawCone, sign: drawSign, plant: drawPlant, bin: drawBin, stroller: drawStroller }[p.k] || drawSign;
+    items.push({ y, fn: () => draw(px(x), py(y)) });
+  });
+  const prevCars = new Map(prev ? prev.cars.map(c => [c.id, c]) : []);
+  for (const c of S.cars) {
+    const lane = L.lanes[c.lane];
+    const [cx1, cy1] = lane.cells[c.i];
+    let x = cx1, y = cy1;
+    const pc = prevCars.get(c.id);
+    if (anim) {
+      let fx0, fy0;
+      if (pc) [fx0, fy0] = L.lanes[pc.lane].cells[pc.i];
+      else { const d = carDir(lane, 0); fx0 = cx1 - (d === 'right' ? 1 : d === 'left' ? -1 : 0); fy0 = cy1 - (d === 'down' ? 1 : d === 'up' ? -1 : 0); }
+      x = fx0 + (cx1 - fx0) * k; y = fy0 + (cy1 - fy0) * k;
+    }
+    const col = lane.kind === 'moto' ? (lane.npc ? '#c9b3ff' : '#9ad0ff') : COLORS.carCols[c.id % COLORS.carCols.length];
+    // scooters parked in the 待轉區 face where they are about to go
+    let dir = carDir(lane, c.i);
+    if (L.box && L.tiles[cy1][cx1] === 'W') dir = L.box.dir;
+    const turn = turnAhead(lane, c.i), blink = turn && Math.floor(t / 300) % 2 === 0;
+    items.push({ y, fn: () => {
+      if (c.v === 'r') drawSpeedLines(px(x), py(y), dir);
+      if (lane.kind === 'bus') { const toStop = lane.stopAt >= 0 && c.i < lane.stopAt && c.i >= lane.stopAt - 3; drawBus(px(x), py(y), dir, (toStop || c.w > 0) && Math.floor(t / 300) % 2 === 0, c.w > 0 ? c.w : 0); }
+      else if (lane.kind === 'truck') drawTruck(px(x), py(y), dir, blink);
+      else if (lane.kind === 'moto') drawTraffic(px(x), py(y), col, dir, lane.npc ? '#ffffff' : '#4a5470');
+      else drawCar(px(x), py(y), col, dir);
+      if (blink && lane.kind !== 'truck') drawBlinker(px(x), py(y), dir, turn);
+    } });
+  }
+  // cars that just left the map: let them slide off
+  if (anim) for (const pc of prev.cars) if (!S.cars.some(c => c.id === pc.id)) {
+    const lane = L.lanes[pc.lane]; const [x0, y0] = lane.cells[pc.i]; const d = carDir(lane, pc.i);
+    const x = x0 + (d === 'right' ? 1 : d === 'left' ? -1 : 0) * k * lane.speed, y = y0 + (d === 'down' ? 1 : d === 'up' ? -1 : 0) * k * lane.speed;
+    items.push({ y, fn: () => lane.kind === 'moto' ? drawTraffic(px(x), py(y), lane.npc ? '#c9b3ff' : '#9ad0ff', d, lane.npc ? '#ffffff' : '#4a5470') : drawCar(px(x), py(y), COLORS.carCols[pc.id % COLORS.carCols.length], d) });
+  }
+  // player
+  let ppx = S.p.x, ppy = S.p.y;
+  if (prev) { ppx = prev.p.x + (S.p.x - prev.p.x) * k; ppy = prev.p.y + (S.p.y - prev.p.y) * k; }
+  let shx = 0;
+  if (fx && fx.kind === 'bump' && t - fx.t0 < 160) { const d = DIRS[fx.dir] || [0, 0]; const a = Math.sin((t - fx.t0) / 160 * Math.PI) * .12; ppx += d[0] * a; ppy += d[1] * a; }
+  if (fx && (fx.kind === 'crash' || fx.kind === 'ticket') && t - fx.t0 < 500) shx = Math.sin((t - fx.t0) / 30) * 4 * (1 - (t - fx.t0) / 500);
+  items.push({ y: ppy + .01, fn: () => { ctx.save(); ctx.translate(shx, 0); L.who === 'rider' ? drawRider(px(ppx), py(ppy), S.p.f, t) : drawPed(px(ppx), py(ppy), S.p.f, t); ctx.restore(); } });
+
+  items.sort((a, b) => a.y - b.y).forEach(it => it.fn());
+
+  const lt = lightAt(L, S.tick);
+  (LEVELS[levelIdx].signals || []).forEach(s => drawSignal(s.x, s.y, s.axis, lt));
+  (LEVELS[levelIdx].stops || []).forEach(s => drawBusStop(s.x, s.y));
+
+  // speech bubble on fail / win
+  if (fx && fx.kind === 'tk' && t - fx.t0 > 1100) fx = null;
+  if (fx && fx.kind !== 'bump') {
+    const age = t - fx.t0, sc = ease(age / 220);
+    const text = fx.kind === 'win' ? '到了！' : fx.kind === 'ticket' ? '嗶！' : fx.kind === 'tk' ? '嗶！' + fx.text : fx.kind === 'lost' ? '咦？' : '叭！';
+    const bx = px(S.p.x) + CS / 2, by = py(S.p.y) - 34;
+    ctx.save(); ctx.translate(bx, by); ctx.scale(sc, sc);
+    ctx.font = (fx.kind === 'tk' ? '18px ' : '22px ') + getComputedStyle(document.documentElement).getPropertyValue('--f-display');
+    const bw = Math.max(68, ctx.measureText(text).width + 26);
+    rr(-bw / 2, -22, bw, 36, 16); ctx.fillStyle = fx.kind === 'win' ? '#3fb57a' : (fx.kind === 'ticket' || fx.kind === 'tk') ? '#3f6ff0' : fx.kind === 'lost' ? '#8a6f8c' : '#e9524a'; ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-6, 13); ctx.lineTo(0, 24); ctx.lineTo(6, 13); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(text, 0, -3); ctx.restore();
+  }
+  requestAnimationFrame(frame);
+}
+
+function boot(data) {
+  loadLevel(Math.min(Math.max(data?.level ?? 0, 0), LEVELS.length - 1));
+  requestAnimationFrame(frame);
+}
+window.claude?.hot?.snapshot?.(() => ({ level: levelIdx }));
+document.fonts?.ready?.then(() => {});
+window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
+</script>
