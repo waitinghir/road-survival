@@ -216,6 +216,7 @@ function renderInfo() {
   if (t.has('X')) lg.push(['#8a6f8c', '禁行機車道：騎上去就開單']);
   if (t.has('W')) lg.push(['#ffffff', '機車待轉區：停進去車子會等你，但格子被其他機車佔滿就進不去']);
   if (t.has('M')) lg.push(['#5ea47a', '機車專用道']);
+  if (t.has('H')) lg.push(['#7fb069', '安全島的植栽：走不過去；中間的空隙可以停一下']);
   if (t.has('P')) lg.push(['#fff1c9', '店門口空位：雜物可以推進去']);
   if (t.has('^')) lg.push(['linear-gradient(90deg,#c98a63 0 4px,#dca27a 4px 8px,#ffeedd 8px 16px,#dca27a 16px 20px,#c98a63 20px)', '台階：人跨得過，嬰兒車過不去']);
   const kinds = new Set(L.push.map(p => p.k));
@@ -375,6 +376,13 @@ function drawGround(t) {
   for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {
     const T = L.tiles[y][x], X = px(x), Y = py(y);
     if (T === '#') { ctx.fillStyle = '#e8dccb'; ctx.fillRect(X, Y, CS, CS); continue; }
+    if (T === 'H') { // planted median strip: a low clay planter with round shrubs
+      ctx.fillStyle = COLORS.road; ctx.fillRect(X, Y, CS, CS);
+      rr(X + 2, Y + 6, CS - 4, CS - 10, 10); ctx.fillStyle = '#c9b49a'; ctx.fill();
+      rr(X + 5, Y + 8, CS - 10, CS - 18, 8); ctx.fillStyle = '#7fb069'; ctx.fill();
+      for (const [ox, oy, r] of [[16, 22, 9], [32, 18, 10], [42, 30, 8], [24, 34, 8]]) { ctx.beginPath(); ctx.arc(X + ox, Y + oy, r, 0, 7); ctx.fillStyle = '#5e9a4f'; ctx.fill();
+        ctx.beginPath(); ctx.arc(X + ox - 2, Y + oy - 3, r * .45, 0, 7); ctx.fillStyle = 'rgba(255,255,255,.18)'; ctx.fill(); }
+      continue; }
     if (T === '~') {
       ctx.fillStyle = COLORS.water; ctx.fillRect(X, Y, CS, CS);
       ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 3; ctx.lineCap = 'round';

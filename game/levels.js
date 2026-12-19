@@ -1,6 +1,6 @@
 // ===== LEVELS =====
 // map legend: # building  . 騎樓/sidewalk  ^ step (people can climb it, strollers can't)  P shopfront nook
-// r road  I junction  Z zebra  X no-scooter lane  M scooter lane  W left-turn box (待轉區)  G goal  ~ river
+// r road  I junction  Z zebra  X no-scooter lane  M scooter lane  W left-turn box (待轉區)  G goal  ~ river  H planted median strip
 // lane options: speed (cells per turn), kind 'car'|'moto', msg (which crash message; msgJunction if the hit is inside the junction), npc (a rider turning left with you)
 // level option box: { dir, axis } = scooters in the 待轉區 move off in `dir` only when the `axis` light is green
 // fixed: s/S parked scooter  c/C parked car.  pushable: n shop sign  u potted plant  b trash bin  o/q cone  B stroller

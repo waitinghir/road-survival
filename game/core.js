@@ -42,7 +42,7 @@ function parseLevel(def) {
     // stop: { at: [x, y], wait: n } a bus pulls in at that cell and stands there n turns
     const stopAt = ln.stop ? cells.findIndex(([x, y]) => x === ln.stop.at[0] && y === ln.stop.at[1]) : -1;
     return { cells, spawn: ln.spawn, sweep: ln.sweep || null, kind: ln.kind || 'car', speed: ln.speed || 1, msg: ln.msg || ln.kind || 'car', msgJunction: ln.msgJunction, npc: !!ln.npc, id: li,
-      stopAt, stopWait: ln.stop ? ln.stop.wait : 0, weave: ln.weave ?? null };
+      stopAt, stopWait: ln.stop ? ln.stop.wait : 0, weave: ln.weave ?? null, gateAxis: ln.gateAxis || null };
   });
   // weave: scooters in this lane that find the way ahead blocked swerve into the lane next to them (鑽車縫).
   // weaveMap[i] = index of the cell in the other lane that sits right beside cells[i]
@@ -114,7 +114,8 @@ function trafficTick(L, s, withPlayer) {
       if (c.w > 0) { c.w--; continue; }
       const n = lane.cells[c.i + 1], nk = n.join(',');
       const curT = tileAt(L, cur[0], cur[1]), nT = tileAt(L, n[0], n[1]);
-      const axis = n[0] !== cur[0] ? 'h' : 'v';
+      // gateAxis: a car turning in from a side street goes on its own street's green (the same green as the people crossing)
+      const axis = lane.gateAxis || (n[0] !== cur[0] ? 'h' : 'v');
       if (!JUNCTION.has(curT) && JUNCTION.has(nT) && lt[axis] !== 'g' && c.v !== 'r') continue;
       // scooters waiting in the 待轉區 leave only when the cross street turns green
       if (curT === 'W' && L.box && dirOf(cur, n) === L.box.dir && lt[L.box.axis] !== 'g') continue;
