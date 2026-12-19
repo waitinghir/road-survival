@@ -19,6 +19,7 @@
 
 - 遊戲原型：https://claude.ai/artifact/NHT7VnmkNNFhVAMx15Wb45
 - 第 3 關 3D 黏土版：https://claude.ai/artifact/2WpUAteLSXtsa6mAikfG9Z
+- 車輛行為原型：https://claude.ai/artifact/RL8soAE2YvqSS1gXMw4qYB
 - 3D 樣張：https://claude.ai/artifact/LR2BghJXVu1h73CjxvMss7
 - 美術概念提案：https://claude.ai/artifact/B8kkuthK42ZFNyd43cBDvX
 - 早期 2D 風格比較（已被否決）：https://claude.ai/artifact/8YEPugFrNhPWwF8EVxrrek
