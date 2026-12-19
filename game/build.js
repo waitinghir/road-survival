@@ -22,7 +22,7 @@ function solveAll(list, period) {
   }
   return { pars, legal };
 }
-const main = solveAll(LEVELS, 840), proto = solveAll(PROTO, 180);
+const main = solveAll(LEVELS, 840), proto = solveAll(PROTO, 720);
 
 const strip = s => s.replace(/if \(typeof module !== 'undefined'\) module\.exports = .*\n/, '');
 const levelsJs = (file, { pars, legal }) => strip(fs.readFileSync(here(file), 'utf8')) +

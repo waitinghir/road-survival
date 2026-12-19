@@ -364,6 +364,8 @@ function step(L, s0, dir) {
   if (L.stroller) { const pr = s.push.find(p => p.k === 'stroller'); if (tileAt(L, pr.x, pr.y) === 'G') { s.status = 'win'; return s; } }
   else if (tileAt(L, s.p.x, s.p.y) === 'G') { s.status = 'win'; return s; }
   trafficTick(L, s, true);
+  // deadline: you have this many moves to get there (the bus leaves, you're late for work)
+  if (L.deadline && s.status === 'play' && s.steps >= L.deadline) { s.status = 'lost'; s.msg = L.deadlineMsg || 'late'; }
   return s;
 }
 

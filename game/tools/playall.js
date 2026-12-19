@@ -24,7 +24,7 @@ for(const d of LEVELS){const L=C.parseLevel(d);L.period=840;const path=C.solve(L
 {const fs=require('fs'),path=require('path');const PROTO=require('../proto-levels.js').LEVELS;
  const q=await b.newPage({viewport:{width:1200,height:800}});q.on('pageerror',e=>errs.push('proto: '+e.message));q.on('console',m=>{if(m.type()==='error')errs.push('proto: '+m.text())});
  await q.setContent('<!doctype html><html><head><meta charset="utf-8"></head><body>'+fs.readFileSync(path.join(__dirname,'../proto.html'),'utf8')+'</body></html>');await q.waitForTimeout(600);
- for(const d of PROTO)for(const legal of [false,true]){const L=C.parseLevel(d);L.period=180;const sol=C.solve(L,100,4000000,{legal}).path;
+ for(const d of PROTO)for(const legal of [false,true]){const L=C.parseLevel(d);L.period=720;const sol=C.solve(L,100,4000000,{legal}).path;
   await q.click('#lv-'+d.id);await q.click('#go');await q.waitForTimeout(250);
   for(const c of sol){await q.keyboard.press({U:'ArrowUp',D:'ArrowDown',L:'ArrowLeft',R:'ArrowRight','.':' '}[c]);await q.waitForTimeout(25);}
   await q.waitForTimeout(800);console.log('proto',d.id,legal?'no tickets':'fastest',(await q.textContent('#card')).replace(/\s+/g,' ').slice(0,60));}

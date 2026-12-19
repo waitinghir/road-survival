@@ -153,6 +153,9 @@ const FAIL = {
   redlight: ['嗶嗶！罰單', '燈號還沒轉綠就進了路口。'],
   stroller: ['叭——！', '嬰兒車在馬路上被車撞了。推下馬路前，先看清楚紅框。'],
   weave: ['叭——！', '機車從旁邊鑽出來了。前面的車一停住，後面的機車就會往旁邊的車道鑽。'],
+  bus: ['公車開走了', '行人綠燈只有幾秒。在安全島等下一輪綠燈，公車早就開走了；要在綠燈一亮時一口氣走完。'],
+  missed: ['公車開走了', '你要搭的公車沒等你。下一班要再等十五分鐘。'],
+  late: ['遲到了', '停在公車後面等，打卡就來不及了。'],
 };
 // tickets on softTickets levels: they don't end the level, they cost the 零罰單 goal
 const TICKET = { jaywalk: '沒走斑馬線', sidewalk: '騎上人行道', wrongway: '逆向', nomoto: '騎上禁行機車道', leftturn: '直接左轉', redlight: '闖紅燈', junctionlane: '路口變換車道' };
@@ -232,6 +235,7 @@ function renderInfo() {
     if (L.lanes.some(l => l.weave != null)) lg.push(['#9ad0ff', '機車：前面被擋住就往旁邊的車道鑽']);
     if (L.yieldZebra) lg.push(['repeating-linear-gradient(90deg,#fff 0 5px,#6f7c96 5px 9px)', '你站上斑馬線，車子會停；有速度線的車不會']);
     if (L.softTickets) lg.push(['#3f6ff0', '罰單不會結束這一關，但拿不到「零罰單」']);
+    if (L.deadline) lg.push(['#fff1c9', '有時限：步數用完還沒到就失敗']);
   }
   document.getElementById('legend').innerHTML = lg.map(([c, n]) => `<span class="sw" style="background:${c}"></span><span>${n}</span>`).join('');
 }
@@ -241,6 +245,9 @@ function renderHud() {
   let html = L.softTickets
     ? `<span class="chip">步數 <b>${S.steps}</b></span><span class="chip" style="${S.tickets ? 'background:#e4ebff' : ''}">罰單 <b>${S.tickets}</b></span><span class="chip">目標：平安・零罰單・${PAR[L.id] + 2} 步內</span>`
     : `<span class="chip">步數 <b>${S.steps}</b></span><span class="chip">最佳 ${best[L.id] ?? '—'}</span><span class="chip">目標 ≤ ${PAR[L.id] + 2} 步 ★★★</span>`;
+  // a deadline: how many moves are left before the bus leaves / you're late
+  if (L.deadline) { const left = Math.max(0, L.deadline - S.steps);
+    html += `<span class="chip" style="background:${left <= 3 ? '#ffd9cf' : '#fff1c9'}">${{ bus: '公車', missed: '公車', late: '打卡' }[L.deadlineMsg] || '時限'}還剩 <b>${left}</b> 步</span>`; }
   if (L.light) {
     const lab = isRider ? ['南北向', '東西向'] : ['行人', '車輛'];
     const v = lt.v === 'g', h = lt.h === 'g';
@@ -801,7 +808,7 @@ function frame(t) {
   if (fx && fx.kind === 'tk' && t - fx.t0 > 1100) fx = null;
   if (fx && fx.kind !== 'bump') {
     const age = t - fx.t0, sc = ease(age / 220);
-    const text = fx.kind === 'win' ? '到了！' : fx.kind === 'ticket' ? '嗶！' : fx.kind === 'tk' ? '嗶！' + fx.text : fx.kind === 'lost' ? '咦？' : '叭！';
+    const text = fx.kind === 'win' ? '到了！' : fx.kind === 'ticket' ? '嗶！' : fx.kind === 'tk' ? '嗶！' + fx.text : fx.kind === 'lost' ? (S.msg === 'overshoot' ? '咦？' : '來不及！') : '叭！';
     const bx = px(S.p.x) + CS / 2, by = py(S.p.y) - 34;
     ctx.save(); ctx.translate(bx, by); ctx.scale(sc, sc);
     ctx.font = (fx.kind === 'tk' ? '18px ' : '22px ') + getComputedStyle(document.documentElement).getPropertyValue('--f-display');
