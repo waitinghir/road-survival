@@ -129,6 +129,33 @@ const LEVELS = [
       {"path":[[0,7],[9,7]],"spawn":"1000000","speed":1},
     ],
   },
+  // 6 (hard): found by a search that rewards a counter-intuitive solution: the obvious push is blocked, the
+  // stroller has to go the long way round, and the far side has to be cleared first, in the right direction
+  {
+    id: 206,
+    who: "ped",
+    name: "家就在對面",
+    goal: "家",
+    issue: "違停擋住",
+    proto: true,
+    intro: "家就在馬路正對面，嬰兒車也正對著家門。只要從後面把它推過馬路就好了——可是它後面那一格停了一台違停機車。",
+    tip: "嬰兒車只能推、不能拉。過馬路之前先想清楚：到了對面，你要站在哪裡，才能把它推進家門？",
+    fact: "違停機車常常就停在最需要的那一格：騎樓口、斑馬線口、家門口。推嬰兒車的人只好繞一大圈，在車道上多待好幾步。",
+    map: [
+      "#P#######P#",
+      "#.....s...#",
+      "#.....B.@.#",
+      "rrrrrrrrrrr",
+      "rrrrrrrrrrr",
+      "#....b....#",
+      "######G####",
+    ],
+    preview: 3,
+    lanes: [
+      {"path":[[10,3],[0,3]],"spawn":"1000100","speed":1},
+      {"path":[[0,4],[10,4]],"spawn":"1000","speed":1},
+    ],
+  },
 ];
 // ===== END LEVELS =====
 if (typeof module !== 'undefined') module.exports = { LEVELS };
