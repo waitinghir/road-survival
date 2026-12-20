@@ -634,11 +634,62 @@ const LEVELS = [
       {"path":[[0,4],[10,4]],"spawn":"1000","speed":1},
     ],
   },
+  // 7, 8 (hard): same search as level 6, plus every key obstacle must matter (removing it changes the minimum a lot)
+  {
+    id: 207,
+    who: "ped",
+    name: "先清出一條路",
+    goal: "家",
+    issue: "騎樓雜物",
+    proto: true,
+    intro: "家就在馬路對面，嬰兒車也只差一條馬路。可是它後面那一排擠滿了招牌、垃圾桶和機車，你沒辦法站到它後面往前推。",
+    tip: "招牌和垃圾桶推得動，店門口有空位可以塞。先想好要清出哪一格，再動手；推錯了可以按復原。",
+    fact: "騎樓被店家招牌、垃圾桶和機車佔滿，推嬰兒車的人連轉個方向都要先搬東西。",
+    map: [
+      "#P#P#PP##P#",
+      "#..bn.snn.#",
+      "#....b.B@.#",
+      "rrrrrrrrrrr",
+      "rrrrrrrrrrr",
+      "#........b#",
+      "########G##",
+    ],
+    preview: 3,
+    lanes: [
+      {"path":[[10,3],[0,3]],"spawn":"100000","speed":1},
+      {"path":[[0,4],[10,4]],"spawn":"1000000","speed":1},
+    ],
+  },
+  {
+    id: 208,
+    who: "ped",
+    name: "隔著台階",
+    goal: "家",
+    issue: "騎樓高低差",
+    proto: true,
+    intro: "你和嬰兒車中間隔著一段台階：你跨得過去，嬰兒車過不去。家在馬路對面的右邊。",
+    tip: "嬰兒車旁邊擋著一個垃圾桶，店門口的空位塞得進去。對面騎樓也停了機車，想好要從哪裡過馬路。",
+    fact: "騎樓各家地坪高度不一，推嬰兒車的家長常常卡在台階前，只能繞到車道上。",
+    map: [
+      "##PP###PP##",
+      "#....^...s#",
+      "#.@.n^bB..#",
+      "rrrrrrrrrrr",
+      "rrrrrrrrrrr",
+      "#....^.s..#",
+      "#########G#",
+    ],
+    preview: 3,
+    lanes: [
+      {"path":[[10,3],[0,3]],"spawn":"10000000","speed":2},
+      {"path":[[0,4],[10,4]],"spawn":"10000000","speed":1},
+    ],
+  },
 ];
 // ===== END LEVELS =====
 
 // par = minimum steps, found by the solver at build time (parLegal: without any ticket)
-LEVELS.forEach(l => { l.par = {"201":15,"202":21,"203":21,"204":22,"205":26,"206":34}[l.id]; l.parLegal = {}[l.id]; });
+LEVELS.forEach(l => { l.par = {"201":15,"202":21,"203":21,"204":22,"205":26,"206":34,"207":37,"208":42}[l.id]; l.parLegal = {}[l.id]; });
 
 
 // ===== presentation =====
