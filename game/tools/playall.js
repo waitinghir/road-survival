@@ -9,17 +9,20 @@ for(const d of LEVELS){const L=C.parseLevel(d);L.period=840;const path=C.solve(L
  if([1,3,5].includes(d.id))await p.screenshot({path:require('path').join(require('os').tmpdir(),'n'+d.id+'.png'),clip:{x:56,y:100,width:780,height:d.id===5?720:470}});
  for(const c of path){await p.keyboard.press({U:'ArrowUp',D:'ArrowDown',L:'ArrowLeft',R:'ArrowRight','.':' '}[c]);await p.waitForTimeout(25);}
  await p.waitForTimeout(800);console.log(d.id,(await p.textContent('#card')).replace(/\s+/g,' ').slice(0,26));}
-// the 3D clay version (game/clay3d.html, level 3): three.js comes from jsDelivr, served from node_modules when present
-{const fs=require('fs'),path=require('path');const tdir=path.join(__dirname,'../../node_modules/three');
+// the 3D clay version (game/clay3d.html, the prototype levels): three.js comes from jsDelivr, served from node_modules when present.
+// Moves go straight to the game (on screen, the arrow keys follow the camera, which looks down the street)
+{const fs=require('fs'),path=require('path');const tdir=path.join(__dirname,'../../node_modules/three');const PROTO=require('../proto-levels.js').LEVELS;
  const b3=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
- const q=await b3.newPage({viewport:{width:1100,height:700}});q.on('pageerror',e=>errs.push('3d: '+e.message));q.on('console',m=>{if(m.type()==='error')errs.push('3d: '+m.text())});
+ const q=await b3.newPage({viewport:{width:390,height:844}});q.on('pageerror',e=>errs.push('3d: '+e.message));q.on('console',m=>{if(m.type()==='error')errs.push('3d: '+m.text())});
  if(fs.existsSync(tdir))await q.route('https://cdn.jsdelivr.net/npm/three@0.160.0/**',r=>r.fulfill({path:path.join(tdir,r.request().url().split('three@0.160.0/')[1]),contentType:'application/javascript'}));
  await q.route('https://clay.local/**',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><html><head><meta charset="utf-8"></head><body>'+fs.readFileSync(path.join(__dirname,'../clay3d.html'),'utf8')+'</body></html>'}));
- await q.goto('https://clay.local/');await q.waitForSelector('body[data-ready="1"]',{timeout:120000});await q.click('#go');
- const L=C.parseLevel(LEVELS.find(l=>l.id===3));L.period=840;const path3=C.solve(L,100,4000000).path;
- for(const c of path3){await q.keyboard.press({U:'ArrowUp',D:'ArrowDown',L:'ArrowLeft',R:'ArrowRight','.':' '}[c]);await q.waitForTimeout(60);}
- await q.waitForSelector('#overlay:not([hidden])',{timeout:30000});
- console.log('3D 3',(await q.textContent('#card')).replace(/\s+/g,' ').slice(0,26));await b3.close();}
+ await q.goto('https://clay.local/');await q.waitForSelector('body[data-ready="1"]',{timeout:120000});
+ for(const id of [206,208]){const d=PROTO.find(l=>l.id===id);const L=C.parseLevel(d);L.period=720;const sol=C.solve(L,100,4000000).path;
+  await q.evaluate(i=>window.game.load(i),id);await q.click('#go');
+  for(const c of sol){await q.evaluate(m=>window.game.act(m),{U:'up',D:'down',L:'left',R:'right','.':null}[c]);await q.waitForTimeout(40);}
+  await q.waitForSelector('#overlay:not([hidden])',{timeout:30000});
+  console.log('3D',id,(await q.textContent('#card')).replace(/\s+/g,' ').slice(0,26));}
+ await b3.close();}
 // the vehicle-behaviour prototype (game/proto.html): play each level twice, the fastest way and the fastest way without a ticket
 {const fs=require('fs'),path=require('path');const PROTO=require('../proto-levels.js').LEVELS;
  const q=await b.newPage({viewport:{width:1200,height:800}});q.on('pageerror',e=>errs.push('proto: '+e.message));q.on('console',m=>{if(m.type()==='error')errs.push('proto: '+m.text())});
