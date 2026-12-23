@@ -324,23 +324,24 @@ const roadRows = () => rowKind.map((k, y) => k === 'road' ? y : -1).filter(y => 
 
 function buildWorld() {
   scene = new THREE.Scene();
-  scene.background = skyColor;
   W = L.w; H = L.h; X = x => x - W / 2 + 0.5; Z = y => y - H / 2 + 0.5; T = (x, y) => tileAt(L, x, y);
   isRoad = (x, y) => ROAD.has(tileAny(x, y)); groundY = (x, y) => isRoad(x, y) ? 0 : SW_H;
-  classifyRows(); EXT_FAR = 14; EXT_NEAR = 9;
-  // light: a warm low sun from the south-west, a cool sky fill, and haze down the street
-  scene.add(new THREE.HemisphereLight(0xffe9d2, 0x7a5a6a, 0.72));
-  sun = new THREE.DirectionalLight(0xffc98f, 3.6); sun.position.set(-9, 9, -7); sun.castShadow = true;
+  classifyRows(); EXT_FAR = 0; EXT_NEAR = 0;
+  // a soft warm backdrop: the board is a piece on a table, not a window onto a city
+  scene.background = canvasTex(512, 1024, (g, w, h) => {
+    const bg = g.createRadialGradient(w / 2, h * 0.45, 40, w / 2, h * 0.5, h * 0.75); bg.addColorStop(0, '#fff3df'); bg.addColorStop(1, '#f1cfa8');
+    g.fillStyle = bg; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(214,150,100,.13)';
+    for (let y = 0; y < h; y += 28) for (let x = (y / 28) % 2 * 14; x < w; x += 28) { g.beginPath(); g.arc(x, y, 3, 0, 7); g.fill(); } });
+  // light: high, warm, from the upper left, so shadows are short and never hide a cell
+  scene.add(new THREE.HemisphereLight(0xfff4e6, 0x9a7a6a, 1.0));
+  sun = new THREE.DirectionalLight(0xffdcb0, 2.6); sun.position.set(-4, 12, -5); sun.castShadow = true;
   const ms = MOBILE ? 1024 : 2048; sun.shadow.mapSize.set(ms, ms);
-  Object.assign(sun.shadow.camera, { left: -W / 2 - 7, right: W / 2 + 7, top: H / 2 + 7, bottom: -H / 2 - 7, near: 1, far: 60 });
-  sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.03; sun.shadow.radius = 3; scene.add(sun); scene.add(sun.target);
-  scene.fog = new THREE.Fog(0xf6d3b4, 14, 34);
-  buildGround(); buildBuildings(); buildSky(); buildProps();
-}
-
-function buildSky() {
-  // placed by fitCamera, straight ahead of the camera beyond the board
-  skyMesh = mesh(new THREE.PlaneGeometry(60, 30), mat('#fff', { basic: true, map: skyTex(), fog: false }), 0, 6, 0, scene, false); skyMesh.receiveShadow = false;
+  Object.assign(sun.shadow.camera, { left: -W / 2 - 2, right: W / 2 + 2, top: H / 2 + 2, bottom: -H / 2 - 2, near: 1, far: 40 });
+  sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.03; sun.shadow.radius = 4; scene.add(sun); scene.add(sun.target);
+  // the clay base under the board, with a darker band of "soil" on its sides
+  mesh(rbox(W + 0.24, 0.5, H + 0.24, 0.12), mat('#c98b62'), 0, -0.27, 0, scene, false);
+  mesh(rbox(W + 0.3, 0.16, H + 0.3, 0.08), mat('#8f5a3e'), 0, -0.5, 0, scene, false);
+  buildGround(); buildBuildings(); buildProps();
 }
 
 function buildGround() {
@@ -363,9 +364,13 @@ function buildGround() {
     // manholes out on the street
     if (rowKind[y] === 'road' && (x < 0 || x >= W) && hash(x, y) > 0.88) mesh(cyl(0.2, 0.2, 0.012, 20), mat('#5a5862', { r: .6, m: .3 }), X(x), 0.006, Z(y), scene, false);
   }
-  // "慢" painted on the street beyond the board
-  const rows = roadRows();
-  rows.forEach((ry, i) => { const x = W + 2 + i * 4; const d = mesh(new THREE.PlaneGeometry(0.8, 0.8), new THREE.MeshBasicMaterial({ map: decalTex('慢'), transparent: true, depthWrite: false }), X(x), 0.008, Z(ry), scene, false); d.rotation.x = -Math.PI / 2; d.rotation.z = -Math.PI / 2; });
+  // which way each lane runs: soft painted arrows, every third cell
+  const arrowTex = canvasTex(128, 128, (g, w, h) => { g.fillStyle = 'rgba(255,248,235,.55)'; g.beginPath(); g.moveTo(96, 64); g.lineTo(52, 28); g.lineTo(52, 48); g.lineTo(28, 48); g.lineTo(28, 80); g.lineTo(52, 80); g.lineTo(52, 100); g.closePath(); g.fill(); });
+  const arrowM = new THREE.MeshBasicMaterial({ map: arrowTex, transparent: true, depthWrite: false, toneMapped: false }), seenA = new Set();
+  L.lanes.forEach(lane => lane.cells.forEach(([cx, cy], i) => {
+    if (i >= lane.cells.length - 1 || cx < 0 || cy < 0 || cx >= W || cy >= H || T(cx, cy) === 'Z' || !isRoad(cx, cy) || (cx + cy * 2) % 3 || seenA.has(cx + ',' + cy)) return;
+    seenA.add(cx + ',' + cy); const d = DIRS[dirOf(lane.cells[i], lane.cells[i + 1])];
+    const a = mesh(new THREE.PlaneGeometry(0.62, 0.62), arrowM, X(cx), 0.008, Z(cy), scene, false); a.rotation.set(-Math.PI / 2, 0, -Math.atan2(d[1], d[0])); a.receiveShadow = false; }));
   // sidewalks: a raised slab with little clay tiles; red and white paint along the curb
   const tileGeo = rbox(0.46, 0.05, 0.46, 0.035), lists = [[], []];
   const slabM = mat('#c98b62');
@@ -493,39 +498,71 @@ function homeGate(x, y, faceDir) {
   hedgeSide(x, y, faceDir);
 }
 function hedgeSide(x, y, faceDir) { const cz = Z(y) + faceDir * 0.5 - faceDir * 1.1; mesh(rbox(0.99, 0.3, 1, 0.06), mat('#d9a27a'), X(x), 0.15, cz); }
+// which way the camera looks along the ground (from the camera towards the board)
+const camGround = () => MODE === 'landscape' ? [0, -1] : [1, 0];
+const tintRoofs = {};
+function tintRoof(col) {
+  if (!tintRoofs[col]) tintRoofs[col] = new THREE.MeshStandardMaterial({ roughness: .9, map: canvasTex(128, 128, (g, w, h) => {
+    g.fillStyle = shade(col, 0.1); g.fillRect(0, 0, w, h);
+    for (let y = 0; y < h; y += 16) for (let x = 0; x < w; x += 16) { g.fillStyle = (x + y) % 32 ? shade(col, 0.14) : shade(col, 0.06); rr(g, x + 1.5, y + 1.5, 13, 13, 3); g.fill(); }
+    g.strokeStyle = shade(col, -0.12); g.lineWidth = 6; g.strokeRect(0, 0, w, h); }) });
+  return tintRoofs[col];
+}
+function shopBlock(x, y, faceDir, low) {
+  const seed = Math.floor(hash(x, y * 7) * 1000), r = rng(seed + 5), col = WALLS[seed % WALLS.length];
+  const hb = low ? 0.3 : 0.6;
+  const b = mesh(rbox(0.98, hb, 0.98, 0.06), mat(col), X(x), hb / 2, Z(y)); b.userData.building = true;
+  mesh(new THREE.BoxGeometry(0.84, 0.02, 0.84), tintRoof(col), X(x), hb + 0.003, Z(y), scene, false);
+  // a striped awning over the arcade side
+  const aw = canvasTex(64, 32, (g, w, h) => { const c = ['#e8584a', '#2bb3a0', '#f2a531', '#5b8fd9'][seed % 4]; for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#fff8ee' : c; g.fillRect(i * 8, 0, 8, h); } });
+  const awm = new THREE.MeshStandardMaterial({ map: aw, roughness: .8 });
+  const a = mesh(rbox(0.98, 0.04, 0.3, 0.02), awm, X(x), hb * 0.78, Z(y) + faceDir * 0.6); a.rotation.x = faceDir * 0.32;
+  if (low || r() < 0.45) return;   // walls stay quiet: only some shops carry a sign
+  // a shop sign on the roof, turned to face the camera
+  const sc = SIGNS[seed % SIGNS.length], name = SHOPS[seed % SHOPS.length];
+  const t = canvasTex(256, 96, (g, w, h) => { g.fillStyle = sc[0]; rr(g, 0, 0, w, h, 18); g.fill(); g.strokeStyle = 'rgba(255,255,255,.65)'; g.lineWidth = 5; rr(g, 7, 7, w - 14, h - 14, 13); g.stroke();
+    g.fillStyle = sc[1]; g.font = FONT(name.length > 3 ? 46 : 56); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(name, w / 2, h / 2 + 3); });
+  const sg = mesh(new THREE.PlaneGeometry(0.86, 0.32), new THREE.MeshStandardMaterial({ map: t, roughness: .7, side: THREE.DoubleSide }), X(x), hb + 0.2, Z(y) - faceDir * 0.1);
+  sg.rotation.y = MODE === 'landscape' ? 0 : -Math.PI / 2; sg.userData.building = true;
+  // a few things on the roof
+  if (r() < 0.5) { mesh(rbox(0.2, 0.13, 0.14, 0.03), mat('#f4f2ea'), X(x) + 0.28, hb + 0.07, Z(y) + faceDir * 0.24); }
+  if (r() < 0.5) { mesh(cyl(0.06, 0.05, 0.08, 10), mat('#c8774a'), X(x) - 0.3, hb + 0.04, Z(y) + faceDir * 0.28); mesh(sph(0.08, 10, 8), mat('#5fa04f'), X(x) - 0.3, hb + 0.13, Z(y) + faceDir * 0.28); }
+}
+function goalMark(x, y, faceDir, inShopRow) {
+  const goal = DEF.goal || '家';
+  home.mat = mesh(rbox(0.8, 0.03, 0.8, 0.1), mat('#ffd34d', { e: '#ffb020', ei: 0.4, fresh: true }), X(x), groundY(x, y) + 0.04, Z(y), scene, false); home.at = { x, y };
+  if (inShopRow) { // the home's front wall at the back of the cell, a glowing door with 春聯
+    const zb = Z(y) - faceDir * 0.43;
+    const wall = mesh(rbox(0.98, 0.6, 0.14, 0.04), mat('#fbefdc'), X(x), 0.3, zb); wall.userData.building = true;
+    mesh(rbox(0.42, 0.46, 0.04, 0.02), mat('#ffcf7a', { e: '#ffb050', ei: 0.7 }), X(x), SW_H + 0.23, zb + faceDir * 0.07);
+    for (const s of [-1, 1]) mesh(rbox(0.07, 0.4, 0.02, 0.01), mat('#d9302c'), X(x) + s * 0.32, SW_H + 0.22, zb + faceDir * 0.08);
+    mesh(rbox(0.98, 0.05, 0.3, 0.02), mat('#d9302c'), X(x), 0.6, zb + faceDir * 0.12);
+  }
+  // a floating pin with the goal's name, always on top, so you know where you are going
+  const pin = new THREE.Sprite(new THREE.SpriteMaterial({ map: canvasTex(160, 200, (g, w, h) => {
+    g.fillStyle = 'rgba(90,50,20,.25)'; g.beginPath(); g.ellipse(80, 188, 26, 8, 0, 0, 7); g.fill();
+    g.fillStyle = '#e8463c'; g.beginPath(); g.arc(80, 72, 66, Math.PI * 0.85, Math.PI * 0.15); g.lineTo(80, 178); g.closePath(); g.fill();
+    g.fillStyle = '#fff8ee'; g.beginPath(); g.arc(80, 72, 50, 0, 7); g.fill();
+    g.fillStyle = '#d0352b'; g.font = FONT(goal.length > 1 ? 40 : 60); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(goal, 80, 76); }), toneMapped: false, depthTest: false }));
+  pin.scale.set(0.62, 0.78, 1); pin.renderOrder = 6; pin.position.set(X(x), 1.25, Z(y)); scene.add(pin); home.pin = pin;
+}
 function buildBuildings() {
-  const minX = -EXT_NEAR, maxX = W - 1 + EXT_FAR;
-  for (let y = 0; y < H; y++) {
-    if (rowKind[y] !== 'bld') continue;
-    const faceDir = y < H / 2 ? 1 : -1;   // shops face into the board
-    for (let x = minX; x <= maxX; x++) {
-      const t = tileAny(x, y);
-      if (ROAD.has(t)) continue;           // a side street goes through here
-      // which buildings may stand tall depends on where the camera is:
-      //  portrait looks along the street from its west end: a building just west of a doorway or side street would hide it
-      //  landscape looks from the south: the whole south row would hide the board, so it is cut away to one storey
-      const low = MODE === 'landscape' ? faceDir < 0 : [1, 2].some(k => 'GP'.includes(tileAny(x + k, y)) || ROAD.has(tileAny(x + k, y)));
-      const cut = MODE === 'landscape' && faceDir < 0;
-      if (t === 'G') { if (cut) homeGate(x, y, faceDir); else building(x, y, faceDir, { kind: 'home', floors: 3, setBack: 1, noVSign: true }); continue; }
-      if (t === 'P') { building(x, y, faceDir, low ? { setBack: 1, floors: 1, cut, noVSign: true } : { setBack: 1 }); continue; }
-      // the row on the camera's side is cut away to one storey so it never hides the board; the far row stands tall
-      // a doorway set into the far row (home, shop nook) must stay in sight: the two buildings before it, seen from the
-      // near end of the street, stay one storey high
-      building(x, y, faceDir, low ? { floors: 1, cut, noVSign: true } : { floors: x >= W || x < 0 ? 4 + Math.floor(hash(x, y) * 3) : undefined });
-    }
+  const [gx, gz] = camGround();
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const t = T(x, y), faceDir = y < H / 2 ? 1 : -1;
+    if (t === 'G') { goalMark(x, y, faceDir, rowKind[y] === 'bld'); continue; }
+    if (t === 'P' && rowKind[y] === 'bld') { // a shop nook: the shop's lit doorway at the back
+      const zb = Z(y) - faceDir * 0.45; const w = mesh(rbox(0.98, 0.6, 0.1, 0.03), mat('#6b4632'), X(x), 0.3, zb); w.userData.building = true;
+      mesh(rbox(0.8, 0.36, 0.02, 0.02), mat('#ffcf8a', { e: '#ffb060', ei: 0.35 }), X(x), SW_H + 0.2, zb + faceDir * 0.06);
+      const ring = mesh(new THREE.TorusGeometry(0.34, 0.02, 6, 4), mat('#e0a93b'), X(x), SW_H + 0.03, Z(y), scene, false); ring.rotation.set(Math.PI / 2, 0, Math.PI / 4); continue; }
+    if (t !== '#') continue;
+    if (rowKind[y] !== 'bld') { // a wall cell among walkable ones: a low flower bed
+      mesh(rbox(0.96, 0.34, 0.96, 0.08), mat('#c98b62'), X(x), 0.17, Z(y)); mesh(rbox(0.86, 0.2, 0.86, 0.1), mat('#6fae5c'), X(x), 0.4, Z(y));
+      for (let k = 0; k < 3; k++) mesh(sph(0.07, 10, 8), mat(['#ff6fae', '#ffd34d', '#ffffff'][k]), X(x) - 0.25 + k * 0.25, 0.52, Z(y) + (hash(x, k) - .5) * .4); continue; }
+    // the cell just beyond this one, as the camera looks: if you can stand there, the block stays low
+    const nx = x + gx, ny = y + gz, behind = nx >= 0 && ny >= 0 && nx < W && ny < H ? T(nx, ny) : '#';
+    shopBlock(x, y, faceDir, behind !== '#');
   }
-  // '#' cells inside walkable rows at the ends of the board: a low flower bed closing off the arcade
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (T(x, y) === '#' && rowKind[y] !== 'bld') {
-    mesh(rbox(0.96, 0.34, 0.96, 0.08), mat('#c98b62'), X(x), 0.17, Z(y));
-    mesh(rbox(0.86, 0.2, 0.86, 0.1), mat('#6fae5c'), X(x), 0.4, Z(y));
-    for (let k = 0; k < 3; k++) mesh(sph(0.07, 10, 8), mat(['#ff6fae', '#ffd34d', '#ffffff'][k]), X(x) - 0.25 + k * 0.25, 0.52, Z(y) + (hash(x, k) - .5) * .4);
-  }
-  // shop nooks: a dashed outline, "something fits here"
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (T(x, y) === 'P') {
-    const ring = mesh(new THREE.TorusGeometry(0.34, 0.02, 6, 4), mat('#e0a93b'), X(x), SW_H + 0.03, Z(y), scene, false); ring.rotation.set(Math.PI / 2, 0, Math.PI / 4); }
-  // home: a warm doormat on the goal cell
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (T(x, y) === 'G') {
-    home.mat = mesh(rbox(0.8, 0.03, 0.8, 0.1), mat('#ffd34d', { e: '#ffb020', ei: 0.4, fresh: true }), X(x), groundY(x, y) + 0.04, Z(y), scene, false); home.at = { x, y }; }
 }
 
 // ===================== props =====================
@@ -589,6 +626,7 @@ function makeCar(col, kind) {
 function makePlayer() {
   // a chibi: big head, hair tuft, shiny eyes, blush, a little backpack
   const g = new THREE.Group(); scene.add(g); const body = new THREE.Group(); g.add(body);
+  const ring = mesh(new THREE.RingGeometry(0.27, 0.36, 32), new THREE.MeshBasicMaterial({ color: '#3d7cff', transparent: true, opacity: 0.55, depthWrite: false, toneMapped: false }), 0, 0.015, 0, g, false); ring.rotation.x = -Math.PI / 2; ring.receiveShadow = false;
   mesh(new THREE.CapsuleGeometry(0.15, 0.18, 8, 18), mat('#3d7cff'), 0, 0.3, 0, body);
   mesh(rbox(0.3, 0.07, 0.2, 0.03), mat('#ffffff'), 0, 0.44, 0.02, body);
   mesh(rbox(0.22, 0.24, 0.12, 0.05), mat('#ffb020'), 0, 0.34, -0.15, body);
@@ -646,56 +684,43 @@ function padAt(x, y) {
 // ===================== camera: you look down the street =====================
 // the road runs along x; the camera sits at the near (west) end, raised, looking along +x, so the shops line both
 // sides of the screen and the city sits at the far end. It is fitted so the whole board shows between the HUD bars.
-const view = { t0: new THREE.Vector3(), dist: 10, el: 1, yaw: 0.36, cur: new THREE.Vector3(), curD: 10 };
+const view = { t0: new THREE.Vector3(), el: 1, yaw: 0, base: null, cur: null };
 let shake = 0;
-function insets() { const h = screen.clientHeight, top = $('steps').getBoundingClientRect().bottom + 6, bot = h - $('b-wait').getBoundingClientRect().top + 10; return { top: top / h, bot: bot / h }; }
-const camOffset = d => new THREE.Vector3(-Math.cos(view.el) * Math.cos(view.yaw) * d, Math.sin(view.el) * d, -Math.cos(view.el) * Math.sin(view.yaw) * d);
-function setCam(d, t) { camera.position.copy(t).add(camOffset(d)); camera.lookAt(t); camera.updateMatrixWorld(); }
+function insets() { const h = screen.clientHeight, top = $('steps').getBoundingClientRect().bottom + 8, bot = h - $('b-wait').getBoundingClientRect().top + 12; return { top: top / h, bot: bot / h }; }
+const camDir = () => new THREE.Vector3(-Math.cos(view.el) * Math.cos(view.yaw), Math.sin(view.el), -Math.cos(view.el) * Math.sin(view.yaw));
 function fitCamera() {
   const w = screen.clientWidth, h = screen.clientHeight, portrait = MODE === 'portrait';
-  camera.aspect = w / h;
-  // portrait: from the street's west end, the street runs up the screen; landscape: from the south, the street runs across
-  camera.fov = portrait ? 30 : 28; view.el = THREE.MathUtils.degToRad(portrait ? 58 : 56); view.yaw = portrait ? 0 : -Math.PI / 2;
-  camera.updateProjectionMatrix();
-  const ins = insets(), yTop = 1 - 2 * ins.top, yBot = -1 + 2 * ins.bot, xMax = 0.985;
-  // fit only the cells you can stand on (plus the shop nooks and the home door), not the walls around them
+  // portrait: the street runs up the screen; landscape: across it. No perspective, so nothing tall hides what is behind
+  view.el = THREE.MathUtils.degToRad(portrait ? 58 : 54); view.yaw = portrait ? 0 : -Math.PI / 2;
   let x0 = W, x1 = -1, y0 = H, y1 = -1;
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (T(x, y) !== '#') { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
-  const corners = []; for (const x of [X(x0) - 0.5, X(x1) + 0.5]) for (const z of [Z(y0) - 0.5, Z(y1) + 0.5]) for (const yy of [0, 0.5]) corners.push(new THREE.Vector3(x, yy, z));
-  const fwd = new THREE.Vector3(Math.cos(view.yaw), 0, Math.sin(view.yaw)), right = new THREE.Vector3(-Math.sin(view.yaw), 0, Math.cos(view.yaw));
-  const t = new THREE.Vector3((X(x0) + X(x1)) / 2, 0.2, (Z(y0) + Z(y1)) / 2); let d = 20;
-  const bounds = () => { let a = 9, b = -9, c = 9, e = -9; for (const k of corners) { const p = k.clone().project(camera); a = Math.min(a, p.x); b = Math.max(b, p.x); c = Math.min(c, p.y); e = Math.max(e, p.y); } return { x0: a, x1: b, y0: c, y1: e }; };
-  for (let pass = 0; pass < 8; pass++) {
-    let lo = 2, hi = 160;
-    for (let it = 0; it < 28; it++) { const m = (lo + hi) / 2; setCam(m, t); const b = bounds();
-      if (b.x0 > -xMax && b.x1 < xMax && b.y1 < yTop && b.y0 > yBot) hi = m; else lo = m; }
-    d = hi; setCam(d, t); const b = bounds();
-    const offY = (b.y0 + b.y1) / 2 - (yTop + yBot) / 2, offX = (b.x0 + b.x1) / 2;
-    t.addScaledVector(fwd, offY * d * 0.3).addScaledVector(right, offX * d * 0.3);
-  }
-  view.dist = d; view.t0 = t.clone(); setCam(d, t); view.curD = d; view.cur.copy(t);
-  { const b = bounds(); view.focus = ((b.y0 + b.y1) / 2 + 1) / 2; view.band = (b.y1 - b.y0) / 4 + 0.03; view.fill = (b.x1 - b.x0) / 2; }
-  // haze past the far edge of the board; the sky straight ahead
-  let far = 0; for (const k of corners) far = Math.max(far, k.distanceTo(camera.position));
-  scene.fog.near = far + 2; scene.fog.far = far + 22;
-  skyMesh.position.copy(t).addScaledVector(fwd, 32).setY(7); skyMesh.rotation.set(0, Math.atan2(-fwd.x, -fwd.z), 0);
+  const t = new THREE.Vector3((X(x0) + X(x1)) / 2, 0, (Z(y0) + Z(y1)) / 2); view.t0.copy(t);
+  camera.position.copy(t).addScaledVector(camDir(), 40); camera.lookAt(t); camera.updateMatrixWorld();
+  const corners = []; for (const x of [X(x0) - 0.5, X(x1) + 0.5]) for (const z of [Z(y0) - 0.5, Z(y1) + 0.5]) for (const yy of [0, 0.7]) corners.push(new THREE.Vector3(x, yy, z));
+  let a = 1e9, b = -1e9, c = 1e9, d = -1e9;
+  for (const k of corners) { const p = k.clone().applyMatrix4(camera.matrixWorldInverse); a = Math.min(a, p.x); b = Math.max(b, p.x); c = Math.min(c, p.y); d = Math.max(d, p.y); }
+  const ins = insets(), yTop = 1 - 2 * ins.top, yBot = -1 + 2 * ins.bot, xMax = 0.94, asp = w / h;
+  const hh = Math.max((d - c) / (yTop - yBot), (b - a) / (2 * xMax * asp)), hw = hh * asp, cx = (a + b) / 2, cy = (c + d) / 2, m = (yTop + yBot) / 2;
+  view.base = { l: cx - hw, r: cx + hw, b: cy - m * hh - hh, t: cy - m * hh + hh }; view.cur = { ...view.base };
+  view.fill = (b - a) / (2 * hw); applyFrustum(view.base);
 }
+function applyFrustum(f) { Object.assign(camera, { left: f.l, right: f.r, top: f.t, bottom: f.b }); camera.updateProjectionMatrix(); }
 function placeCamera(dt) {
+  // on arrival: a gentle zoom towards home, nothing more
   const winning = fx && fx.kind === 'win' && performance.now() - fx.t0 > 300 && home.at;
-  const want = winning ? new THREE.Vector3(X(home.at.x) - 0.2, 0.4, Z(home.at.y)) : view.t0;
-  const wantD = winning ? view.dist * 0.6 : view.dist, a = 1 - Math.exp(-dt * (winning ? 2.2 : 8));
-  view.cur.lerp(want, a); view.curD += (wantD - view.curD) * a;
-  // on arrival the camera swings round to look at the home's front door from across the street
-  const toHome = home.at && home.at.y > H / 2 ? 1 : -1;
-  view.swing = (view.swing || 0) + ((winning ? 1 : 0) - (view.swing || 0)) * a;
-  const off = camOffset(view.curD), winOff = new THREE.Vector3(-0.35, 0.55, -toHome * 0.76).normalize().multiplyScalar(view.curD);
-  camera.position.copy(view.cur).add(off.lerp(winOff, view.swing));
-  if (shake > 0) { camera.position.x += (Math.random() - 0.5) * shake; camera.position.y += (Math.random() - 0.5) * shake; shake = Math.max(0, shake - dt * 0.9); }
-  camera.lookAt(view.cur);
+  let want = view.base;
+  if (winning) { const p = new THREE.Vector3(X(home.at.x), 0.5, Z(home.at.y)).applyMatrix4(camera.matrixWorldInverse), k = 1 / 1.35;
+    const bx = (view.base.l + view.base.r) / 2, by = (view.base.b + view.base.t) / 2, cx = bx + (p.x - bx) * 0.6, cy = by + (p.y - by) * 0.6;
+    want = { l: cx + (view.base.l - bx) * k, r: cx + (view.base.r - bx) * k, b: cy + (view.base.b - by) * k, t: cy + (view.base.t - by) * k }; }
+  const a = 1 - Math.exp(-dt * (winning ? 2.4 : 10));
+  for (const key of ['l', 'r', 'b', 't']) view.cur[key] += (want[key] - view.cur[key]) * a;
+  const f = { ...view.cur };
+  if (shake > 0) { const sx = (Math.random() - 0.5) * shake * 0.6, sy = (Math.random() - 0.5) * shake * 0.6; f.l += sx; f.r += sx; f.b += sy; f.t += sy; shake = Math.max(0, shake - dt * 0.9); }
+  applyFrustum(f);
 }
 // which world direction a swipe (or an arrow key) means on this screen
 function screenToDir(dx, dy) {
-  const o = view.t0.clone().setY(0).project(camera); let bestD = null, bestV = -1e9;
+  const o = view.t0.clone().project(camera); let bestD = null, bestV = -1e9;
   for (const [name, [wx, wz]] of Object.entries({ right: [1, 0], left: [-1, 0], down: [0, 1], up: [0, -1] })) {
     const p = new THREE.Vector3(view.t0.x + wx, 0, view.t0.z + wz).project(camera); const sx = p.x - o.x, sy = -(p.y - o.y); const len = Math.hypot(sx, sy) || 1;
     const v = (sx * dx + sy * dy) / len; if (v > bestV) { bestV = v; bestD = name; } }
@@ -747,10 +772,9 @@ function rebuild() {
   cars = new Map(); leaving = []; pads = new Map(); signals = []; home = {}; parts = []; dangerFor = null;
   if (composer && composer.dispose) composer.dispose();
   buildWorld();
-  camera = new THREE.PerspectiveCamera(36, 1, 0.1, 160);
+  camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 120);
   composer = new EffectComposer(renderer); composer.addPass(new RenderPass(scene, camera));
-  tiltH = new ShaderPass(TiltShift); tiltV = new ShaderPass(TiltShift); tiltV.uniforms.dir.value.set(0, 1);
-  composer.addPass(tiltH); composer.addPass(tiltV); composer.addPass(new OutputPass()); composer.addPass(new ShaderPass(Grade));
+  composer.addPass(new OutputPass()); composer.addPass(new ShaderPass(Grade));
   resize();
 }
 
@@ -899,17 +923,14 @@ function frame(now) {
   padMats[1].opacity = 0.8 + Math.sin(tt * 6) * 0.2;
   // --- home lights up on arrival ---
   if (home.mat) home.mat.material.emissiveIntensity = 0.3 + Math.sin(tt * 3) * 0.15 + (fx && fx.kind === 'win' ? 1 : 0);
-  if (fx && fx.kind === 'win' && !fx.party && now - fx.t0 > 260 && home.at) { fx.party = true; SFX.win(); burstParticles('confetti', X(home.at.x), 1.2, Z(home.at.y), 60); showBurst('到家了！', new THREE.Vector3(X(home.at.x), 1.6, Z(home.at.y)), true); }
+  if (fx && fx.kind === 'win' && !fx.party && now - fx.t0 > 260 && home.at) { fx.party = true; SFX.win(); burstParticles('confetti', X(home.at.x), 1.2, Z(home.at.y), 60); showBurst('到家了！', new THREE.Vector3(X(home.at.x), 3.2, Z(home.at.y)), true); }
   tickParticles(dt);
   placeCamera(Math.min(0.25, dtRaw));
-  sun.target.position.copy(view.cur); sun.position.set(view.cur.x - 7, 12, view.cur.z - 6);
   // --- HTML bubble and burst follow the scene ---
   if (S.status === 'play' && !anim && scared) { const [sx, sy] = toScreen(new THREE.Vector3(px, py + 1.1, pz)); bubble.hidden = false; bubble.textContent = '車子來囉！'; bubble.style.left = sx + 'px'; bubble.style.top = sy + 'px'; }
   else bubble.hidden = true;
   if (!burst.hidden && burst.anchor) { const [sx, sy] = toScreen(burst.anchor); burst.style.left = sx + 'px'; burst.style.top = sy + 'px'; const a = (now - burst.t0) / 1000; burst.style.setProperty('--s', a < 0.18 ? easeBack(a / 0.18) * 1.1 : 1.1 - Math.min(0.1, (a - 0.18) * 0.4)); }
-  // keep the player in the sharp band of the tilt-shift
-  const won = fx && fx.kind === 'win', fy = won ? 1 - toScreen(new THREE.Vector3(px, py, pz))[1] / screen.clientHeight : view.focus;
-  for (const p of [tiltH, tiltV]) { p.uniforms.focus.value += (fy - p.uniforms.focus.value) * (1 - Math.exp(-dt * 4)); p.uniforms.band.value += ((won ? 0.25 : view.band) - p.uniforms.band.value) * (1 - Math.exp(-dt * 4)); }
+  if (home.pin) { home.pin.position.y = 1.25 + Math.sin(tt * 2.6) * 0.07; home.pin.visible = !(fx && fx.kind === 'win'); }
   composer.render();
 }
 function resize() {
@@ -919,7 +940,6 @@ function resize() {
   const pr = Math.min(devicePixelRatio || 1, 2, Math.sqrt((MOBILE ? 2.0e6 : 3.2e6) / (w * h)));
   renderer.setPixelRatio(pr); renderer.setSize(w, h, false); composer.setPixelRatio(pr); composer.setSize(w, h);
   fitCamera();
-  for (const p of [tiltH, tiltV]) { p.uniforms.res.value.set(w * pr, h * pr); p.uniforms.band.value = view.band; p.uniforms.focus.value = view.focus; }
 }
 
 // ===================== input =====================
@@ -951,7 +971,7 @@ function occlusion() {
   const rc = new THREE.Raycaster(), solid = []; scene.traverse(o => { if (o.userData.building) solid.push(o); });
   const hidden = [];
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const t = T(x, y); if (t === '#' || t === 'H') continue;
-    const p = new THREE.Vector3(X(x), groundY(x, y) + 0.25, Z(y)), dir = p.clone().sub(camera.position), dist = dir.length(); rc.set(camera.position, dir.normalize()); rc.far = dist - 0.05;
+    const p = new THREE.Vector3(X(x), groundY(x, y) + 0.25, Z(y)), dir = camDir(); rc.set(p.clone().addScaledVector(dir, 60), dir.clone().negate()); rc.far = 59.95;
     if (rc.intersectObjects(solid, false).length) hidden.push(x + ',' + y); }
   return hidden;
 }
