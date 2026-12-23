@@ -813,7 +813,7 @@ const wide = (i, w, h) => quad(w, h, 0, .625 + i * .125, .5, .75 + i * .125);
 
 // ===================== game state =====================
 const FAIL = { stroller: '嬰兒車被車撞了。推下馬路前，先看紅色光帶到哪裡。', car: '被車撞了。紅色光帶蓋到的地方，車子下一步就會到。' };
-const KEY = 'mlqs-planet-best'; let best = {}; try { best = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) {}
+const KEY = 'mlqs-clay-best-v2'; let best = {}; try { best = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) {}
 let DEF, L, PAR, S, idx = 0, hist = [], anim = null, fx = null, ready = false;
 let W, H, dir = 1, cx, wallH, rowKind, player, movers = [], cars = new Map(), ribbons = [], lamps = [], parts = [], sun, goalAt, signalMeshes = [];
 const SW = 0.16, ROAD = new Set(['r', 'I', 'Z', 'W', 'X', 'M']);
