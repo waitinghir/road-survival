@@ -407,7 +407,7 @@ function building(x, y, faceDir, opts = {}) {
   const side = mat(shade(wallCol, -0.04)), front = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9 });
   const mats = [side, side, roofMat(seed), side, faceDir > 0 ? front : side, faceDir > 0 ? side : front];
   const zFront = Z(y) + faceDir * 0.5 - faceDir * (opts.setBack || 0);
-  const b = new THREE.Mesh(new THREE.BoxGeometry(0.985, hgt, depth), mats); b.position.set(X(x), hgt / 2, zFront - faceDir * depth / 2); b.castShadow = true; b.receiveShadow = true; scene.add(b);
+  const b = new THREE.Mesh(new THREE.BoxGeometry(0.985, hgt, depth), mats); b.position.set(X(x), hgt / 2, zFront - faceDir * depth / 2); b.castShadow = true; b.receiveShadow = true; b.userData.building = true; scene.add(b);
   const fz = zFront + faceDir * 0.01, r = rng(seed + 77);
   // depth on the facade: balcony ledges, an awning over the shop, a vertical sign sticking out, a water tank on the roof
   for (let f = 1; f < floors; f++) mesh(rbox(0.9, 0.05, 0.14, 0.02), mat('#f7f4ec'), X(x), f * FH + 0.04, fz + faceDir * 0.07);
@@ -419,7 +419,10 @@ function building(x, y, faceDir, opts = {}) {
     const fm = new THREE.MeshStandardMaterial({ map: t, roughness: .7 }), em = mat(sc[0]);
     mesh(rbox(0.06, 0.95, 0.3, 0.02), [fm, fm, em, em, em, em], X(x) + 0.44, FH * 2 + 0.4, fz + faceDir * 0.18);
   }
-  rooftop(X(x), hgt, zFront - faceDir * depth / 2, depth, faceDir, r, wallCol);
+  if (opts.cut) { // a cut-away: just a low parapet, a few pots and the AC units, nothing tall
+    const pm = mat(shade(wallCol, -0.08)); mesh(rbox(0.985, 0.08, 0.06, 0.02), pm, X(x), hgt + 0.04, zFront - faceDir * 0.03);
+    if (r() < 0.6) { mesh(cyl(0.06, 0.05, 0.08, 10), mat('#c8774a'), X(x) - 0.25, hgt + 0.04, zFront - faceDir * 0.2); mesh(sph(0.08, 10, 8), mat('#5fa04f'), X(x) - 0.25, hgt + 0.13, zFront - faceDir * 0.2); }
+  } else rooftop(X(x), hgt, zFront - faceDir * depth / 2, depth, faceDir, r, wallCol);
   return b;
 }
 // roof: stained concrete with a parapet, and what Taiwanese roofs carry: a tin add-on shed, a steel water tower,
@@ -481,8 +484,12 @@ function buildBuildings() {
       const t = tileAny(x, y);
       if (ROAD.has(t)) continue;           // a side street goes through here
       if (t === 'G') { building(x, y, faceDir, { kind: 'home', floors: 3, setBack: 1, noVSign: true }); continue; }
-      if (t === 'P') { building(x, y, faceDir, { setBack: 1 }); continue; }
-      building(x, y, faceDir, { floors: faceDir > 0 ? 2 + Math.floor(hash(x, y) * 2) : (x >= W || x < 0 ? 4 + Math.floor(hash(x, y) * 3) : undefined) });
+      if (t === 'P') { building(x, y, faceDir, faceDir > 0 ? { setBack: 1, floors: 1, cut: true, noVSign: true } : { setBack: 1 }); continue; }
+      // the row on the camera's side is cut away to one storey so it never hides the board; the far row stands tall
+      // a doorway set into the far row (home, shop nook) must stay in sight: the two buildings before it, seen from the
+      // near end of the street, stay one storey high
+      const beforeDoor = [1, 2].some(k => 'GP'.includes(tileAny(x + k, y)) || ROAD.has(tileAny(x + k, y)));
+      building(x, y, faceDir, faceDir > 0 || beforeDoor ? { floors: 1, cut: faceDir > 0, noVSign: true } : { floors: x >= W || x < 0 ? 4 + Math.floor(hash(x, y) * 3) : undefined });
     }
   }
   // '#' cells inside walkable rows at the ends of the board: a low flower bed closing off the arcade
@@ -625,7 +632,7 @@ function setCam(d, t) { camera.position.copy(t).add(camOffset(d)); camera.lookAt
 function fitCamera() {
   const w = screen.clientWidth, h = screen.clientHeight, portrait = h > w;
   camera.fov = portrait ? 40 : 30; camera.aspect = w / h; camera.updateProjectionMatrix();
-  view.el = THREE.MathUtils.degToRad(portrait ? 40 : 42); view.yaw = portrait ? 0.14 : 0.3;
+  view.el = THREE.MathUtils.degToRad(portrait ? 47 : 52); view.yaw = portrait ? 0.12 : 0.16;
   const ins = insets(), yTop = 1 - 2 * ins.top, yBot = -1 + 2 * ins.bot, xMax = portrait ? 0.96 : 0.9;
   const corners = []; for (const x of [-W / 2, W / 2]) for (const z of [-H / 2, H / 2]) for (const yy of [0, 0.6]) corners.push(new THREE.Vector3(x, yy, z));
   // ground directions that move the picture up/down and left/right on screen
@@ -642,6 +649,8 @@ function fitCamera() {
     t.addScaledVector(fwd, offY * d * 0.32).addScaledVector(right, offX * d * 0.3);
   }
   view.dist = d; view.t0 = t.clone(); setCam(d, t); view.curD = d; view.cur.copy(t);
+  // the whole board stays sharp; only the scenery beyond it blurs
+  { const b = bounds(); view.focus = ((b.y0 + b.y1) / 2 + 1) / 2; view.band = (b.y1 - b.y0) / 4 + 0.03; }
   // haze starts just past the board and swallows the far end of the street
   scene.fog.near = d * 1.05 + W * 0.3; scene.fog.far = d * 1.05 + W * 0.3 + 16;
 }
@@ -865,8 +874,8 @@ function frame(now) {
   else bubble.hidden = true;
   if (!burst.hidden && burst.anchor) { const [sx, sy] = toScreen(burst.anchor); burst.style.left = sx + 'px'; burst.style.top = sy + 'px'; const a = (now - burst.t0) / 1000; burst.style.setProperty('--s', a < 0.18 ? easeBack(a / 0.18) * 1.1 : 1.1 - Math.min(0.1, (a - 0.18) * 0.4)); }
   // keep the player in the sharp band of the tilt-shift
-  const fy = 1 - toScreen(new THREE.Vector3(px, py, pz))[1] / screen.clientHeight;
-  for (const p of [tiltH, tiltV]) p.uniforms.focus.value += (fy - p.uniforms.focus.value) * (1 - Math.exp(-dt * 4));
+  const won = fx && fx.kind === 'win', fy = won ? 1 - toScreen(new THREE.Vector3(px, py, pz))[1] / screen.clientHeight : view.focus;
+  for (const p of [tiltH, tiltV]) { p.uniforms.focus.value += (fy - p.uniforms.focus.value) * (1 - Math.exp(-dt * 4)); p.uniforms.band.value += ((won ? 0.25 : view.band) - p.uniforms.band.value) * (1 - Math.exp(-dt * 4)); }
   composer.render();
 }
 function resize() {
@@ -874,8 +883,8 @@ function resize() {
   // pixel budget: sharp on phones, without pushing more pixels than a mid-range GPU likes
   const pr = Math.min(devicePixelRatio || 1, 2, Math.sqrt((MOBILE ? 2.0e6 : 3.2e6) / (w * h)));
   renderer.setPixelRatio(pr); renderer.setSize(w, h, false); composer.setPixelRatio(pr); composer.setSize(w, h);
-  for (const p of [tiltH, tiltV]) { p.uniforms.res.value.set(w * pr, h * pr); p.uniforms.band.value = h > w ? 0.34 : 0.28; }
   fitCamera();
+  for (const p of [tiltH, tiltV]) { p.uniforms.res.value.set(w * pr, h * pr); p.uniforms.band.value = view.band; p.uniforms.focus.value = view.focus; }
 }
 
 // ===================== input =====================
@@ -901,6 +910,16 @@ const startId = +(new URLSearchParams(location.search).get('level') || 0);
 loadLevel(Math.max(0, LEVELS.findIndex(l => l.id === startId)));
 $('loading').remove();
 requestAnimationFrame(frame);
-window.game = { state: () => S, act, undo, reset, load: id => loadLevel(LEVELS.findIndex(l => l.id === id)), screenToDir };
+function occlusion() {
+  // cast a ray from the camera to the middle of each walkable cell; count cells a building gets in front of
+  scene.updateMatrixWorld(true); camera.updateMatrixWorld();
+  const rc = new THREE.Raycaster(), solid = []; scene.traverse(o => { if (o.userData.building) solid.push(o); });
+  const hidden = [];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const t = T(x, y); if (t === '#' || t === 'H') continue;
+    const p = new THREE.Vector3(X(x), groundY(x, y) + 0.25, Z(y)), dir = p.clone().sub(camera.position), dist = dir.length(); rc.set(camera.position, dir.normalize()); rc.far = dist - 0.05;
+    if (rc.intersectObjects(solid, false).length) hidden.push(x + ',' + y); }
+  return hidden;
+}
+window.game = { state: () => S, act, undo, reset, load: id => loadLevel(LEVELS.findIndex(l => l.id === id)), screenToDir, occlusion };
 document.body.dataset.ready = '1';
 </script>

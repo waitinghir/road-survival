@@ -17,6 +17,10 @@ for(const d of LEVELS){const L=C.parseLevel(d);L.period=840;const path=C.solve(L
  if(fs.existsSync(tdir))await q.route('https://cdn.jsdelivr.net/npm/three@0.160.0/**',r=>r.fulfill({path:path.join(tdir,r.request().url().split('three@0.160.0/')[1]),contentType:'application/javascript'}));
  await q.route('https://clay.local/**',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><html><head><meta charset="utf-8"></head><body>'+fs.readFileSync(path.join(__dirname,'../clay3d.html'),'utf8')+'</body></html>'}));
  await q.goto('https://clay.local/');await q.waitForSelector('body[data-ready="1"]',{timeout:120000});
+ // no walkable cell may hide behind a building, on a phone held upright or turned sideways
+ for(const [vw,vh] of [[390,844],[844,390]]){await q.setViewportSize({width:vw,height:vh});
+  for(const d of PROTO){const hid=await q.evaluate(i=>{window.game.load(i);return window.game.occlusion();},d.id);if(hid.length)errs.push('3d '+vw+'x'+vh+' level '+d.id+': cells hidden behind buildings '+hid.join(' '));}}
+ await q.setViewportSize({width:390,height:844});
  for(const id of [206,208]){const d=PROTO.find(l=>l.id===id);const L=C.parseLevel(d);L.period=720;const sol=C.solve(L,100,4000000).path;
   await q.evaluate(i=>window.game.load(i),id);await q.click('#go');
   for(const c of sol){await q.evaluate(m=>window.game.act(m),{U:'up',D:'down',L:'left',R:'right','.':null}[c]);await q.waitForTimeout(40);}
