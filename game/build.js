@@ -28,11 +28,12 @@ const strip = s => s.replace(/if \(typeof module !== 'undefined'\) module\.expor
 const levelsJs = (file, { pars, legal }) => strip(fs.readFileSync(here(file), 'utf8')) +
   '\n// par = minimum steps, found by the solver at build time (parLegal: without any ticket)\nLEVELS.forEach(l => { l.par = ' + JSON.stringify(pars) + '[l.id]; l.parLegal = ' + JSON.stringify(legal) + '[l.id]; });\n';
 // template.html -> index.html (2D, every level) and proto.html (2D, the vehicle-behaviour prototype levels);
-// template3d.html -> clay3d.html (3D clay version of the prototype levels, mobile first)
+// template3d.html + looks3d.js -> clay3d.html (3D version of the prototype levels in three looks, mobile first)
 for (const [src, out, file, sol] of [['template.html', 'index.html', 'levels.js', main], ['template3d.html', 'clay3d.html', 'proto-levels.js', proto], ['template.html', 'proto.html', 'proto-levels.js', proto]]) {
   let t = fs.readFileSync(here(src), 'utf8');
   t = t.replace('/*__CORE__*/', () => strip(fs.readFileSync(here('core.js'), 'utf8')))
-    .replace('/*__LEVELS__*/', () => levelsJs(file, sol));
+    .replace('/*__LEVELS__*/', () => levelsJs(file, sol))
+    .replace('/*__LOOKS__*/', () => strip(fs.readFileSync(here('looks3d.js'), 'utf8')));
   if (t.includes('module.exports')) throw new Error('an export statement leaked into ' + out);
   fs.writeFileSync(here(out), t);
   console.log('wrote game/' + out);
