@@ -430,7 +430,7 @@ function dangerTimeline(L, s, n) {
 
 function stateKey(L, s) {
   return s.p.x + ',' + s.p.y + ',' + (L.who === 'rider' ? s.p.f + (s.p.cut ? '*' : '') : '') + '|' +
-    s.push.map(p => p.x + ',' + p.y).sort().join(';') + '|' +
+    s.push.map(p => p.k[0] + p.x + ',' + p.y).sort().join(';') + '|' +
     s.cars.map(c => c.lane + ':' + c.i + (c.v === '1' ? '' : c.v) + (c.w ? '@' + c.w : '')).sort().join(';') + '|' + (s.tick % (L.period || 840));
 }
 

@@ -209,30 +209,6 @@ const LEVELS = [
   },
   // 9-11 (hard): the same search, now also requiring one slow and one fast lane
   {
-    id: 209,
-    who: "ped",
-    name: "家門口的垃圾桶",
-    goal: "家",
-    issue: "騎樓雜物",
-    proto: true,
-    intro: "家就在你旁邊，可是門口擋著兩個垃圾桶，嬰兒車也還在後面。",
-    tip: "垃圾桶推得動，店門口的空位塞得進去；但要站對位置才推得進去。有時候得先繞到車道上。",
-    fact: "垃圾桶、子母車常常就擺在騎樓上，推嬰兒車的人得先搬開，才進得了自己家門。",
-    map: [
-      "##PP#P###PP#",
-      "G@bb.sn.s..#",
-      "#.B.....nn.#",
-      "rrrrrrrrrrrr",
-      "rrrrrrrrrrrr",
-      "############",
-    ],
-    preview: 3,
-    lanes: [
-      {"path":[[0,3],[11,3]],"spawn":"100100","speed":1},
-      {"path":[[11,4],[0,4]],"spawn":"100","speed":2},
-    ],
-  },
-  {
     id: 210,
     who: "ped",
     name: "上面下面都要清",
@@ -244,7 +220,7 @@ const LEVELS = [
     fact: "騎樓高低不平、又堆滿雜物，推嬰兒車回家常常要先搬好幾樣東西。",
     map: [
       "#P#P###P#P#",
-      "#.snb^.@ss#",
+      "#.snb^.@..#",
       "#.B..^.n..#",
       "rrrrrrrrrrr",
       "rrrrrrrrrrr",
