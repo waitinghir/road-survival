@@ -13,7 +13,7 @@ Shader "Road/Lens"
             #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
             float eye(float2 q){ return LinearEyeDepth(SampleSceneDepth(q),_ZBufferParams); }
-            float soft(float z){ return saturate((abs(z-_Focus)-4.5)/13.); }
+            float soft(float z){ return min(saturate((abs(z-_Focus)-4.5)/13.),.62); } // never so soft that you can't see the train go by
             float3 col(float2 q){ return SAMPLE_TEXTURE2D_X_LOD(_BlitTexture,sampler_LinearClamp,q,0).rgb; }
             float4 frag(Varyings i):SV_Target
             {

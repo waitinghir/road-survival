@@ -9,7 +9,7 @@ namespace RoadLife.App
     // The street runs up the screen, so the map is turned a quarter: Dir says which end of it is up.
     public class Board : MonoBehaviour
     {
-        class CarView { public Transform T; public int Lane, Seed; public float From, To, Speed; public bool Leaving; }
+        class CarView { public Transform T; public int Lane, Seed; public float From, To, Speed, Moved = 9; public bool Leaving; }
         class Bit { public Transform T; public Vector3 V, Spin; public float Life; }
 
         public const float StepTime = .2f;
@@ -102,10 +102,10 @@ namespace RoadLife.App
             Settle(); was = from; now = to; t = 0; rest = 0; if (from.Player != to.Player) face = Yaw(to.Facing); after = 0; ended = false;
             foreach (var v in to.Cars) { string id = "c" + v.Id, g = "g" + v.Lane + ":" + from.Tick; if (!cars.ContainsKey(id) && cars.TryGetValue(g, out var c)) { cars.Remove(g); cars[id] = c; seeds[v.Id] = c.Seed; } }
             var next = CarsOf(to);
-            foreach (var k in next) { if (!cars.TryGetValue(k.Key, out var c)) cars[k.Key] = c = NewCar(k.Value.lane, k.Value.at - L.Lanes[k.Value.lane].Speed, k.Value.seed); c.To = k.Value.at; }
+            foreach (var k in next) { if (!cars.TryGetValue(k.Key, out var c)) cars[k.Key] = c = NewCar(k.Value.lane, k.Value.at - L.Lanes[k.Value.lane].Speed, k.Value.seed); c.To = k.Value.at; if (c.To > c.From) c.Moved = 0; }
             foreach (var k in cars.Keys.Where(k => !next.ContainsKey(k)).ToList()) { var c = cars[k]; cars.Remove(k); if (k[0] == 'g') { Destroy(c.T.gameObject); continue; } c.Leaving = true; c.Speed = L.Lanes[c.Lane].Speed / StepTime * .8f; gone.Add(c); }
             if (to.Pushed >= 0 && L.Pushables[to.Pushed].Kind == Kind.Stroller) things[to.Pushed].rotation = Quaternion.Euler(0, Yaw(to.Facing), 0);
-            if (to.Status == Status.Crash && Gentle(to)) Brake(to);
+            if (to.Status == Status.Crash && Gentle(to)) Brake(to); if (to.Status == Status.Play) Shave(); else Passed = 0;
             Marks();
         }
         // nobody runs over a child here: the car stops just short of the line, and so does whoever is behind it
@@ -145,12 +145,41 @@ namespace RoadLife.App
         // which way the nearest car is, seen from someone who looks towards yaw
         float Traffic(Vector3 at, float yaw, out float near) { near = 5; float a = 0; foreach (var c in cars.Values) { var d = c.T.localPosition - at; d.y = 0; if (d.magnitude < near) { near = d.magnitude; a = Mathf.DeltaAngle(yaw, Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg); } } return near < 5 ? a : 0; }
 
+        // ---- cars are clay: they go one cell at a time and change pose only so often, like stop motion. They stretch, shoot a little too far and settle ----
+        const float Pose_ = 1 / 15f; static readonly float[] Go = { .3f, .74f, 1.05f, 1 }, Tall = { .94f, .97f, .9f, 1.06f, .98f, 1 }, Nod = { -4, -2, 5, -2, 1, 0 };
+        static void Clay(CarView c, Vector3 at, float yaw, int pose)
+        {
+            int still = Mathf.FloorToInt(Time.time * 4) + c.Seed * 7; float wob(int n) { float v = Mathf.Sin(still * 12.9f + n * 78.2f) * 43758.5f; return (v - Mathf.Floor(v)) * 2 - 1; } // nobody puts a clay car back in exactly the same place
+            float tall = pose < Tall.Length ? Tall[pose] : 1, nod = pose < Nod.Length ? Nod[pose] : 0, wide = 1 / Mathf.Sqrt(tall);
+            c.T.localPosition = at + Vector3.up * (pose == 1 ? .035f : 0); c.T.localRotation = Quaternion.Euler(nod + wob(1) * .7f, yaw + wob(2) * .9f, wob(3) * .7f); c.T.localScale = new Vector3(wide, tall, wide * (pose < 2 ? 1.05f : 1));
+        }
+
+        // ---- what there is to hear ----
+        public bool Risk { get; private set; } // the next car would hit you
+        public int Passed { get; private set; } // a car shaved past you: 1 to the right on the screen or up, -1 the other way
+        public float Train { get; private set; } = 60;
+        public bool OnRoad(Cell c) => Floor(c) == 0;
+        public Vector3 Place(Cell c) => On(c);
+        // the car closest to you, after the last move
+        public bool Nearest(bool moving, out float far, out Vector3 at) { far = 99; at = On(now.Player); var me = at; foreach (var c in cars.Values) { if (moving && c.To <= c.From) continue; var p = LanePos(L.Lanes[c.Lane], c.To, out _); p.y = me.y; if ((p - me).magnitude < far) { far = (p - me).magnitude; at = p; } } return far < 99; }
+        void Shave()
+        {
+            Passed = 0; var me = On(now.Player); foreach (var c in cars.Values.Concat(gone)) for (float i = c.From; i < c.To; i++)
+            {
+                var p = LanePos(L.Lanes[c.Lane], i + .5f, out float yaw); if (Mathf.Abs(Mathf.Abs(p.x - me.x) - 1) > .1f || Mathf.Abs(p.z - me.z) > .6f || !OnRoad(new Cell(now.Player.X, now.Player.Y + Dir * (p.x > me.x ? 1 : -1)))) continue;
+                Passed = Mathf.Cos(yaw * Mathf.Deg2Rad) + Mathf.Sin(yaw * Mathf.Deg2Rad) > 0 ? 1 : -1; you.Scare = -.09f; shake = Mathf.Max(shake, .03f);
+            }
+        }
+
         void Place(float dt)
         {
             float c01 = Mathf.Clamp01(t), k = 1 - Mathf.Pow(1 - c01, 3), won = ended && now.Status == Status.Win ? Mathf.Max(after, .001f) : -1, hit = ended && now.Status == Status.Crash ? after : -1; bool play = now.Status == Status.Play, still = t >= 1 && bump >= 1;
-            foreach (var c in cars.Values) { c.T.localPosition = LanePos(L.Lanes[c.Lane], Mathf.Lerp(c.From, c.To, c01), out float yaw) + Vector3.up * (Mathf.Abs(Mathf.Sin(Time.time * 9 + c.Seed)) * .012f); c.T.localRotation = Quaternion.Euler(c.To > c.From && t < 1 ? -Mathf.Sin(k * Mathf.PI * 2) * 2 : 0, yaw, 0); }
+            foreach (var c in cars.Values)
+            {
+                c.Moved += dt; int pose = Mathf.FloorToInt(c.Moved / Pose_ + .01f); float go = c.To > c.From && t < 1 ? Go[Mathf.Min(pose, 3)] : 1; Clay(c, LanePos(L.Lanes[c.Lane], c.From + (c.To - c.From) * go, out float yaw), yaw, pose);
+            }
             rest = still ? rest + dt : 0; bool bored = rest > 4.5f && play; var danger = still && play ? Rules.Danger(L, now, 1) : null; bool red(Cell c) => danger != null && danger.TryGetValue(c, out int n) && n == 1;
-            int pram = L.Pushables.FindIndex(p => p.Kind == Kind.Stroller); bool risk = red(now.Player) || pram >= 0 && red(now.Pushables[pram].At) || now.Kids.Any(red);
+            int pram = L.Pushables.FindIndex(p => p.Kind == Kind.Stroller); bool risk = red(now.Player) || pram >= 0 && red(now.Pushables[pram].At) || now.Kids.Any(red); Risk = risk && still && play;
             var ahead = Rules.Delta(now.Facing); bool hold = now.Steps > 0 && pram >= 0 && now.Pushables[pram].At == now.Player + ahead;
             Vector3 at = Vector3.Lerp(On(was.Player), On(now.Player), k); if (bump < 1) { var d = Rules.Delta(bumpWay); at += (At(d.X, d.Y) - At(0, 0)) * (Mathf.Sin(bump * Mathf.PI) * .13f); }
             float yawNow = won > 0 || bored || now.Steps == 0 && still && rest > 0 && bump >= 1 && face == 180 ? 180 : face, look = still && play && !bored && now.Steps > 0 ? Traffic(at, you.Face, out _) : 0;
@@ -182,10 +211,10 @@ namespace RoadLife.App
 
         void Update()
         {
-            if (L == null) return; float dt = Time.deltaTime;
+            if (L == null) return; float dt = Time.deltaTime; Train = (Time.time * 7 + 40) % 90 - 45; street.Train.localPosition = new Vector3(Train, street.Train.localPosition.y, street.Train.localPosition.z);
             if (t < 1) { t += dt / StepTime; if (t >= 1) foreach (var c in cars.Values) c.From = c.To; } if (bump < 1) bump += dt / .18f;
             Place(dt);
-            for (int i = gone.Count - 1; i >= 0; i--) { var c = gone[i]; c.From += c.Speed * dt; if (c.From > L.Lanes[c.Lane].Cells.Length + Beyond - 2) { Destroy(c.T.gameObject); gone.RemoveAt(i); continue; } c.T.localPosition = LanePos(L.Lanes[c.Lane], c.From, out float yaw); c.T.localRotation = Quaternion.Euler(0, yaw, 0); }
+            for (int i = gone.Count - 1; i >= 0; i--) { var c = gone[i]; c.From += c.Speed * dt; if (c.From > L.Lanes[c.Lane].Cells.Length + Beyond - 2) { Destroy(c.T.gameObject); gone.RemoveAt(i); continue; } int cell = Mathf.FloorToInt(c.From), pose = Mathf.FloorToInt((c.From - cell) * 6); Clay(c, LanePos(L.Lanes[c.Lane], cell + Go[Mathf.Min(pose, 3)], out float yaw), yaw, pose); }
             if (t >= 1 && now.Status != Status.Play) { if (!ended) { ended = true; if (now.Status == Status.Crash) shake = .16f; else Confetti(); } after += dt; }
             for (int i = bits.Count - 1; i >= 0; i--) { var b = bits[i]; b.Life -= dt; if (b.Life < 0) { Destroy(b.T.gameObject); bits.RemoveAt(i); continue; } b.V.y = Mathf.Max(b.V.y - 6 * dt, -1.1f); b.T.localPosition += b.V * dt; b.T.Rotate(b.Spin * dt); }
         }
@@ -198,7 +227,7 @@ namespace RoadLife.App
 
         // ---- camera: low behind you, as if you looked at a small model. It goes along when you walk. Same numbers as fit() and camGoal() in game/template3d.html ----
         struct Shot { public Vector2 Look; public float D, Pitch, Tilt, Turn, Hy; }
-        const float R = 24, Lens = 40; Shot goalShot, shot; float off, shake; bool atHome;
+        const float R = 18, Lens = 40; Shot goalShot, shot; float off, shake; bool atHome;
         // the street is drawn on a ball that rolls along under the camera (see Bend in Art.hlsl): from the flat street to the picture, and back
         static Vector3 Wrap(Vector3 p, Vector2 c) { var q = new Vector2(p.x, p.z) - c; float d = Mathf.Max(q.magnitude, 1e-4f), a = d / R, r = R + p.y; q /= d; return new Vector3(c.x + q.x * r * Mathf.Sin(a), r * Mathf.Cos(a) - R, c.y + q.y * r * Mathf.Sin(a)); }
         static Vector3 Unwrap(Vector3 p, Vector2 c) { var v = new Vector3(p.x - c.x, p.y + R, p.z - c.y); float r = v.magnitude, a = Mathf.Acos(Mathf.Clamp(v.y / r, -1, 1)); var q = new Vector2(v.x, v.z).normalized * (a * R); return new Vector3(c.x + q.x, r - R, c.y + q.y); }

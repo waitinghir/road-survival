@@ -21,6 +21,7 @@ namespace RoadLife.App
         int MapX(int i) => board.Dir > 0 ? i : L.W - 1 - i; // i counts up the screen, from 0 at the start of the map
         float Z(int i) => i - (L.W - 1) / 2f;
         float X(int y) => board.At(0, y).x;
+        float Bridge => end + 8.5f; // a raised railway crosses the street, just past the crossing
         bool Crossing(float z) => new[] { begin - 6, end + 5, end + 18 }.Any(c => Mathf.Abs(z - c) < 1.5f);
 
         public Street(Board board, Transform world, float side, List<Bounds> houses, List<(Transform red, Transform green, char axis)> lamps)
@@ -29,7 +30,7 @@ namespace RoadLife.App
             for (int i = -Behind; i < L.W + Beyond; i++) for (int y = 0; y < L.H; y++) Tile(i, y);
             // each side of the street stands on the outer edge of the map
             foreach (int y in new[] { 0, L.H - 1 }) Houses(y, X(y) < 0 ? -1 : 1);
-            Stand("cat", new Vector3(side * (L.H / 2f - 1.4f), SW, end + 1.3f), side > 0 ? 205 : 155); Poles(); Paint(); Town(); floor.Build(world, "ground", "Ground"); small.Build(world, "small things");
+            Stand("cat", new Vector3(side * (L.H / 2f - 1.4f), SW, end + 1.3f), side > 0 ? 205 : 155); Poles(); Paint(); Town(); Rails(); floor.Build(world, "ground", "Ground"); small.Build(world, "small things");
             foreach (var g in L.Data.signals ?? new SignalData[0])
             {
                 var p = Models.Make(world, "signal", false); p.localPosition = board.At(g.x, g.y) + new Vector3(.3f, SW, 0); var red = Models.Make(p, "red"); red.localPosition = new Vector3(0, 1.56f, -.09f); var green = Models.Make(p, "green"); green.localPosition = new Vector3(0, 1.32f, -.09f);
@@ -89,7 +90,7 @@ namespace RoadLife.App
         void Houses(int y, int s)
         {
             float front = X(y) - s * .5f; string[] order = { "noodle", "house", "tools", "moto", "closed" }; int count = Mathf.Abs(L.Data.id) % 5, low = L.Data.id % 4;
-            bool inside(int i) => i >= 0 && i < L.W; bool free(int i) => i < L.W + Beyond && !(inside(i) ? rows[y] != Row.Wall || L.Tiles[MapX(i), y] != '#' : Crossing(Z(i)));
+            bool inside(int i) => i >= 0 && i < L.W; bool free(int i) => i < L.W + Beyond && !(inside(i) ? rows[y] != Row.Wall || L.Tiles[MapX(i), y] != '#' : Crossing(Z(i)) || Mathf.Abs(Z(i) - Bridge) < 1.2f);
             // a doorway or an empty shop front in this row must not be hidden by the building in front of it
             bool open(int i) => inside(i) && "PGr".IndexOf(L.Tiles[MapX(i), y]) >= 0; bool flat(int i) => i > -4 && i < L.W + 5 && s != side || open(i + 1) || open(i + 2) || open(i + 3);
             for (int i = -Behind; i < L.W + Beyond;)
@@ -108,7 +109,7 @@ namespace RoadLife.App
         void Poles()
         {
             var cable = new Models.Kit();
-            float x = side * (L.H / 2f - 1.02f); var zs = new[] { begin - 3.3f, end + 2.3f, end + 7.6f, end + 14 };
+            float x = side * (L.H / 2f - 1.02f); var zs = new[] { begin - 3.3f, end + 2.3f, end + 6.9f };
             foreach (float z in zs) Stand("pole", new Vector3(x, 0, z), side > 0 ? 180 : 0);
             for (int i = 0; i + 1 < zs.Length; i++) foreach (var (a, h, sag) in new[] { (-.09f, 3.1f, .22f), (.09f, 3.1f, .3f), (.04f, 2.82f, .2f) })
             {
@@ -125,6 +126,25 @@ namespace RoadLife.App
             foreach (var (x, z) in new[] { (X(roads[0]) + .2f, end + 10), (X(roads[0]) - .15f, begin - 1.4f), (X(roads[roads.Count - 1]) + .1f, end + 3.2f) }) Stand("manhole", new Vector3(x, .006f, z), 0);
         }
 
+        public Transform Train { get; private set; }
+        void Rails()
+        {
+            float half = L.H / 2f + .75f, z = Bridge; Color deck = C("b0aa9b"), wall = C("98917f"); var k = new Models.Kit();
+            for (int i = -34; i <= 34; i++)
+            {
+                k.Box(deck, new Vector3(i, 2.35f, z), new Vector3(1.01f, .22f, 1.3f), -5); foreach (int s in new[] { -1, 1 }) k.Box(wall, new Vector3(i, 2.56f, z + s * .62f), new Vector3(1.01f, .22f, .07f), -5);
+                if (Mathf.Abs(i) > half && i % 4 == 0) k.Box(wall, new Vector3(i, 1.15f, z), new Vector3(.34f, 2.3f, .5f), -5);
+            }
+            foreach (int s in new[] { -1, 1 }) k.Box(wall, new Vector3(s * half, 1.15f, z), new Vector3(.36f, 2.3f, .6f), -5); k.Build(world, "bridge");
+            // three carriages of clay
+            var t = new Models.Kit(); for (int i = 0; i < 12; i++)
+            {
+                bool gap = i % 4 == 3; float x = i - 5.5f; t.Box(C(gap ? "8d897d" : "ddd9cb"), new Vector3(x, .42f, 0), new Vector3(gap ? .9f : 1.01f, .62f, gap ? .7f : .86f)).Box(Models.Hex("6f8f86"), new Vector3(x, .24f, 0), new Vector3(1.01f, .09f, .88f)).Box(C("b9b5a8"), new Vector3(x, .75f, 0), new Vector3(gap ? .5f : 1.01f, .06f, .6f)); if (gap) continue;
+                foreach (int s in new[] { -1, 1 }) foreach (float a in new[] { -.25f, .25f }) t.Box(C("4a5552"), new Vector3(x + a, .52f, s * .43f), new Vector3(.36f, .24f, .02f), -7);
+            }
+            Train = t.Build(world, "train", "Moving"); Train.localPosition = new Vector3(-60, 2.42f, z);
+        }
+
         // the rest of the town: blocks of flats and trees behind the houses, on ground that is cut small enough to bend with the street
         void Town()
         {
@@ -132,7 +152,7 @@ namespace RoadLife.App
             foreach (float c in new[] { begin - 6, end + 5, end + 18 }) foreach (int s in new[] { -1, 1 }) floor.Box(C("76736c"), new Vector3(s * (w + 8), -.05f, c), new Vector3(16, .1f, 3), 1);
             for (float z = begin - Behind + 1; z < end + Beyond + 3; z += 2.1f) foreach (int s in new[] { -1, 1 }) for (int k = 0; k < 5; k++)
             {
-                float r = Hash(z * 3.1f + k, s * 7 + L.Data.id), x = s * (w + 1.9f + k * 2.1f); if (Crossing(z) || Crossing(z - .8f) || Crossing(z + .8f)) continue;
+                float r = Hash(z * 3.1f + k, s * 7 + L.Data.id), x = s * (w + 1.9f + k * 2.1f); if (Crossing(z) || Crossing(z - .8f) || Crossing(z + .8f) || Mathf.Abs(z - Bridge) < 1.7f) continue;
                 if (r < .16f) { small.Add("town8", new Vector3(x, -.05f, z), r * 2000, 1.2f); continue; }
                 float tall = (s == side ? 1.5f : .8f) + Hash(r * 99, 3) * 1.4f; small.Add("town" + (int)(Hash(r * 55, 2) * 3.99f), new Vector3(x, -.02f, z), (Hash(r, 4) - .5f) * 4, 1, tall, C(Pick(new[] { "ffffff", "f3ece0", "e6e6dc", "f0e0d0" }, Hash(r, 6))));
             }

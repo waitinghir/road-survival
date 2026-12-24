@@ -37,10 +37,11 @@ namespace RoadLife.App
             if (p == null || p.count == 0) return null;
             var pos = Read<short>(p.at[0], p.count * 3, 2); var nor = Read<sbyte>(p.at[1], p.count * 4, 1); var col = Read<byte>(p.at[2], p.count * 4, 1); var uv = Read<ushort>(p.at[3], p.count * 2, 2);
             var v = new Vector3[p.count]; var n = new Vector3[p.count]; var c = new Color32[p.count]; var u = new Vector3[p.count];
+            bool clay = name.StartsWith("car-"); // cars are not lacquered but clay, with thumb marks
             for (int i = 0; i < p.count; i++)
             {
                 v[i] = new Vector3(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]) * p.scale; n[i] = new Vector3(nor[i * 4], nor[i * 4 + 1], nor[i * 4 + 2]) / 127f; c[i] = new Color32(col[i * 4], col[i * 4 + 1], col[i * 4 + 2], 255);
-                int e = col[i * 4 + 3] - 128; u[i] = new Vector3(uv[i * 2] / 65535f, uv[i * 2 + 1] / 65535f, e < 0 ? e : e / 40f);
+                int e = col[i * 4 + 3] - 128; if (e == -7 && clay) e = 0; u[i] = new Vector3(uv[i * 2] / 65535f, uv[i * 2 + 1] / 65535f, e < 0 ? e : e / 40f);
             }
             var m = new Mesh { name = name }; m.SetVertices(v); m.SetNormals(n); m.SetColors(c); m.SetUVs(0, u);
             if (p.wide) { m.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32; m.SetIndices(Read<int>(p.at[4], p.tris, 4), MeshTopology.Triangles, 0); } else m.SetIndices(Read<ushort>(p.at[4], p.tris, 2), MeshTopology.Triangles, 0);

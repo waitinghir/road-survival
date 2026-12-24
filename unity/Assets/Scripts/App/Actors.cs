@@ -18,7 +18,7 @@ namespace RoadLife.App
         public void Pose(Act a)
         {
             float now = Time.time, step = Mathf.Floor((now + no * 1.1f) * 12) / 12, dt = a.Dt, k = a.Step; bool won = a.Won > 0, going = a.Moved && k < 1; // still poses change twelve times a second, like stop motion
-            Scare += dt; bool jump = Scare < .42f && !won && a.Hit < 0, risk = a.Risk || jump;
+            Scare += dt; bool jump = Scare >= 0 && Scare < .42f && !won && a.Hit < 0, risk = a.Risk || jump;
             Face = Mathf.LerpAngle(Face, a.Yaw, Ease(dt, a.Bored ? 4 : 18)); look = Mathf.Lerp(look, Mathf.Clamp(a.LookAt, -63, 63), Ease(dt, 7));
             float wantLean = going && a.Pushing ? .5f : risk ? -.16f : a.Hold && !won ? .1f : 0, wantReach = going && a.Pushing ? 1 : a.Hold && !won && !risk ? .8f : 0;
             lean = Mathf.Lerp(lean, wantLean, Ease(dt, wantLean > lean ? 26 : 9)); reach = Mathf.Lerp(reach, wantReach, Ease(dt, wantReach > reach ? 30 : 10)); fear = Mathf.Lerp(fear, risk ? 1 : 0, Ease(dt, risk ? 26 : 8));

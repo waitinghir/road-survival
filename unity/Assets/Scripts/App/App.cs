@@ -121,7 +121,8 @@ namespace RoadLife.App
             if (Page != "play" || sheet || State.Status != Status.Play) return;
             var n = Rules.Step(level, State, m); if (n == null) { Sound.Bump(); Board.Bump(m); Why(m); return; }
             past.Add(State); Board.Play(State, n); State = n; ended = false; endTime = 0;
-            if (n.Pushed >= 0) Sound.Push(level.Pushables[n.Pushed].Kind == Kind.Stroller, past.Count(p => p.Pushed == n.Pushed)); else if (m == Move.Wait) Sound.Wait(); else Sound.Step();
+            if (m == Move.Wait) Sound.Wait(); else Sound.Step(Board.OnRoad(n.Player)); if (n.Pushed >= 0) { var kind = level.Pushables[n.Pushed].Kind; Sound.Push(kind == Kind.Stroller, kind == Kind.Bin, past.Count(p => p.Pushed == n.Pushed), Side(Board.Place(n.Pushables[n.Pushed].At))); }
+            if (m != Move.Wait && n.Kids.Count > 0) Sound.Hum(n.Steps - 1); if (Board.Nearest(true, out float far, out var at)) Sound.Car(far, Side(at)); if (Board.Passed != 0 && n.Status == Status.Play) Sound.Whoosh(Board.Passed > 0);
             Hud();
         }
         void Undo() { if (past.Count == 0) return; Sound.Back(); var s = past[past.Count - 1]; past.RemoveAt(past.Count - 1); Return(s); }
@@ -160,7 +161,7 @@ namespace RoadLife.App
 
         void Lost()
         {
-            Frame(.36f, .81f, true); var c = Sheet(); Ui.Label(c, "差一點！", 26, Ui.Ink, true); Ui.Label(c, Board.Gentle(State) ? FailKids : State.Hit == Hit.Stroller ? FailPram : FailCar, 16, Ui.Ink);
+            Sound.Lose(); Frame(.36f, .81f, true); var c = Sheet(); Ui.Label(c, "差一點！", 26, Ui.Ink, true); Ui.Label(c, Board.Gentle(State) ? FailKids : State.Hit == Hit.Stroller ? FailPram : FailCar, 16, Ui.Ink);
             Ui.Button(c, "back", "退回上一步", Undo, true, 56); var r = Ui.Row(c, "row", 10); Ui.Button(r, "again", "重來", Again); Ui.Button(r, "home", "回首頁", Home);
         }
         void Learned()
@@ -256,13 +257,23 @@ namespace RoadLife.App
             if (Page == "play" && State.Status != Status.Play && !Board.Moving)
             {
                 bool won = State.Status == Status.Win, lesson = Library.IsTutorial(Def);
-                if (!ended) { ended = true; if (won) Sound.Win(lesson ? 3 : Rules.Stars(Def, State.Steps)); else Sound.Crash(); }
+                if (!ended) { ended = true; if (won) Sound.Win(lesson ? 3 : Rules.Stars(Def, State.Steps), Def.goal == "捷運", State.Kids.Count > 0 || level.Pushables.Exists(p => p.Kind == Kind.Stroller)); else Sound.Crash(Board.Gentle(State), Side(Board.Place(State.Player))); }
                 endTime += Time.deltaTime; if (!sheet && endTime > (won ? 1.5f : 1)) { if (!won) Lost(); else if (lesson) Learned(); else Won(); }
             }
             if (toastBox && toastBox.gameObject.activeSelf && (toastTime -= Time.deltaTime) < 0) toastBox.gameObject.SetActive(false);
         }
+        // -1 left of the screen, 1 right
+        float Side(Vector3 p) => Mathf.Clamp((Cam.WorldToViewportPoint(Board.Wrap(p)).x - .5f) * 1.5f, -.85f, .85f);
+        float afraid = -1, beat; // how long you have been standing where the next car goes
+        void Listen()
+        {
+            Sound.Place(Time.deltaTime, Board.Train); if (Page != "play" || sheet || !Board.Risk) { afraid = -1; return; }
+            if (afraid < 0) { afraid = 0; beat = .26f; Board.Nearest(false, out _, out var at); Sound.Warn(Side(at)); return; }
+            afraid += Time.deltaTime; if ((beat -= Time.deltaTime) < 0 && afraid < 9) { beat = .82f; Sound.Heart(); }
+        }
         void LateUpdate()
         {
+            Listen();
             if (Sound.Testing) { frames++; if (Time.unscaledTime - since > 5) { Debug.Log($"FPS {frames / (Time.unscaledTime - since):0}"); since = Time.unscaledTime; frames = 0; } }
             if (Mathf.Abs(Cam.aspect - aspect) > .001f) Frame(frame.x, frame.y); // the window changed shape
             Board.MoveCamera(Cam); if (!goalBox) return;

@@ -51,7 +51,7 @@ namespace RoadLife.App
             {
                 Save.Data.premium = true; foreach (int id in look.Split(',').Select(int.Parse))
                 {
-                    var d = Library.Daily.Concat(Library.Premium).First(l => l.id == id); at = "look at " + id; A.Play(d); yield return Beat(.2f); yield return Tap("go"); yield return Beat(1); yield return Shot("look-" + id); var full = way[id]; way[id] = full.Substring(0, full.Length / 2); yield return Solve(true, false); yield return Shot("look-" + id + "-half");
+                    var d = Library.Daily.Concat(Library.Premium).First(l => l.id == id); at = "look at " + id; A.Play(d); yield return Beat(.2f); yield return Tap("go"); yield return Beat(1); yield return Shot("look-" + id); for (int i = 0; i < 2000 && Mathf.Abs(A.Board.Train) > 2; i++) yield return null; yield return Shot("look-" + id + "-train", 0); Time.captureDeltaTime = 1 / 15f; A.Act(Move.Wait); for (int i = 0; i < 6; i++) yield return Shot("look-" + id + "-move", 0); Time.captureDeltaTime = 0; yield return Tap("undo"); var full = way[id]; way[id] = full.Substring(0, full.Length / 2); yield return Solve(true, false); yield return Shot("look-" + id + "-half");
                     way[id] = full.Substring(full.Length / 2); yield return Solve(true); yield return Shot("look-" + id + "-home"); way[id] = full;
                 }
                 Stop(null); yield break;
@@ -85,9 +85,9 @@ namespace RoadLife.App
         void Size(int w, int h) { var old = rt; rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 4 }; A.Cam.targetTexture = rt; if (old) old.Release(); }
         IEnumerator Beat(float secs) { for (float t = 0; t < secs; t += Time.deltaTime) yield return null; yield return null; yield return null; }
 
-        IEnumerator Shot(string name)
+        IEnumerator Shot(string name, float beat = .12f)
         {
-            yield return Beat(.12f); A.Cam.Render(); // there is no end-of-frame moment without a window
+            if (beat > 0) yield return Beat(beat); else yield return null; A.Cam.Render(); // there is no end-of-frame moment without a window
             var was = RenderTexture.active; RenderTexture.active = rt; var t = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false); t.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0); RenderTexture.active = was;
             File.WriteAllBytes(Path.Combine(dir, $"{shots++:00}-{name}.jpg"), t.EncodeToJPG(85)); Destroy(t);
         }
