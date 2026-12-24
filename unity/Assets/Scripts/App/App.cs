@@ -54,7 +54,7 @@ namespace RoadLife.App
         // a paper card along the bottom edge; returns the column to fill
         Transform Card(Transform p)
         {
-            var r = Ui.Panel(p, "card", Ui.Paper, 26).rectTransform;
+            var r = Ui.Panel(p, "card", Ui.Paper, 14).rectTransform;
             r.anchorMin = Vector2.zero; r.anchorMax = new Vector2(1, 0); r.pivot = new Vector2(.5f, 0); r.anchoredPosition = new Vector2(0, -26); r.sizeDelta = Vector2.zero;
             Ui.Flow(r, true, 11, new RectOffset(22, 22, 22, 26 + Mathf.RoundToInt(Mathf.Max(SafeArea.y * 844, 16))));
             r.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize; return r;
@@ -68,14 +68,13 @@ namespace RoadLife.App
         readonly List<GameObject> hid = new List<GameObject>();
         void Close() { if (sheet) Destroy(sheet.gameObject); sheet = null; foreach (var g in hid) if (g) g.SetActive(true); hid.Clear(); }
         void Begin(LevelData d) { Def = d; level = new Level(d); State = Rules.Begin(level); past.Clear(); ended = false; endTime = 0; Board.Load(level, State); }
-        void Frame(float bottom, float top, bool glide = false) { frame = new Vector2(bottom, top); aspect = Cam.aspect; Board.Frame(Cam, bottom, top, !glide); }
+        void Frame(float bottom, float top, bool glide = false) { frame = new Vector2(bottom, top); aspect = Cam.aspect; Board.Frame(Cam, bottom, !glide); }
 
         // ---- home ----
         public void Home()
         {
             var today = Library.DaysAgo(0); var d = Save.Data; Save.Write();
             Open("home"); Begin(d.taught ? today : Library.Tutorial[1]); Frame(.44f, .8f);
-            var sky = Ui.Panel(page, "sky", Cam.backgroundColor, 0, false); sky.sprite = Ui.Fade; sky.rectTransform.anchorMin = new Vector2(0, .72f); sky.rectTransform.anchorMax = Vector2.one; sky.rectTransform.offsetMin = sky.rectTransform.offsetMax = Vector2.zero;
             var t = Ui.Label(Safe(), "馬路求生記", 38, Ui.Ink, true, TextAnchor.MiddleCenter).rectTransform; t.anchorMin = new Vector2(0, 1); t.anchorMax = Vector2.one; t.offsetMin = new Vector2(0, -74); t.offsetMax = new Vector2(0, -14);
             var c = Card(page);
             if (!d.taught)
@@ -101,8 +100,7 @@ namespace RoadLife.App
             var safe = Safe(); Ui.IconButton(safe, "menu", "menu", Ui.Paper, Menu).image.rectTransform.Pin(0, 1, 14, -8, 48, 48);
             var box = Ui.Panel(safe, "steps", Ui.Paper, 16, false); box.rectTransform.Pin(1, 1, -14, -8, 148, 48); steps = Ui.Label(box.transform, "", 16, Ui.Ink, true, TextAnchor.MiddleCenter); steps.rectTransform.Fill();
             if (d.light != null && d.light.g > 0) { lightBox = Ui.Panel(safe, "light", Ui.Paper, 16, false); lightBox.rectTransform.Pin(0, 1, 70, -8, 112, 48); lamp = Ui.Label(lightBox.transform, "", 15, Ui.Ink, true, TextAnchor.MiddleCenter); lamp.rectTransform.Fill(); }
-            undo = Ui.Button(safe, "undo", "復原", Undo); undo.image.color = Ui.Paper; undo.image.rectTransform.Pin(0, 0, 20, 12, 112, 58);
-            var w = Ui.Button(safe, "wait", "等一步", () => Act(Move.Wait), true).image.rectTransform; w.anchorMin = Vector2.zero; w.anchorMax = new Vector2(1, 0); w.offsetMin = new Vector2(144, 12); w.offsetMax = new Vector2(-20, 70);
+            undo = Ui.Coin(safe, "undo", "復原", 0, 66, 15, Undo); Ui.Coin(safe, "wait", "等一步", 1, 92, 19, () => Act(Move.Wait));
 
             toastBox = Ui.Panel(safe, "toast", Ui.Paper, 16, false); var r = toastBox.rectTransform; r.anchorMin = new Vector2(0, 1); r.anchorMax = Vector2.one; r.pivot = new Vector2(.5f, 1); r.sizeDelta = new Vector2(-28, 0); r.anchoredPosition = new Vector2(0, -66);
             Ui.Flow(r, true, 0, new RectOffset(16, 16, 12, 13)); r.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize; toast = Ui.Label(r, "", 16, Ui.Ink); toastBox.gameObject.SetActive(false);
@@ -162,7 +160,7 @@ namespace RoadLife.App
 
         void Lost()
         {
-            var c = Sheet(); Ui.Label(c, "差一點！", 26, Ui.Ink, true); Ui.Label(c, Board.Gentle(State) ? FailKids : State.Hit == Hit.Stroller ? FailPram : FailCar, 16, Ui.Ink);
+            Frame(.36f, .81f, true); var c = Sheet(); Ui.Label(c, "差一點！", 26, Ui.Ink, true); Ui.Label(c, Board.Gentle(State) ? FailKids : State.Hit == Hit.Stroller ? FailPram : FailCar, 16, Ui.Ink);
             Ui.Button(c, "back", "退回上一步", Undo, true, 56); var r = Ui.Row(c, "row", 10); Ui.Button(r, "again", "重來", Again); Ui.Button(r, "home", "回首頁", Home);
         }
         void Learned()
@@ -268,8 +266,8 @@ namespace RoadLife.App
             if (Sound.Testing) { frames++; if (Time.unscaledTime - since > 5) { Debug.Log($"FPS {frames / (Time.unscaledTime - since):0}"); since = Time.unscaledTime; frames = 0; } }
             if (Mathf.Abs(Cam.aspect - aspect) > .001f) Frame(frame.x, frame.y); // the window changed shape
             Board.MoveCamera(Cam); if (!goalBox) return;
-            var v = Cam.WorldToViewportPoint(Board.GoalTop); var size = ((RectTransform)canvas.transform).rect.size; var r = goalBox.rectTransform; float w = r.sizeDelta.x / 2 + 8;
-            r.anchorMin = r.anchorMax = Vector2.zero; r.anchoredPosition = new Vector2(Mathf.Clamp(v.x * size.x, w, size.x - w), v.y * size.y + 14 + Mathf.Sin(Time.time * 3) * 3); goalBox.gameObject.SetActive(!sheet && State.Status == Status.Play);
+            var v = Cam.WorldToViewportPoint(Board.Wrap(Board.GoalTop)); var size = ((RectTransform)canvas.transform).rect.size; var r = goalBox.rectTransform; float w = r.sizeDelta.x / 2 + 8;
+            r.anchorMin = r.anchorMax = Vector2.zero; r.anchoredPosition = new Vector2(Mathf.Clamp(v.x * size.x, w, size.x - w), Mathf.Min(v.y * size.y + 14, size.y * SafeArea.yMax - 84) + Mathf.Sin(Time.time * 3) * 3); goalBox.gameObject.SetActive(!sheet && State.Status == Status.Play);
         }
         void OnApplicationPause(bool p) { if (p) Save.Write(); }
     }

@@ -9,7 +9,7 @@ namespace RoadLife.App
     // Small helpers that build the interface in code. Sizes are in points on a phone 390 wide.
     public static class Ui
     {
-        public static readonly Color Paper = Models.Hex("faf4e8"), Ink = Models.Hex("33302e"), Soft = Models.Hex("766e65"), Line = Models.Hex("e4d9c6"), Main = Models.Hex("33302e"), Plain = Models.Hex("ece2d0"), Star = Models.Hex("eeb021");
+        public static readonly Color Paper = Models.Hex("f5eede"), Ink = Models.Hex("33302e"), Soft = Models.Hex("766e65"), Line = Models.Hex("e4d9c6"), Main = Models.Hex("edb93a"), Plain = Models.Hex("ece2d0"), Star = Models.Hex("eeb021");
         static Font font, heavy;
         static readonly Dictionary<string, Sprite> icons = new Dictionary<string, Sprite>();
         // our own Traditional Chinese font (game/tools/subset-font.py): with the phone's fonts, Unity picks the Simplified one, which puts commas in the corner
@@ -116,11 +116,17 @@ namespace RoadLife.App
 
         public static Button Button(Transform p, string name, string label, Action go, bool main = false, float h = 52)
         {
-            var i = Panel(p, name, main ? Main : Plain, 16); i.rectTransform.Size(-1, h);
+            var i = Panel(p, name, main ? Main : Plain, 9); i.rectTransform.Size(-1, h);
             var b = i.gameObject.AddComponent<Button>(); b.targetGraphic = i; b.navigation = new Navigation { mode = Navigation.Mode.None };
             var c = b.colors; c.pressedColor = new Color(.82f, .82f, .82f); c.disabledColor = new Color(1, 1, 1, .45f); c.fadeDuration = .05f; b.colors = c;
-            if (label != null) Label(i.transform, label, 17, main ? Paper : Ink, true, TextAnchor.MiddleCenter).rectTransform.Fill(8, 0, 8, 0);
+            if (label != null) Label(i.transform, label, 17, Ink, true, TextAnchor.MiddleCenter).rectTransform.Fill(8, 0, 8, 0);
             b.onClick.AddListener(() => { App.I.Sound.Tap(); go(); }); return b;
+        }
+        // a round button at the bottom, left (0) or right (1), with a thick edge like a wooden counter
+        public static Button Coin(Transform p, string name, string label, int side, float d, int size, Action go)
+        {
+            var c = side == 1 ? Main : Paper; var under = Panel(p, name + "-edge", new Color(c.r * .8f, c.g * .78f, c.b * .72f), d / 2, false); under.rectTransform.Pin(side, 0, side == 1 ? -20 : 20, 12, d, d);
+            var b = Button(p, name, null, go); b.image.color = c; b.image.pixelsPerUnitMultiplier = 16 / d; b.image.rectTransform.Pin(side, 0, side == 1 ? -20 : 20, 18, d, d); Label(b.transform, label, size, Ink, true, TextAnchor.MiddleCenter).rectTransform.Fill(); return b;
         }
         public static Button IconButton(Transform p, string name, string icon, Color back, Action go)
         {

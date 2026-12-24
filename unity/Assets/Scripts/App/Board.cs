@@ -17,12 +17,11 @@ namespace RoadLife.App
         public Level L { get; private set; }
         public int Dir { get; private set; } = 1;
         Transform world, marks; Duckling you; Homecoming welcome; readonly List<Transform> things = new List<Transform>(), ropes = new List<Transform>(); readonly List<Duckling> kids = new List<Duckling>(); readonly List<Bounds> houses = new List<Bounds>();
-        const float Pitch = 52; float side = 1, face; Quaternion View => Quaternion.Euler(Pitch, -side * 5, 0);
+        float side = 1, face; Transform ring;
         readonly Dictionary<string, CarView> cars = new Dictionary<string, CarView>(); readonly Dictionary<int, int> seeds = new Dictionary<int, int>();
         readonly List<CarView> gone = new List<CarView>(); readonly List<Bit> bits = new List<Bit>(); readonly List<(Transform red, Transform green, char axis)> lamps = new List<(Transform, Transform, char)>();
         GameState was, now; float t = 1, bump = 1, after, rest; Move bumpWay; bool ended;
-        Vector3 camAt, camLook, camAtGoal, camLookGoal; float shake;
-        public Vector3 GoalTop { get; private set; } Vector3 homeEdge; Cell goal; Street street;
+        public Vector3 GoalTop { get; private set; } Cell goal; Street street;
         public Vector3 YouTop => you != null ? you.T.position + Vector3.up * 1.15f : Vector3.zero;
 
         // ---- where things are ----
@@ -48,12 +47,11 @@ namespace RoadLife.App
             side = Mathf.Abs(goal.Y - (L.H - 1) / 2f) < .6f ? 1 : Mathf.Sign(At(0, goal.Y).x); // the side with the shops
             world = Models.Group(transform, "level"); marks = Models.Group(world, "marks");
             var sun = FindFirstObjectByType<Light>(); if (sun) sun.transform.rotation = Quaternion.LookRotation(-new Vector3(-side * .62f, .72f, -.5f));
-            float end = (L.W - 1) / 2f; Shader.SetGlobalVector("_Bend", new Vector4(end + 1.6f, .03f, end + 2, 13));
             street = new Street(this, world, side, houses, lamps); Goal(goal);
             foreach (var p in L.Parked) { var o = Models.Make(world, "scooter" + (p.At.X * 3 + p.At.Y * 5) % 8, false); o.localPosition = On(p.At); o.localRotation = Quaternion.Euler(0, Dir * 90 + (p.At.X * 37 + p.At.Y * 11) % 24 - 12, 0); }
             foreach (var p in L.Pushables) things.Add(Models.Make(world, p.Kind == Kind.Stroller ? "stroller" : p.Kind == Kind.Sign ? "sign" : p.Kind == Kind.Bin ? "bin" : p.Kind == Kind.Cone ? "cone" : "plant"));
             foreach (var _ in L.Kids) { kids.Add(new Duckling(world, true, kids.Count + 1)); ropes.Add(Models.Make(world, "rope")); }
-            you = new Duckling(world, false, 0);
+            you = new Duckling(world, false, 0); ring = Models.Mark(world, 5, Vector3.zero, 0, 1.3f);
             Snap(s); if (Sound.Testing) Debug.Log($"STREET {L.Data.id} built in {clock.ElapsedMilliseconds} ms");
         }
 
@@ -62,7 +60,7 @@ namespace RoadLife.App
         {
             var from = new[] { new Cell(1, 0), new Cell(-1, 0), new Cell(0, 1), new Cell(0, -1) }.First(d => ".rZ^".IndexOf(L.Tile(c + d)) >= 0);
             Models.Mark(world, 6, On(c) + Vector3.up * .03f); bool metro = L.Data.goal == "捷運"; var home = Models.Make(world, metro ? "metro" : "home", false); home.localPosition = At(c.X - from.X * .5f, c.Y - from.Y * .5f); home.localRotation = Quaternion.Euler(0, Yaw(from.X, from.Y), 0);
-            var out_ = home.localRotation * Vector3.forward; bool atSide = Mathf.Abs(out_.x) > .5f; homeEdge = home.localPosition - out_ * (atSide ? .45f : 0);
+            var out_ = home.localRotation * Vector3.forward; bool atSide = Mathf.Abs(out_.x) > .5f;
             // grandma steps out to the side where there is room for her
             var right = home.localRotation * Vector3.right; int down = right.x * Dir > 0 ? 1 : -1; float to = (atSide ? right.z < 0 : c.Y + down > 0 && c.Y + down < L.H - 1) ? 1 : -1;
             welcome = new Homecoming(home, metro, atSide ? new Vector3(to * .95f, 0, 1.4f) : L.H < 4 ? new Vector3(-.62f, 0, .75f) : new Vector3(to * .8f, 0, -.12f)); GoalTop = home.localPosition + home.localRotation * new Vector3(0, 1.75f, -.1f);
@@ -158,6 +156,7 @@ namespace RoadLife.App
             float yawNow = won > 0 || bored || now.Steps == 0 && still && rest > 0 && bump >= 1 && face == 180 ? 180 : face, look = still && play && !bored && now.Steps > 0 ? Traffic(at, you.Face, out _) : 0;
             bool gentle = Gentle(now);
             you.Pose(new Duckling.Act { At = at, Yaw = yawNow, LookAt = look, Step = t, Won = won, Hit = hit, Dt = dt, Moved = was.Player != now.Player, Pushing = now.Pushed >= 0, Hold = hold, Risk = risk && still || hit >= 0 && gentle, Bored = bored });
+            ring.gameObject.SetActive(won <= 0 && hit < 0); ring.localPosition = at + Vector3.up * .028f;
             var front = at; for (int i = 0; i < kids.Count; i++)
             {
                 var p = Vector3.Lerp(On(was.Kids[i]), On(now.Kids[i]), k); var to = front - p; float yaw = won > 0 || bored || now.Steps == 0 && still ? 180 : to.sqrMagnitude > .01f ? Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg : kids[i].Face;
@@ -197,43 +196,62 @@ namespace RoadLife.App
             for (int i = 0; i < 46; i++) { float a = Random.value * 6.28f, s = .5f + Random.value * 1.3f; var o = new Models.Kit().Box(c[i % 5], Vector3.zero, new Vector3(.1f, .02f, .07f)).Build(world, "paper", "Moving"); o.localPosition = you.T.localPosition + Vector3.up; bits.Add(new Bit { T = o, V = new Vector3(Mathf.Cos(a) * s, 3 + Random.value * 2, Mathf.Sin(a) * s), Spin = Random.insideUnitSphere * 500, Life = 1.6f + Random.value }); }
         }
 
-        // ---- camera: the whole map between two heights of the screen (0 bottom, 1 top) ----
-        public void Frame(Camera cam, float bottom, float top, bool now_ = false)
+        // ---- camera: low behind you, as if you looked at a small model. It goes along when you walk. Same numbers as fit() and camGoal() in game/template3d.html ----
+        struct Shot { public Vector2 Look; public float D, Pitch, Tilt, Turn, Hy; }
+        const float R = 24, Lens = 40; Shot goalShot, shot; float off, shake; bool atHome;
+        // the street is drawn on a ball that rolls along under the camera (see Bend in Art.hlsl): from the flat street to the picture, and back
+        static Vector3 Wrap(Vector3 p, Vector2 c) { var q = new Vector2(p.x, p.z) - c; float d = Mathf.Max(q.magnitude, 1e-4f), a = d / R, r = R + p.y; q /= d; return new Vector3(c.x + q.x * r * Mathf.Sin(a), r * Mathf.Cos(a) - R, c.y + q.y * r * Mathf.Sin(a)); }
+        static Vector3 Unwrap(Vector3 p, Vector2 c) { var v = new Vector3(p.x - c.x, p.y + R, p.z - c.y); float r = v.magnitude, a = Mathf.Acos(Mathf.Clamp(v.y / r, -1, 1)); var q = new Vector2(v.x, v.z).normalized * (a * R); return new Vector3(c.x + q.x, r - R, c.y + q.y); }
+        public Vector3 Wrap(Vector3 p) => Wrap(p, shot.Look);
+
+        static Vector3 Eye(Shot s) { float c = Mathf.Cos(s.Pitch) * s.D; return new Vector3(s.Look.x + Mathf.Sin(s.Turn) * c, Mathf.Sin(s.Pitch) * s.D, s.Look.y - Mathf.Cos(s.Turn) * c); }
+        static void Pose(Camera cam, Shot s) { var e = Eye(s); cam.fieldOfView = Lens; cam.transform.SetPositionAndRotation(e, Quaternion.LookRotation(new Vector3(s.Look.x, 0, s.Look.y) - e) * Quaternion.Euler(s.Tilt, 0, 0)); }
+        static float Height(Camera cam, Shot s, Vector3 p) { Pose(cam, s); return cam.WorldToViewportPoint(Wrap(p, s.Look)).y; }
+        static float Horizon(Camera cam, Shot s) { float y = 0; for (float d = 4; d < 40; d += .5f) y = Mathf.Max(y, Height(cam, s, new Vector3(s.Look.x, 0, s.Look.y + d))); return y; }
+        Vector2 LookFor(Vector3 p) => new Vector2(p.x * .4f, p.z * .55f + off);
+
+        // bottom: how much of the screen the buttons or a card cover
+        public void Frame(Camera cam, float bottom, bool now_ = false)
         {
-            var pts = new List<Vector3>();
-            for (int x = 0; x < L.W; x++) for (int y = 0; y < L.H; y++) if (L.Tiles[x, y] != '#') foreach (var o in new[] { new Vector2(-.5f, -.5f), new Vector2(.5f, .5f), new Vector2(-.5f, .5f), new Vector2(.5f, -.5f) }) pts.Add(At(x + o.x, y + o.y));
-            pts.Add(GoalTop); pts.Add(homeEdge); Fit(cam, pts, bottom, top, now_);
+            Vector3 keepP = cam.transform.position; Quaternion keepR = cam.transform.rotation; atHome = false; var me = On(now.Player); off = 0;
+            float tan = Mathf.Tan(Lens * Mathf.Deg2Rad / 2), need = Mathf.Clamp(L.H + (L.H < 6 ? -.15f : .45f), 5.2f, 9);
+            goalShot = new Shot { D = Mathf.Clamp(need / (2 * tan * cam.aspect), 13, 26) * 1.13f, Pitch = Mathf.Lerp(.76f, .88f, (L.H - 7) / 2f) - .07f, Turn = -side * .12f };
+            // look down until the sky takes the top fifth
+            while (goalShot.Tilt < 16 && Horizon(cam, goalShot) > .8f) goalShot.Tilt += .5f; goalShot.Hy = Horizon(cam, goalShot);
+            if (bottom > .3f) for (off = 5; off > -9; off -= .1f) { goalShot.Look = LookFor(me); if (Height(cam, goalShot, me) > bottom + .13f) break; }
+            else
+            {
+                // the nearest place you can walk to stays above the buttons
+                float near = float.MaxValue; for (int x = 0; x < L.W; x++) for (int y = 0; y < L.H; y++) if ("#HP".IndexOf(L.Tiles[x, y]) < 0) near = Mathf.Min(near, At(x, y).z);
+                for (off = -2; off < 7; off += .1f) { goalShot.Look = LookFor(new Vector3(0, 0, near)); if (Height(cam, goalShot, new Vector3(0, 0, near)) < bottom + .07f) break; }
+            }
+            goalShot.Look = LookFor(me); cam.transform.SetPositionAndRotation(keepP, keepR); if (now_ || shot.D == 0) shot = goalShot;
         }
-        // you made it: come closer, to the front door
+        // you made it: come close, down to where the family stands
         public void FrameHome(Camera cam, float bottom, float top)
         {
-            street.Cables.SetActive(false); var o = On(goal); Fit(cam, new List<Vector3> { GoalTop, o + new Vector3(-1.35f, 0, -.9f), o + new Vector3(1.35f, 0, -.9f), o + new Vector3(-1.35f, 1.2f, .3f), o + new Vector3(1.35f, 1.2f, .3f) }, bottom, top, false);
-        }
-        void Fit(Camera cam, List<Vector3> pts, float bottom, float top, bool now_)
-        {
-            Vector3 keepP = cam.transform.position; Quaternion keepR = cam.transform.rotation; var turn = View; Vector3 back = turn * Vector3.back, right = turn * Vector3.right, ahead = Vector3.Cross(right, Vector3.up), look = Vector3.zero;
-            for (float d = 6; d < 60; d += .3f)
-            {
-                Rect box = default;
-                for (int i = 0; i < 6; i++)
-                {
-                    cam.transform.SetPositionAndRotation(look + back * d, turn); var v = pts.Select(p => cam.WorldToViewportPoint(p)).ToList();
-                    box = Rect.MinMaxRect(v.Min(p => p.x), v.Min(p => p.y), v.Max(p => p.x), v.Max(p => p.y));
-                    float h = 2 * d * Mathf.Tan(cam.fieldOfView * Mathf.Deg2Rad / 2); look += right * ((box.center.x - .5f) * h * cam.aspect) + ahead * ((box.center.y - (bottom + top) / 2) * h / Mathf.Sin(Pitch * Mathf.Deg2Rad));
-                }
-                if (box.width <= .93f && box.height <= top - bottom) { camLookGoal = look; camAtGoal = look + back * d; break; }
-            }
-            cam.transform.SetPositionAndRotation(keepP, keepR); if (now_) { camAt = camAtGoal; camLook = camLookGoal; }
+            Vector3 keepP = cam.transform.position; Quaternion keepR = cam.transform.rotation; street.Cables.SetActive(false); atHome = true; var me = (On(goal) + On(now.Player)) / 2;
+            goalShot = new Shot { D = Mathf.Max(9.5f, 1.55f / (Mathf.Tan(Lens * Mathf.Deg2Rad / 2) * cam.aspect)), Pitch = .66f, Turn = -side * .1f, Look = new Vector2(me.x, me.z), Tilt = -5 };
+            while (goalShot.Tilt < 18 && Height(cam, goalShot, me + Vector3.up * .55f) < (bottom + top) / 2) goalShot.Tilt += .5f;
+            goalShot.Hy = Horizon(cam, goalShot); cam.transform.SetPositionAndRotation(keepP, keepR);
         }
         public void MoveCamera(Camera cam)
         {
-            float k = 1 - Mathf.Exp(-Time.deltaTime * 7); camAt = Vector3.Lerp(camAt, camAtGoal, k); shake = Mathf.Max(0, shake - Time.deltaTime * .4f);
-            cam.transform.SetPositionAndRotation(camAt + new Vector3(Mathf.Sin(Time.time * 71), Mathf.Sin(Time.time * 93), 0) * shake, View);
+            if (!atHome) goalShot.Look = LookFor(On(now.Player)); float k = 1 - Mathf.Exp(-Time.deltaTime * (atHome ? 4 : 5.5f)); shake = Mathf.Max(0, shake - Time.deltaTime * .4f);
+            shot.Look = Vector2.Lerp(shot.Look, goalShot.Look, k); shot.D = Mathf.Lerp(shot.D, goalShot.D, k); shot.Pitch = Mathf.Lerp(shot.Pitch, goalShot.Pitch, k); shot.Tilt = Mathf.Lerp(shot.Tilt, goalShot.Tilt, k); shot.Turn = Mathf.Lerp(shot.Turn, goalShot.Turn, k); shot.Hy = Mathf.Lerp(shot.Hy, goalShot.Hy, k);
+            Pose(cam, shot); cam.transform.position += new Vector3(Mathf.Sin(Time.time * 71), Mathf.Sin(Time.time * 93), 0) * shake;
+            Shader.SetGlobalVector("_Ball", new Vector4(shot.Look.x, shot.Look.y, R, 0)); Shader.SetGlobalFloat("_Hy", shot.Hy); Shader.SetGlobalFloat("_Focus", shot.D);
+            cam.cullingMatrix = Matrix4x4.Perspective(75, Mathf.Max(1, cam.aspect * 1.6f), .3f, 90) * cam.worldToCameraMatrix; // the ball brings things into view that would be outside it on a flat street
         }
-        // for the Tour: cells that a house hides from the camera
+        // for the Tour: cells within three steps of you that a house hides from the camera
         public List<Cell> Hidden()
         {
-            var o = new List<Cell>(); for (int x = 0; x < L.W; x++) for (int y = 0; y < L.H; y++) { if ("#H".IndexOf(L.Tiles[x, y]) >= 0) continue; var c = new Cell(x, y); var p = On(c) + Vector3.up * .15f; var ray = new Ray(p, camAtGoal - p); if (houses.Any(b => b.IntersectRay(ray))) o.Add(c); }
+            var o = new List<Cell>(); var s = goalShot; s.Look = LookFor(On(now.Player)); var eye = Eye(s);
+            for (int x = 0; x < L.W; x++) for (int y = 0; y < L.H; y++)
+            {
+                var c = new Cell(x, y); if ("#H".IndexOf(L.Tiles[x, y]) >= 0 || Mathf.Abs(x - now.Player.X) + Mathf.Abs(y - now.Player.Y) > 3) continue; var p = Wrap(On(c) + Vector3.up * .15f, s.Look);
+                for (int i = 1; i < 60; i++) { var u = Unwrap(Vector3.Lerp(p, eye, i / 60f * .4f), s.Look); if (houses.Any(b => b.Contains(u))) { o.Add(c); break; } }
+            }
             return o;
         }
     }

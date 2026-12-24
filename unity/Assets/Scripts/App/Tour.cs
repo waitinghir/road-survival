@@ -39,6 +39,13 @@ namespace RoadLife.App
             foreach (var l in File.ReadAllLines("Tests~/obj/solutions.txt")) { var p = l.Split('|'); way[int.Parse(p[0])] = p[1]; }
             yield return null; Size(1170, 2532); yield return Beat(.3f);
 
+            // ROAD_HIT=30: only get hit and step back, that many times
+            if (int.TryParse(Environment.GetEnvironmentVariable("ROAD_HIT"), out int hits))
+            {
+                Save.Data.premium = true; for (int i = 0; i < hits; i++) { var d = Library.Daily.First(l => l.id == 202); at = $"hit {i} on {d.id}"; A.Play(d); yield return Beat(.2f); yield return Tap("go"); yield return GetHit(); if (i < 60) yield return Shot("hit-" + d.id); yield return Tap("back"); Must(A.State.Status == Status.Play, "undo after a crash"); }
+                Stop(null); yield break;
+            }
+
             // ROAD_LOOK=212,303: only pictures of these levels, for working on the look
             var look = Environment.GetEnvironmentVariable("ROAD_LOOK"); if (!string.IsNullOrEmpty(look))
             {
@@ -93,7 +100,7 @@ namespace RoadLife.App
             var r = (RectTransform)b.transform; var list = b.GetComponentInParent<ScrollRect>();
             if (list) { float y = -list.content.InverseTransformPoint(r.TransformPoint(r.rect.center)).y, room = list.content.rect.height - list.viewport.rect.height; list.content.anchoredPosition = new Vector2(0, Mathf.Clamp(y - list.viewport.rect.height / 2, 0, Mathf.Max(0, room))); yield return null; }
             var e = new PointerEventData(EventSystem.current) { position = A.Cam.WorldToScreenPoint(r.TransformPoint(r.rect.center)) }; var top = Under(e);
-            Must(top && ExecuteEvents.GetEventHandler<IPointerClickHandler>(top) == b.gameObject, $"button {name} is covered by {(top ? top.name : "nothing")}"); ExecuteEvents.Execute(b.gameObject, e, ExecuteEvents.pointerClickHandler); yield return Beat(.12f);
+            Must(top && ExecuteEvents.GetEventHandler<IPointerClickHandler>(top) == b.gameObject, $"button {name} is covered by {(top ? top.name : "nothing")} at {e.position}, {string.Join(" > ", FindObjectsByType<Button>(FindObjectsSortMode.None).Select(q => q.name + (Vector2)A.Cam.WorldToScreenPoint(q.transform.position) + q.isActiveAndEnabled + " depth " + q.image.depth + " cull " + q.image.canvasRenderer.cull + ((RectTransform)q.transform).rect))}"); ExecuteEvents.Execute(b.gameObject, e, ExecuteEvents.pointerClickHandler); yield return Beat(.12f);
         }
         IEnumerator Swipe(Vector2 way)
         {
@@ -130,7 +137,7 @@ namespace RoadLife.App
             var L = A.Board.L; if (A.State.Status != Status.Play) return; var behind = A.Board.Hidden(); Must(behind.Count == 0, "cells behind a house: " + string.Join(" ", behind));
             foreach (var m in new[] { Move.Wait, Move.Up, Move.Down, Move.Left, Move.Right })
             {
-                var s = Rules.Step(L, A.State, m); if (s == null) continue; var e = new PointerEventData(EventSystem.current) { position = A.Cam.WorldToScreenPoint(A.Board.At(s.Player.X, s.Player.Y, .1f)) }; var top = Under(e);
+                var s = Rules.Step(L, A.State, m); if (s == null) continue; var e = new PointerEventData(EventSystem.current) { position = A.Cam.WorldToScreenPoint(A.Board.Wrap(A.Board.At(s.Player.X, s.Player.Y, .1f))) }; var top = Under(e);
                 Must(top && top.GetComponent<SwipePad>(), $"cell {s.Player} is hidden by {(top ? top.name : "the edge of the screen")}");
             }
         }
