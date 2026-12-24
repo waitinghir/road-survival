@@ -1,2 +1,13 @@
 node_modules/
 .DS_Store
+# Unity
+unity/[Ll]ibrary/
+unity/[Tt]emp/
+unity/[Oo]bj/
+unity/[Bb]uild*/
+unity/[Ll]ogs/
+unity/[Uu]ser[Ss]ettings/
+unity/*.csproj
+unity/*.sln*
+unity/Tests~/bin/
+unity/Tests~/obj/

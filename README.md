@@ -62,6 +62,10 @@ game/
   clay3d.html    建置好的 3D 版（不要手動改它）
   proto.html     建置好的原型關卡（不要手動改它）
   tools/         檢查工具：危險預告是否準確（隨機亂走和往終點走兩種玩家）、模擬玩家通過率、搜尋路隊關卡（line-search.js）、在瀏覽器裡把每關的最短解跑一遍
+unity/           正式 APP 用的 Unity 專案（剛開始：只有規則和關卡，還沒有畫面）
+  Assets/Scripts/Core/   遊戲規則的 C# 版，跟 game/core.js 一致
+  Assets/Resources/levels.json  關卡資料，由 npm run build 產生（不要手動改它）
+  Tests~/        `npm run unity:test`：同樣的走法在兩個版本各走一遍，每一步都要一樣（需要 .NET 8）
 art/
   concepts/      五個美術方向的概念圖與提案頁（index.html）
   concept.html   產生概念圖的 3D 場景（three.js），網址加 ?s=candy|neon|clay|comic|dawn 切換風格

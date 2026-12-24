@@ -40,3 +40,11 @@ for (const [src, out, file, sol] of [['template.html', 'index.html', 'levels.js'
   fs.writeFileSync(here(out), t);
   console.log('wrote game/' + out);
 }
+
+// the same levels for the Unity app (unity/Assets/Scripts/Core/LevelData.cs is the shape)
+const cell = ([x, y]) => ({ x, y });
+const forUnity = PROTO.map(d => ({ id: d.id, par: proto.pars[d.id], name: d.name, goal: d.goal, issue: d.issue, intro: d.intro, tip: d.tip, fact: d.fact, map: d.map, warm: d.warm ?? 24,
+  lanes: d.lanes.map(l => ({ path: l.path.map(cell), spawn: l.spawn, speed: l.speed || 1, gateAxis: l.gateAxis || '' })), kids: (d.kids || []).map(cell),
+  light: { g: 0, r: 0, offset: 0, ...d.light }, signals: d.signals || [] }));
+fs.writeFileSync(here('../unity/Assets/Resources/levels.json'), JSON.stringify({ levels: forUnity }, null, 1) + '\n');
+console.log('wrote unity/Assets/Resources/levels.json');

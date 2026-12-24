@@ -6,6 +6,7 @@
     "build": "node game/build.js",
     "check": "node game/tools/audit.js && node game/tools/timeline_audit.js && node game/tools/goal_audit.js",
     "play-all": "node game/tools/playall.js",
+    "unity:test": "node game/tools/unity-traces.js && dotnet run --project unity/Tests~ -- unity/Tests~/obj/traces.txt",
     "art:scene": "node art/export-scene.js",
     "art:build": "node art/build.js",
     "art:render": "node art/build.js && node art/render.js"
