@@ -1,0 +1,5 @@
+{
+    "name": "RoadLife.Editor",
+    "references": ["RoadLife.Core", "RoadLife.App", "UnityEngine.UI", "Unity.RenderPipelines.Universal.Runtime", "Unity.RenderPipelines.Core.Runtime"],
+    "includePlatforms": ["Editor"]
+}

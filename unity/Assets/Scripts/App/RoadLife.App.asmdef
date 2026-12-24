@@ -1,0 +1,4 @@
+{
+    "name": "RoadLife.App",
+    "references": ["RoadLife.Core", "UnityEngine.UI", "Unity.RenderPipelines.Universal.Runtime", "Unity.RenderPipelines.Core.Runtime"]
+}

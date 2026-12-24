@@ -1,0 +1,169 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+
+namespace RoadLife.App
+{
+    // Small helpers that build the interface in code. Sizes are in points on a phone 390 wide.
+    public static class Ui
+    {
+        public static readonly Color Paper = Models.Hex("faf4e8"), Ink = Models.Hex("33302e"), Soft = Models.Hex("766e65"), Line = Models.Hex("e4d9c6"), Main = Models.Hex("33302e"), Plain = Models.Hex("ece2d0"), Star = Models.Hex("eeb021");
+        static Font font;
+        static readonly Dictionary<string, Sprite> icons = new Dictionary<string, Sprite>();
+        // the phone's own Chinese font for now
+        static Font F => font ? font : font = Font.CreateDynamicFontFromOSFont(new[] { "PingFang TC", "PingFangTC-Regular", "Heiti TC", "STHeiti" }, 32);
+
+        // white shapes with soft edges; x and y run from -1 to 1
+        static Sprite Draw(string key, int n, Func<float, float, bool> inside, Vector4 border = default)
+        {
+            if (icons.TryGetValue(key, out var s) && s) return s;
+            var tex = new Texture2D(n, n, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Clamp };
+            var px = new Color32[n * n];
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    int hit = 0;
+                    for (int i = 0; i < 16; i++) if (inside(((x + (i % 4 + .5f) / 4) / n - .5f) * 2, ((y + (i / 4 + .5f) / 4) / n - .5f) * 2)) hit++;
+                    px[y * n + x] = new Color32(255, 255, 255, (byte)(hit * 255 / 16));
+                }
+            tex.SetPixels32(px); tex.Apply();
+            return icons[key] = Sprite.Create(tex, new Rect(0, 0, n, n), Vector2.one / 2, 800, 0, SpriteMeshType.FullRect, border);
+        }
+        static Sprite Round => Draw("round", 128, (x, y) => x * x + y * y <= 1, Vector4.one * 63);
+
+        static bool InStar(float x, float y)
+        {
+            float w = 2 * Mathf.PI / 5, a = Mathf.Atan2(x, y), r = Mathf.Sqrt(x * x + y * y), b = Mathf.Abs(Mathf.Repeat(a + w / 2, w) - w / 2);
+            Vector2 tip = new Vector2(0, .96f), notch = new Vector2(Mathf.Sin(w / 2), Mathf.Cos(w / 2)) * .5f, p = new Vector2(Mathf.Sin(b), Mathf.Cos(b)) * r, e = notch - tip;
+            return e.x * (p.y - tip.y) - e.y * (p.x - tip.x) <= 0;
+        }
+        static bool InLock(float x, float y)
+        {
+            float q = x * x + (y - .2f) * (y - .2f);
+            return Mathf.Abs(x) < .62f && y < .12f && y > -.8f || y >= .12f && q < .23f && q > .09f;
+        }
+        // solid at the top, gone at the bottom
+        public static Sprite Fade
+        {
+            get
+            {
+                if (icons.TryGetValue("fade", out var s) && s) return s;
+                var t = new Texture2D(1, 64, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp }; for (int y = 0; y < 64; y++) t.SetPixel(0, y, new Color(1, 1, 1, Mathf.SmoothStep(0, 1, y / 40f))); t.Apply();
+                return icons["fade"] = Sprite.Create(t, new Rect(0, 0, 1, 64), Vector2.one / 2);
+            }
+        }
+        public static Sprite Icon(string name)
+        {
+            switch (name)
+            {
+                case "star": return Draw(name, 96, InStar);
+                case "lock": return Draw(name, 64, InLock);
+                case "left": return Draw(name, 64, (x, y) => Mathf.Abs(Mathf.Abs(y) - (x + .45f)) < .2f && x < .42f);
+                default: return Draw("menu", 64, (x, y) => Mathf.Abs(x) < .62f && (Mathf.Abs(y) < .1f || Mathf.Abs(Mathf.Abs(y) - .46f) < .1f));
+            }
+        }
+
+        public static RectTransform Rect(Transform p, string name)
+        {
+            var r = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
+            r.SetParent(p, false); r.gameObject.layer = 5; return r;
+        }
+        public static RectTransform Fill(this RectTransform r, float l = 0, float b = 0, float ri = 0, float t = 0)
+        {
+            r.anchorMin = Vector2.zero; r.anchorMax = Vector2.one; r.offsetMin = new Vector2(l, b); r.offsetMax = new Vector2(-ri, -t); return r;
+        }
+        // a fixed size at one spot of the parent; (0,0) bottom left, (1,1) top right
+        public static RectTransform Pin(this RectTransform r, float ax, float ay, float x, float y, float w, float h)
+        {
+            r.anchorMin = r.anchorMax = r.pivot = new Vector2(ax, ay); r.anchoredPosition = new Vector2(x, y); r.sizeDelta = new Vector2(w, h); return r;
+        }
+        // size inside a row or column; -1 = take what is left (width) or what it needs (height)
+        public static RectTransform Size(this RectTransform r, float w, float h)
+        {
+            var e = r.gameObject.AddComponent<LayoutElement>();
+            if (w >= 0) { e.preferredWidth = e.minWidth = w; e.flexibleWidth = 0; } else e.flexibleWidth = 1;
+            if (h >= 0) e.minHeight = e.preferredHeight = h;
+            return r;
+        }
+
+        public static Image Panel(Transform p, string name, Color c, float radius = 0, bool touch = true)
+        {
+            var i = Rect(p, name).gameObject.AddComponent<Image>(); i.color = c; i.raycastTarget = touch;
+            if (radius > 0) { i.sprite = Round; i.type = Image.Type.Sliced; i.pixelsPerUnitMultiplier = 8 / radius; }
+            return i;
+        }
+        public static Image Pic(Transform p, string icon, Color c, float size)
+        {
+            var i = Rect(p, icon).gameObject.AddComponent<Image>(); i.sprite = Icon(icon); i.color = c; i.raycastTarget = false; i.preserveAspect = true;
+            i.rectTransform.Size(size, size); i.rectTransform.sizeDelta = Vector2.one * size; return i;
+        }
+        public static Text Label(Transform p, string s, float size, Color c, bool bold = false, TextAnchor at = TextAnchor.MiddleLeft)
+        {
+            var t = Rect(p, "text").gameObject.AddComponent<Text>();
+            t.font = F; t.text = s; t.fontSize = Mathf.RoundToInt(size); t.color = c; t.fontStyle = bold ? FontStyle.Bold : FontStyle.Normal; t.alignment = at; t.lineSpacing = 1.12f;
+            t.raycastTarget = false; t.horizontalOverflow = HorizontalWrapMode.Wrap; t.verticalOverflow = VerticalWrapMode.Overflow; t.gameObject.AddComponent<LineBreaks>(); return t;
+        }
+
+        public static RectTransform Col(Transform p, string name, float gap, int pad = 0) { var r = Rect(p, name); Flow(r, true, gap, new RectOffset(pad, pad, pad, pad)); return r; }
+        public static RectTransform Row(Transform p, string name, float gap, int pad = 0) { var r = Rect(p, name); Flow(r, false, gap, new RectOffset(pad, pad, pad, pad)); return r; }
+        public static HorizontalOrVerticalLayoutGroup Flow(Transform r, bool down, float gap, RectOffset pad)
+        {
+            HorizontalOrVerticalLayoutGroup g; if (down) g = r.gameObject.AddComponent<VerticalLayoutGroup>(); else g = r.gameObject.AddComponent<HorizontalLayoutGroup>();
+            g.spacing = gap; g.padding = pad; g.childControlHeight = g.childControlWidth = true; g.childForceExpandHeight = false; g.childForceExpandWidth = down; g.childAlignment = down ? TextAnchor.UpperCenter : TextAnchor.MiddleLeft; return g;
+        }
+
+        public static Button Button(Transform p, string name, string label, Action go, bool main = false, float h = 52)
+        {
+            var i = Panel(p, name, main ? Main : Plain, 16); i.rectTransform.Size(-1, h);
+            var b = i.gameObject.AddComponent<Button>(); b.targetGraphic = i; b.navigation = new Navigation { mode = Navigation.Mode.None };
+            var c = b.colors; c.pressedColor = new Color(.82f, .82f, .82f); c.disabledColor = new Color(1, 1, 1, .45f); c.fadeDuration = .05f; b.colors = c;
+            if (label != null) Label(i.transform, label, 17, main ? Paper : Ink, true, TextAnchor.MiddleCenter).rectTransform.Fill(8, 0, 8, 0);
+            b.onClick.AddListener(() => { App.I.Sound.Tap(); go(); }); return b;
+        }
+        public static Button IconButton(Transform p, string name, string icon, Color back, Action go)
+        {
+            var b = Button(p, name, null, go); b.image.color = back; Pic(b.transform, icon, Ink, 20).rectTransform.Pin(.5f, .5f, 0, 0, 20, 20); return b;
+        }
+        public static void Stars(Transform p, int n, float size)
+        {
+            var r = Row(p, "stars", size * .16f); r.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleCenter;
+            for (int i = 0; i < 3; i++) Pic(r, "star", i < n ? Star : Line, size);
+        }
+    }
+
+    // Unity breaks Chinese lines anywhere; this takes one character along when a line would begin with a full stop or a closing bracket.
+    [RequireComponent(typeof(Text))]
+    public class LineBreaks : MonoBehaviour
+    {
+        const string Never = "。，、！？：；」）"; string made; float width;
+        void LateUpdate()
+        {
+            var t = GetComponent<Text>(); float w = t.rectTransform.rect.width; if (w < 20 || t.text == made && Mathf.Approximately(w, width)) return;
+            string s = t.text == made ? t.text.Replace("\u200b\n", "") : t.text; width = w; var g = new TextGenerator(); var set = t.GetGenerationSettings(new Vector2(w, 0));
+            for (int round = 0; round < 6; round++)
+            {
+                g.Populate(s, set); int cut = -1;
+                for (int i = 1; i < g.lineCount && cut < 0; i++) { int at = g.lines[i].startCharIdx; if (at > 1 && at < s.Length && Never.IndexOf(s[at]) >= 0) { cut = at - 1; while (cut > 1 && Never.IndexOf(s[cut]) >= 0) cut--; } }
+                if (cut < 0) break; s = s.Insert(cut, "\u200b\n");
+            }
+            made = s; if (t.text != s) t.text = s;
+        }
+    }
+
+    // A swipe is a step, the moment the thumb has said which way; it doesn't wait for the finger to lift.
+    public class SwipePad : MonoBehaviour, IPointerDownHandler, IDragHandler, IPointerUpHandler, IInitializePotentialDragHandler
+    {
+        public Action<Vector2> Swiped; Vector2 from; bool ready;
+        public void OnInitializePotentialDrag(PointerEventData e) { e.useDragThreshold = false; }
+        public void OnPointerDown(PointerEventData e) { from = e.position; ready = true; }
+        public void OnPointerUp(PointerEventData e) { ready = false; }
+        public void OnDrag(PointerEventData e)
+        {
+            var d = e.position - from; float far = 24 * GetComponentInParent<Canvas>().scaleFactor;
+            if (!ready || Mathf.Max(Mathf.Abs(d.x), Mathf.Abs(d.y)) < far) return;
+            ready = false; Swiped?.Invoke(d);
+        }
+    }
+}

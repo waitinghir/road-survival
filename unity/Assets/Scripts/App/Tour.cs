@@ -1,0 +1,128 @@
+#if UNITY_EDITOR
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using RoadLife.Core;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+
+namespace RoadLife.App
+{
+    // Plays the whole app by itself the way a finger would: real taps on real buttons, real swipes. `npm run unity:tour` starts it.
+    // It takes pictures on the way and fails when a button is missing or covered, a level can't be finished, or anything logs an error.
+    public class Tour : MonoBehaviour
+    {
+        const string Key = "road.save.tour";
+        static string dir; string at = "start"; int shots; RenderTexture rt; readonly Dictionary<int, string> way = new Dictionary<int, string>();
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void Begin()
+        {
+            dir = Environment.GetEnvironmentVariable("ROAD_TOUR"); if (string.IsNullOrEmpty(dir)) return;
+            Save.Key = Key; PlayerPrefs.DeleteKey(Key); App.TestSafeArea = Rect.MinMaxRect(0, .04f, 1, .93f);
+            Application.runInBackground = true; new GameObject("Tour").AddComponent<Tour>();
+        }
+        static App A => App.I;
+
+        void OnEnable() => Application.logMessageReceived += Log;
+        void Log(string s, string stack, LogType t) { if (t != LogType.Log && t != LogType.Warning) Stop($"{t}: {s}\n{stack}"); }
+        void Stop(string why) { Application.logMessageReceived -= Log; PlayerPrefs.DeleteKey(Key); Debug.Log(why == null ? "TOUR_OK" : $"TOUR_FAILED at {at}: {why}"); UnityEditor.EditorApplication.Exit(why == null ? 0 : 1); }
+        // a Tour that hangs has failed too
+        float seen; string last; void Update() { string now = at + shots + (A && A.State != null ? A.State.Steps : 0); if (now != last) { last = now; seen = Time.realtimeSinceStartup; } else if (Time.realtimeSinceStartup - seen > 25) Stop("stuck"); }
+        void Must(bool ok, string what) { if (!ok) throw new Exception(what); }
+
+        IEnumerator Start()
+        {
+            foreach (var l in File.ReadAllLines("Tests~/obj/solutions.txt")) { var p = l.Split('|'); way[int.Parse(p[0])] = p[1]; }
+            yield return null; Size(1170, 2532); yield return Beat(.3f);
+
+            at = "first start"; Must(A.Page == "home", "no home page"); Debug.Log("FONTS " + string.Join(", ", Font.GetOSInstalledFontNames().Where(f => f.Contains("TC") || f.Contains("PingFang") || f.Contains("Hei")))); yield return Shot("home-first"); yield return Tap("learn");
+            for (int i = 0; i < 3; i++) { at = "lesson " + (i + 1); yield return Beat(.3f); if (i == 0) yield return Shot("lesson-1"); yield return Solve(i > 0); yield return Shot("lesson-" + (i + 1) + "-done"); yield return Tap("next"); }
+
+            at = "today"; var today = Library.DaysAgo(0); Must(A.Def == today, "the lessons should lead to today's level"); yield return Shot("intro"); yield return Tap("go");
+            at = "getting hit"; yield return GetHit(); yield return Shot("hit"); yield return Tap("back"); Must(A.State.Status == Status.Play, "undo after a crash"); yield return Tap("menu"); yield return Tap("tip"); yield return Shot("menu"); yield return Tap("again"); Must(A.State.Steps == 0, "start over");
+            at = "today solved"; yield return Solve(true); yield return Shot("won"); Must(Save.Data.Best(today.id) == today.par, "record not kept"); yield return Tap("share"); Must(GUIUtility.systemCopyBuffer.Contains(today.name), "nothing to share"); yield return Tap("home"); yield return Shot("home");
+            at = "saving"; Save.Load(); Must(Save.Data.Best(today.id) == today.par && Save.Data.taught, "progress lost after a restart");
+
+            at = "locked level"; yield return Tap("levels"); yield return Shot("levels"); var locked = Library.DaysAgo(Library.FreeDays); Must(!Library.Open(locked), "old level should be locked");
+            yield return Tap("level-" + locked.id); Must(A.Page == "pay", "a locked level should lead to the pay page"); yield return Shot("pay"); yield return Tap("plan-month"); yield return Tap("buy"); yield return Shot("bought"); yield return Tap("go-on"); Must(A.Def == locked && A.Page == "play", "buying should lead to the wanted level");
+            yield return Tap("go"); yield return Tap("menu"); yield return Tap("home"); yield return Tap("settings"); yield return Shot("settings");
+            at = "next day"; var before = Library.DaysAgo(0); yield return Tap("tomorrow"); Must(Library.DaysAgo(1) == before, "tomorrow should bring a new level"); yield return Tap("today"); yield return Tap("premium"); Must(!Library.Open(locked), "cancelled, so locked again"); yield return Tap("premium");
+
+            Time.timeScale = 4;
+            foreach (var d in Library.Daily.Concat(Library.Premium).OrderBy(d => d.id))
+            {
+                at = $"level {d.id} {d.name}"; A.Play(d); yield return Beat(.2f); yield return Tap("go"); yield return Shot("level-" + d.id); yield return Solve(true); Must(Rules.Stars(d, A.State.Steps) == 3, "three stars");
+            }
+            Time.timeScale = 1; at = "all solved"; yield return Shot("won-last"); yield return Tap("home"); yield return Tap("levels"); yield return Shot("levels-all");
+
+            // other phones: nothing may sit under a button
+            foreach (var (w, h, name) in new[] { (750, 1334, "small"), (1536, 2048, "tablet") }) { at = name; Size(w, h); App.TestSafeArea = new Rect(0, 0, 1, .97f); A.Home(); yield return Beat(.3f); yield return Shot("home-" + name); A.Play(Library.Daily[2]); yield return Beat(.2f); yield return Shot("intro-" + name); yield return Tap("go"); yield return Shot("play-" + name); Covered(); A.Paywall(null); yield return Beat(.2f); yield return Shot("pay-" + name); }
+            Stop(null);
+        }
+
+        void Size(int w, int h) { var old = rt; rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 4 }; A.Cam.targetTexture = rt; if (old) old.Release(); }
+        IEnumerator Beat(float secs) { for (float t = 0; t < secs; t += Time.deltaTime) yield return null; yield return null; yield return null; }
+
+        IEnumerator Shot(string name)
+        {
+            yield return Beat(.12f); A.Cam.Render(); // there is no end-of-frame moment without a window
+            var was = RenderTexture.active; RenderTexture.active = rt; var t = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false); t.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0); RenderTexture.active = was;
+            File.WriteAllBytes(Path.Combine(dir, $"{shots++:00}-{name}.jpg"), t.EncodeToJPG(85)); Destroy(t);
+        }
+
+        // what a finger at this spot would touch
+        GameObject Under(PointerEventData e) { var hits = new List<RaycastResult>(); EventSystem.current.RaycastAll(e, hits); e.pointerCurrentRaycast = hits.FirstOrDefault(); return hits.Count > 0 ? hits[0].gameObject : null; }
+        IEnumerator Tap(string name)
+        {
+            yield return Beat(.12f); var b = FindObjectsByType<Button>(FindObjectsSortMode.None).FirstOrDefault(x => x.name == name && x.interactable); Must(b, "no button " + name);
+            var r = (RectTransform)b.transform; var list = b.GetComponentInParent<ScrollRect>();
+            if (list) { float y = -list.content.InverseTransformPoint(r.TransformPoint(r.rect.center)).y, room = list.content.rect.height - list.viewport.rect.height; list.content.anchoredPosition = new Vector2(0, Mathf.Clamp(y - list.viewport.rect.height / 2, 0, Mathf.Max(0, room))); yield return null; }
+            var e = new PointerEventData(EventSystem.current) { position = A.Cam.WorldToScreenPoint(r.TransformPoint(r.rect.center)) }; var top = Under(e);
+            Must(top && ExecuteEvents.GetEventHandler<IPointerClickHandler>(top) == b.gameObject, $"button {name} is covered by {(top ? top.name : "nothing")}"); ExecuteEvents.Execute(b.gameObject, e, ExecuteEvents.pointerClickHandler); yield return Beat(.12f);
+        }
+        IEnumerator Swipe(Vector2 way)
+        {
+            var e = new PointerEventData(EventSystem.current) { position = new Vector2(rt.width * .5f, rt.height * .4f) }; var pad = Under(e); Must(pad && pad.GetComponent<SwipePad>(), "the board can't be swiped");
+            ExecuteEvents.Execute(pad, e, ExecuteEvents.pointerDownHandler); e.position += way * rt.width * .12f; ExecuteEvents.Execute(pad, e, ExecuteEvents.dragHandler); ExecuteEvents.Execute(pad, e, ExecuteEvents.pointerUpHandler); yield return null;
+        }
+
+        // the swipe that means this move, found by asking the board
+        static Vector2 SwipeFor(Move m) => new[] { Vector2.up, Vector2.down, Vector2.left, Vector2.right }.First(v => A.Board.FromSwipe(v) == m);
+        IEnumerator Solve(bool allSwiped)
+        {
+            foreach (char c in way[A.Def.id])
+            {
+                int n = A.State.Steps; if (c == '.') yield return Tap("wait"); else yield return Swipe(SwipeFor(c == 'U' ? Move.Up : c == 'D' ? Move.Down : c == 'L' ? Move.Left : Move.Right));
+                Must(A.State.Steps == n + 1, $"move {n + 1} ({c}) did nothing"); Covered(); yield return Beat(Board.StepTime * .6f);
+            }
+            Must(A.State.Status == Status.Win, "the solution doesn't win"); yield return Beat(2);
+        }
+        // stand in the road until something comes
+        IEnumerator GetHit()
+        {
+            for (int i = 0; i < 60 && A.State.Status == Status.Play; i++)
+            {
+                var L = A.Board.L; var red = Rules.Danger(L, A.State, 1); Move go = Move.Wait;
+                foreach (var m in new[] { Move.Up, Move.Down, Move.Left, Move.Right }) { var s = Rules.Step(L, A.State, m); if (s == null) continue; if (s.Status == Status.Crash) { go = m; break; } if (go == Move.Wait && L.LaneCells.Contains(s.Player) && !L.LaneCells.Contains(A.State.Player)) go = m; }
+                if (go == Move.Wait && !L.LaneCells.Contains(A.State.Player)) go = new[] { Move.Down, Move.Up, Move.Right, Move.Left }[UnityEngine.Random.Range(0, 4)];
+                if (go == Move.Wait) yield return Tap("wait"); else yield return Swipe(SwipeFor(go)); yield return Beat(Board.StepTime * 1.2f);
+            }
+            Must(A.State.Status == Status.Crash, "nothing hit us"); yield return Beat(1.4f);
+        }
+        // you, and every cell you could step to, must be on screen and clear of the buttons
+        void Covered()
+        {
+            var L = A.Board.L; if (A.State.Status != Status.Play) return;
+            foreach (var m in new[] { Move.Wait, Move.Up, Move.Down, Move.Left, Move.Right })
+            {
+                var s = Rules.Step(L, A.State, m); if (s == null) continue; var e = new PointerEventData(EventSystem.current) { position = A.Cam.WorldToScreenPoint(A.Board.At(s.Player.X, s.Player.Y, .1f)) }; var top = Under(e);
+                Must(top && top.GetComponent<SwipePad>(), $"cell {s.Player} is hidden by {(top ? top.name : "the edge of the screen")}");
+            }
+        }
+    }
+}
+#endif

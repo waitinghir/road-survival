@@ -1,0 +1,271 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using RoadLife.Core;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+
+namespace RoadLife.App
+{
+    // The whole app: which screen is showing, and the game being played. Buying is only pretend in this prototype.
+    public class App : MonoBehaviour
+    {
+        public static App I;
+        public static Rect? TestSafeArea; // 0..1, for the automatic play-through
+        public Camera Cam;
+        public Board Board { get; private set; }
+        public Sound Sound { get; private set; }
+        public GameState State { get; private set; }
+        public LevelData Def { get; private set; }
+        public string Page { get; private set; }
+
+        Level level; readonly List<GameState> past = new List<GameState>();
+        Canvas canvas; RectTransform root, page, sheet;
+        Text steps, lamp, toast; Image toastBox, goalBox, lightBox; Button undo;
+        float toastTime, endTime, aspect; bool ended; Vector2 frame; LevelData wanted; string plan = "year";
+        const string FailCar = "被撞了。紅色的地方，車子下一步就會到。", FailPram = "嬰兒車被撞了。推下馬路前，先看紅色到哪裡。", FailKids = "車子緊急煞住，差點撞到你們。整隊都要離開紅色的格子。";
+
+        void Awake()
+        {
+            I = this; Application.targetFrameRate = 60; Save.Load(); Library.Load();
+            Board = new GameObject("Board").AddComponent<Board>(); Sound = gameObject.AddComponent<Sound>();
+            var c = new GameObject("Canvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster)); c.layer = 5;
+            canvas = c.GetComponent<Canvas>(); canvas.renderMode = RenderMode.ScreenSpaceCamera; canvas.worldCamera = Cam; canvas.planeDistance = 1;
+            var s = c.GetComponent<CanvasScaler>(); s.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; s.referenceResolution = new Vector2(390, 760); s.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
+            if (!FindFirstObjectByType<EventSystem>()) new GameObject("Events", typeof(EventSystem), typeof(StandaloneInputModule));
+            root = Ui.Rect(c.transform, "root").Fill();
+        }
+        void Start() => Home();
+
+        // ---- the parts every page uses ----
+        void Open(string name)
+        {
+            Page = name; foreach (Transform t in root) Destroy(t.gameObject);
+            sheet = null; steps = null; lamp = null; undo = null; goalBox = null; toastBox = null;
+            page = Ui.Rect(root, name).Fill();
+        }
+        static Rect SafeArea => TestSafeArea ?? new Rect(Screen.safeArea.x / Screen.width, Screen.safeArea.y / Screen.height, Screen.safeArea.width / Screen.width, Screen.safeArea.height / Screen.height);
+        // keeps clear of the notch and the home bar
+        RectTransform Safe()
+        {
+            var r = Ui.Rect(page, "safe"); r.anchorMin = SafeArea.min; r.anchorMax = SafeArea.max; r.offsetMin = r.offsetMax = Vector2.zero; return r;
+        }
+        // a paper card along the bottom edge; returns the column to fill
+        Transform Card(Transform p)
+        {
+            var r = Ui.Panel(p, "card", Ui.Paper, 26).rectTransform;
+            r.anchorMin = Vector2.zero; r.anchorMax = new Vector2(1, 0); r.pivot = new Vector2(.5f, 0); r.anchoredPosition = new Vector2(0, -26); r.sizeDelta = Vector2.zero;
+            Ui.Flow(r, true, 11, new RectOffset(22, 22, 22, 26 + Mathf.RoundToInt(Mathf.Max(SafeArea.y * 844, 16))));
+            r.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize; return r;
+        }
+        Transform Sheet()
+        {
+            Close(); sheet = Ui.Rect(page, "sheet").Fill(); Ui.Panel(sheet, "dim", new Color(.13f, .11f, .1f, .42f)).rectTransform.Fill(); return Card(sheet);
+        }
+        void Close() { if (sheet) Destroy(sheet.gameObject); sheet = null; }
+        void Begin(LevelData d) { Def = d; level = new Level(d); State = Rules.Begin(level); past.Clear(); ended = false; endTime = 0; Board.Load(level, State); }
+        void Frame(float bottom, float top, bool glide = false) { frame = new Vector2(bottom, top); aspect = Cam.aspect; Board.Frame(Cam, bottom, top, !glide); }
+
+        // ---- home ----
+        public void Home()
+        {
+            var today = Library.DaysAgo(0); var d = Save.Data; Save.Write();
+            Open("home"); Begin(d.taught ? today : Library.Tutorial[1]); Frame(.44f, .8f);
+            var sky = Ui.Panel(page, "sky", Cam.backgroundColor, 0, false); sky.sprite = Ui.Fade; sky.rectTransform.anchorMin = new Vector2(0, .72f); sky.rectTransform.anchorMax = Vector2.one; sky.rectTransform.offsetMin = sky.rectTransform.offsetMax = Vector2.zero;
+            var t = Ui.Label(Safe(), "馬路求生記", 38, Ui.Ink, true, TextAnchor.MiddleCenter).rectTransform; t.anchorMin = new Vector2(0, 1); t.anchorMax = Vector2.one; t.offsetMin = new Vector2(0, -74); t.offsetMax = new Vector2(0, -14);
+            var c = Card(page);
+            if (!d.taught)
+            {
+                Ui.Label(c, "先看清楚，再走下一步", 24, Ui.Ink, true); Ui.Label(c, "你走一步，車子才走一步。花一分鐘學會怎麼走。", 16, Ui.Soft);
+                Ui.Button(c, "learn", "開始", () => Play(Library.Tutorial[0]), true, 58); Ui.Button(c, "skip", "我會玩了，跳過教學", () => { d.taught = true; Home(); }); return;
+            }
+            int best = d.Best(today.id); Ui.Label(c, Library.Today.ToString("M月d日") + "・今天的關卡", 14, Ui.Soft, true);
+            var row = Ui.Row(c, "title", 8); Ui.Label(row, today.name, 24, Ui.Ink, true).rectTransform.Size(-1, -1); if (best > 0) Ui.Stars(row, Rules.Stars(today, best), 22);
+            Ui.Label(c, best > 0 ? $"你的紀錄 {best} 步，最少 {today.par} 步" : $"最少 {today.par} 步可以走完，每天換一關", 16, Ui.Soft);
+            Ui.Button(c, "play", best > 0 ? "再挑戰一次" : "出發", () => Play(today), true, 58);
+            var more = Ui.Row(c, "more", 10); Ui.Button(more, "levels", "所有關卡", List); Ui.Button(more, "settings", "設定", Settings);
+        }
+
+        // ---- playing ----
+        public void Play(LevelData d)
+        {
+            if (!Library.Open(d)) { Paywall(d); return; }
+            bool lesson = Library.IsTutorial(d); Open("play"); Begin(d); Frame(lesson ? .17f : .4f, lesson ? .72f : .81f);
+            var pad = Ui.Panel(page, "pad", new Color(0, 0, 0, 0)); pad.rectTransform.Fill(); pad.gameObject.AddComponent<SwipePad>().Swiped = v => Act(Board.FromSwipe(v));
+            goalBox = Ui.Panel(page, "goal", Models.Goal, 13, false); goalBox.rectTransform.sizeDelta = new Vector2(d.goal.Length * 16 + 20, 26); Ui.Label(goalBox.transform, d.goal, 15, Color.white, true, TextAnchor.MiddleCenter).rectTransform.Fill();
+
+            var safe = Safe(); Ui.IconButton(safe, "menu", "menu", Ui.Paper, Menu).image.rectTransform.Pin(0, 1, 14, -8, 48, 48);
+            var box = Ui.Panel(safe, "steps", Ui.Paper, 16, false); box.rectTransform.Pin(1, 1, -14, -8, 148, 48); steps = Ui.Label(box.transform, "", 16, Ui.Ink, true, TextAnchor.MiddleCenter); steps.rectTransform.Fill();
+            if (d.light != null && d.light.g > 0) { lightBox = Ui.Panel(safe, "light", Ui.Paper, 16, false); lightBox.rectTransform.Pin(0, 1, 70, -8, 112, 48); lamp = Ui.Label(lightBox.transform, "", 15, Ui.Ink, true, TextAnchor.MiddleCenter); lamp.rectTransform.Fill(); }
+            undo = Ui.Button(safe, "undo", "復原", Undo); undo.image.color = Ui.Paper; undo.image.rectTransform.Pin(0, 0, 20, 12, 112, 58);
+            var w = Ui.Button(safe, "wait", "等一步", () => Act(Move.Wait), true).image.rectTransform; w.anchorMin = Vector2.zero; w.anchorMax = new Vector2(1, 0); w.offsetMin = new Vector2(144, 12); w.offsetMax = new Vector2(-20, 70);
+
+            toastBox = Ui.Panel(safe, "toast", Ui.Paper, 16, false); var r = toastBox.rectTransform; r.anchorMin = new Vector2(0, 1); r.anchorMax = Vector2.one; r.pivot = new Vector2(.5f, 1); r.sizeDelta = new Vector2(-28, 0); r.anchoredPosition = new Vector2(0, -66);
+            Ui.Flow(r, true, 0, new RectOffset(16, 16, 12, 13)); r.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize; toast = Ui.Label(r, "", 16, Ui.Ink); toastBox.gameObject.SetActive(false);
+            if (lesson) Say($"<b>{Array.IndexOf(Library.Tutorial, d) + 1}／{Library.Tutorial.Length}　{d.name}</b>\n{d.intro}", 1e9f); else Intro();
+            Hud();
+        }
+
+        void Intro()
+        {
+            var c = Sheet(); Ui.Label(c, Def.name, 24, Ui.Ink, true); Ui.Label(c, Def.intro, 16, Ui.Ink); var key = Ui.Row(c, "key", 6);
+            foreach (var (col, s) in new[] { (Models.You, "你"), (Models.Push, "推得動"), (Models.Red, "會撞到"), (Models.Goal, "終點") }) { var k = Ui.Row(key, "k", 6); Ui.Panel(k, "dot", col, 8, false).rectTransform.Size(16, 16); Ui.Label(k, s, 14, Ui.Soft); Ui.Rect(k, "gap").Size(6, 24); }
+            Ui.Button(c, "go", "出發", () => { Close(); Frame(.17f, .81f, true); }, true, 56);
+        }
+
+        public void Act(Move m)
+        {
+            if (Page != "play" || sheet || State.Status != Status.Play) return;
+            var n = Rules.Step(level, State, m); if (n == null) { Sound.Bump(); Board.Bump(m); Why(m); return; }
+            past.Add(State); Board.Play(State, n); State = n; ended = false; endTime = 0;
+            if (n.Pushed >= 0) Sound.Push(level.Pushables[n.Pushed].Kind == Kind.Stroller, past.Count(p => p.Pushed == n.Pushed)); else if (m == Move.Wait) Sound.Wait(); else Sound.Step();
+            Hud();
+        }
+        void Undo() { if (past.Count == 0) return; Sound.Back(); var s = past[past.Count - 1]; past.RemoveAt(past.Count - 1); Return(s); }
+        void Again() { past.Clear(); Return(Rules.Begin(level)); }
+        void Return(GameState s) { State = s; ended = false; endTime = 0; Close(); Board.Snap(s); Hud(); }
+
+        // why you can't go there, when it isn't obvious
+        void Why(Move m)
+        {
+            Cell to = State.Player + Rules.Delta(m), b = to + Rules.Delta(m); bool thing = State.Pushables.Exists(p => p.At == to); string s = "";
+            if (State.Kids.Contains(to)) s = "不能踩到小朋友";
+            else if (thing && State.Kids.Contains(b)) s = "後面有小朋友";
+            else if (thing && level.Tile(b) == '^') s = "台階上推不過去";
+            else if (thing && level.LaneCells.Contains(b)) s = "雜物不能推到馬路上";
+            else if (thing) s = "後面擋住了，推不動";
+            else if (level.IsParked(to)) s = "違停的車推不動";
+            else if (level.Tile(to) == 'G') s = "等大家都離開馬路";
+            if (s != "" && !Library.IsTutorial(Def)) Say(s, 1.8f);
+        }
+        void Say(string s, float secs) { toast.text = s; toastTime = secs; toastBox.gameObject.SetActive(true); }
+
+        void Hud()
+        {
+            steps.text = $"{State.Steps} 步　最少 {Def.par}"; undo.interactable = past.Count > 0; if (!lamp) return;
+            bool g = level.Green(State.Tick, 'v'); int n = 1; while (n < 99 && level.Green(State.Tick + n, 'v') == g) n++;
+            lamp.text = (g ? "可以走 " : "紅燈 ") + n; lightBox.color = Models.Hex(g ? "cfe6d2" : "f1cfc6");
+        }
+
+        void Menu()
+        {
+            if (sheet || State.Status != Status.Play) return;
+            var c = Sheet(); Ui.Label(c, Def.name, 24, Ui.Ink, true); var tip = Ui.Label(c, Def.tip.Replace("紅框", "紅色"), 16, Ui.Ink); tip.gameObject.SetActive(false);
+            Button t = null; t = Ui.Button(c, "tip", "看提示", () => { tip.gameObject.SetActive(true); t.gameObject.SetActive(false); });
+            var r = Ui.Row(c, "row", 10); Ui.Button(r, "again", "重來", Again); Ui.Button(r, "home", "回首頁", Home); Ui.Button(c, "back", "繼續走", Close, true, 56);
+        }
+
+        void Lost()
+        {
+            var c = Sheet(); Ui.Label(c, "差一點！", 26, Ui.Ink, true); Ui.Label(c, Board.Gentle(State) ? FailKids : State.Hit == Hit.Stroller ? FailPram : FailCar, 16, Ui.Ink);
+            Ui.Button(c, "back", "退回上一步", Undo, true, 56); var r = Ui.Row(c, "row", 10); Ui.Button(r, "again", "重來", Again); Ui.Button(r, "home", "回首頁", Home);
+        }
+        void Learned()
+        {
+            var next = Library.After(Def); var c = Sheet(); toastBox.gameObject.SetActive(false); Ui.Label(c, next != null ? "學會了！" : "可以上路了！", 26, Ui.Ink, true);
+            Ui.Label(c, next != null ? $"下一個：{next.name}" : "每天會有一個新關卡，最近三天的都能免費玩。", 16, Ui.Soft); if (next != null) { Ui.Button(c, "next", "繼續", () => Play(next), true, 56); return; }
+            Save.Data.taught = true; Save.Write(); Ui.Button(c, "next", "玩今天的關卡", () => Play(Library.DaysAgo(0)), true, 56); Ui.Button(c, "home", "回首頁", Home);
+        }
+        void Won()
+        {
+            int n = State.Steps, st = Rules.Stars(Def, n), old = Save.Data.Record(Def.id, n), left = n - Def.par; Save.Write(); var next = Library.After(Def); bool all = Save.Data.premium;
+            var c = Sheet(); Ui.Stars(c, st, 46); Ui.Label(c, $"平安到{Def.goal}！", 26, Ui.Ink, true, TextAnchor.MiddleCenter);
+            string s = $"用了 {n} 步，最少可以 {Def.par} 步。" + (left <= 0 ? "最短走法！" : left <= 2 ? $"只差 {left} 步！" : "") + (old > n ? $"\n比上次少 {old - n} 步" : ""); Ui.Label(c, s, 16, Ui.Ink, false, TextAnchor.MiddleCenter);
+            if (!string.IsNullOrEmpty(Def.fact)) { var f = Ui.Panel(c, "fact", Ui.Plain, 14, false).transform; Ui.Flow(f, true, 0, new RectOffset(14, 14, 11, 12)); Ui.Label(f, Def.fact, 14, Ui.Soft); }
+            if (next != null) Ui.Button(c, "next", "下一關：" + next.name, () => Play(next), true, 56); else Ui.Button(c, "more", all ? "選關卡" : "看更多關卡", List, true, 56);
+            var r = Ui.Row(c, "row", 8); Ui.Button(r, "again", "再走一次", Again); Text share = null;
+            share = Ui.Button(r, "share", "分享", () => { GUIUtility.systemCopyBuffer = $"馬路求生記「{Def.name}」\n{new string('★', st)}{new string('☆', 3 - st)} {n} 步（最少 {Def.par} 步）\n你要幾步？"; share.text = "已複製"; }).GetComponentInChildren<Text>();
+            Ui.Button(r, "home", "首頁", Home);
+        }
+
+        // ---- full pages with a list ----
+        Transform Paper(string name, string title, Action back)
+        {
+            Open(name); Ui.Panel(page, "paper", Ui.Paper).rectTransform.Fill(); var safe = Safe(); Ui.IconButton(safe, "back", "left", Ui.Plain, back).image.rectTransform.Pin(0, 1, 14, -8, 48, 48);
+            var t = Ui.Label(safe, title, 20, Ui.Ink, true, TextAnchor.MiddleCenter).rectTransform; t.anchorMin = new Vector2(0, 1); t.anchorMax = Vector2.one; t.offsetMin = new Vector2(70, -56); t.offsetMax = new Vector2(-70, -8);
+            var view = Ui.Panel(page, "view", new Color(0, 0, 0, 0)).rectTransform; view.Fill(0, 0, 0, 66); view.anchorMax = new Vector2(1, SafeArea.yMax); view.offsetMax = new Vector2(0, -66); view.gameObject.AddComponent<RectMask2D>();
+            var col = Ui.Rect(view, "col"); col.anchorMin = new Vector2(0, 1); col.anchorMax = Vector2.one; col.pivot = new Vector2(.5f, 1); col.sizeDelta = Vector2.zero;
+            Ui.Flow(col, true, 10, new RectOffset(18, 18, 6, 60)); col.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            var s = view.gameObject.AddComponent<ScrollRect>(); s.content = col; s.viewport = view; s.horizontal = false; s.scrollSensitivity = 30; return col;
+        }
+
+        void Entry(Transform col, LevelData d, string when)
+        {
+            bool open = Library.Open(d); int best = Save.Data.Best(d.id); var b = Ui.Button(col, "level-" + d.id, null, () => Play(d), false, 72); b.image.color = open ? Color.white : Ui.Plain;
+            var r = Ui.Row(b.transform, "row", 10, 14).Fill(); var t = Ui.Col(r, "texts", 2).Size(-1, -1); Ui.Label(t, when, 13, Ui.Soft); Ui.Label(t, d.name, 18, open ? Ui.Ink : Ui.Soft, true);
+            if (!open) Ui.Pic(r, "lock", Ui.Soft, 22);
+            else if (best > 0) { var e = Ui.Col(r, "best", 3).Size(76, -1); Ui.Stars(e, Rules.Stars(d, best), 20); Ui.Label(e, best + " 步", 13, Ui.Soft, false, TextAnchor.MiddleCenter); }
+            else Ui.Label(r, "還沒走過", 14, Ui.Soft, false, TextAnchor.MiddleRight).rectTransform.Size(76, -1);
+        }
+        public void List()
+        {
+            var c = Paper("list", "所有關卡", Home); bool all = Save.Data.premium;
+            void head(string s, string note) { Ui.Rect(c, "gap").Size(-1, 2); Ui.Label(c, s, 17, Ui.Ink, true); if (note != null) Ui.Label(c, note, 14, Ui.Soft); }
+            head("最近三天", all ? null : "免費玩，每天換一關"); for (int i = 0; i < Library.FreeDays; i++) Entry(c, Library.DaysAgo(i), Library.DayName(i));
+            if (!all) Ui.Button(c, "unlock", "解鎖全部關卡", () => Paywall(null), true, 56);
+            head("之前的關卡", null); for (int i = Library.FreeDays; i < Library.Daily.Length; i++) Entry(c, Library.DaysAgo(i), Library.DayName(i));
+            head("付費專屬", "帶著小朋友走更難的路"); foreach (var d in Library.Premium) Entry(c, d, "放學路隊特輯");
+            head("新手教學", null); var r = Ui.Row(c, "lessons", 8); foreach (var d in Library.Tutorial) Ui.Button(r, "lesson-" + d.id, d.name, () => Play(d));
+        }
+
+        public void Paywall(LevelData want)
+        {
+            wanted = want; var c = Paper("pay", "解鎖全部關卡", List); Ui.Label(c, want != null ? $"「{want.name}」要解鎖才能玩" : "想走多久，就走多久", 24, Ui.Ink, true);
+            foreach (var s in new[] { $"所有之前的關卡，現在有 {Library.Daily.Length} 關", $"付費專屬的「放學路隊特輯」，{Library.Premium.Length} 關", "之後每天的新關卡，錯過了也能補玩" }) { var r = Ui.Row(c, "good", 10); Ui.Pic(r, "star", Ui.Star, 18); Ui.Label(r, s, 16, Ui.Ink).rectTransform.Size(-1, -1); }
+            Ui.Rect(c, "gap").Size(-1, 4); var plans = new List<(string id, Image box)>(); void pick(string id) { plan = id; foreach (var p in plans) p.box.color = p.id == plan ? Models.Hex("f3dfa8") : Ui.Plain; }
+            foreach (var (id, name) in new[] { ("year", "一年"), ("month", "一個月") })
+            {
+                var b = Ui.Button(c, "plan-" + id, null, () => pick(id), false, 64); var r = Ui.Row(b.transform, "row", 8, 16).Fill();
+                Ui.Label(r, name, 18, Ui.Ink, true).rectTransform.Size(-1, -1); Ui.Label(r, "價格未定", 16, Ui.Soft, false, TextAnchor.MiddleRight).rectTransform.Size(100, 32); plans.Add((id, b.image));
+            }
+            pick(plan); Ui.Button(c, "buy", "模擬購買", () => { Save.Data.premium = true; Save.Write(); Sound.Unlock(); Thanks(); }, true, 58);
+            Ui.Label(c, "這是產品原型：不會真的收費，也不會連到 App Store。", 14, Ui.Soft, false, TextAnchor.MiddleCenter); Ui.Button(c, "later", "先不用", List);
+        }
+        void Thanks()
+        {
+            var c = Sheet(); var w = wanted; Ui.Label(c, "全部解鎖了！", 26, Ui.Ink, true); Ui.Label(c, "這是模擬購買，可以在設定裡取消。", 16, Ui.Soft);
+            Ui.Button(c, "go-on", w != null ? $"玩「{w.name}」" : "選關卡", () => { if (w != null) Play(w); else List(); }, true, 56);
+        }
+
+        public void Settings()
+        {
+            var c = Paper("settings", "設定", Home); var d = Save.Data; string sound() => d.muted ? "聲音：關" : "聲音：開"; Text t = null;
+            t = Ui.Button(c, "sound", sound(), () => { d.muted = !d.muted; t.text = sound(); Save.Write(); }).GetComponentInChildren<Text>(); Ui.Button(c, "lessons", "再看一次教學", () => Play(Library.Tutorial[0]));
+            Ui.Rect(c, "gap").Size(-1, 8); Ui.Label(c, "原型測試用", 17, Ui.Ink, true); Ui.Label(c, "正式版不會有這些按鈕。現在的日期：" + Library.Today.ToString("yyyy年M月d日"), 14, Ui.Soft);
+            Ui.Button(c, "tomorrow", "跳到明天", () => { d.dayShift++; Save.Write(); Settings(); }); if (d.dayShift != 0) Ui.Button(c, "today", "回到真正的今天", () => { d.dayShift = 0; Save.Write(); Settings(); });
+            Ui.Button(c, "premium", d.premium ? "取消模擬付費" : "直接解鎖全部", () => { d.premium = !d.premium; Save.Write(); Settings(); });
+            Ui.Button(c, "reset", "清除所有進度", () =>
+            {
+                var s = Sheet(); Ui.Label(s, "清除所有進度？", 24, Ui.Ink, true); Ui.Label(s, "每一關的紀錄和模擬付費都會刪掉，不能復原。", 16, Ui.Ink);
+                var r = Ui.Row(s, "row", 10); Ui.Button(r, "keep", "保留", Close, true, 56); Ui.Button(r, "wipe", "清除", () => { Save.Reset(); Home(); }, false, 56);
+            });
+        }
+
+        // ---- every frame ----
+        void Update()
+        {
+            if (Page == "play" && !sheet)
+            {
+                if (Input.GetKeyDown(KeyCode.UpArrow)) Act(Board.FromSwipe(Vector2.up)); else if (Input.GetKeyDown(KeyCode.DownArrow)) Act(Board.FromSwipe(Vector2.down));
+                else if (Input.GetKeyDown(KeyCode.LeftArrow)) Act(Board.FromSwipe(Vector2.left)); else if (Input.GetKeyDown(KeyCode.RightArrow)) Act(Board.FromSwipe(Vector2.right));
+                else if (Input.GetKeyDown(KeyCode.Space)) Act(Move.Wait); else if (Input.GetKeyDown(KeyCode.Z)) Undo(); else if (Input.GetKeyDown(KeyCode.R)) Again();
+            }
+            if (Page == "play" && State.Status != Status.Play && !Board.Moving)
+            {
+                bool won = State.Status == Status.Win, lesson = Library.IsTutorial(Def);
+                if (!ended) { ended = true; if (won) Sound.Win(lesson ? 3 : Rules.Stars(Def, State.Steps)); else Sound.Crash(); }
+                endTime += Time.deltaTime; if (!sheet && endTime > (won ? 1.5f : 1)) { if (!won) Lost(); else if (lesson) Learned(); else Won(); }
+            }
+            if (toastBox && toastBox.gameObject.activeSelf && (toastTime -= Time.deltaTime) < 0) toastBox.gameObject.SetActive(false);
+        }
+        void LateUpdate()
+        {
+            if (Mathf.Abs(Cam.aspect - aspect) > .001f) Frame(frame.x, frame.y); // the window changed shape
+            Board.MoveCamera(Cam); if (!goalBox) return;
+            var v = Cam.WorldToViewportPoint(Board.GoalTop); var size = ((RectTransform)canvas.transform).rect.size; var r = goalBox.rectTransform; float w = r.sizeDelta.x / 2 + 8;
+            r.anchorMin = r.anchorMax = Vector2.zero; r.anchoredPosition = new Vector2(Mathf.Clamp(v.x * size.x, w, size.x - w), v.y * size.y + 14 + Mathf.Sin(Time.time * 3) * 3); goalBox.gameObject.SetActive(!sheet && State.Status == Status.Play);
+        }
+        void OnApplicationPause(bool p) { if (p) Save.Write(); }
+    }
+}
