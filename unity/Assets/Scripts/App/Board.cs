@@ -10,19 +10,19 @@ namespace RoadLife.App
     public class Board : MonoBehaviour
     {
         class CarView { public Transform T; public int Lane, Seed; public float From, To, Speed, Moved = 9; public bool Leaving; }
-        class Bit { public Transform T; public Vector3 V, Spin; public float Life; }
+        class Bit { public Transform T; public Vector3 V, Spin; public float Life, Pull, Fall; }
 
         public const float StepTime = .2f;
         public const float Pavement = .16f; const int Beyond = 20, Behind = 8, Coming = 8; // how many cells of street to draw past the ends of the map, and how far away you see a car coming
         public Level L { get; private set; }
         public int Dir { get; private set; } = 1;
         Transform world, marks; Duckling you; Homecoming welcome; readonly List<Transform> things = new List<Transform>(), ropes = new List<Transform>(); readonly List<Duckling> kids = new List<Duckling>(); readonly List<Bounds> houses = new List<Bounds>();
-        float side = 1, face; Transform ring;
+        float side = 1, face; Transform ring, baby; Vector3 cot;
         readonly Dictionary<string, CarView> cars = new Dictionary<string, CarView>(); readonly Dictionary<int, int> seeds = new Dictionary<int, int>();
         readonly List<CarView> gone = new List<CarView>(); readonly List<Bit> bits = new List<Bit>(); readonly List<(Transform red, Transform green, char axis)> lamps = new List<(Transform, Transform, char)>();
         GameState was, now; float t = 1, bump = 1, after, rest; Move bumpWay; bool ended;
         public Vector3 GoalTop { get; private set; } Cell goal; Street street;
-        public Vector3 YouTop => you != null ? you.T.position + Vector3.up * 1.15f : Vector3.zero;
+        public Vector3 YouTop => you.T.position + Vector3.up * 1.2f;
 
         // ---- where things are ----
         public Vector3 At(float x, float y, float up = 0) => new Vector3(Dir * (y - (L.H - 1) / 2f), up, Dir * (x - (L.W - 1) / 2f));
@@ -43,13 +43,13 @@ namespace RoadLife.App
             var clock = System.Diagnostics.Stopwatch.StartNew(); if (world) Destroy(world.gameObject);
             L = level; seeds.Clear(); cars.Clear(); gone.Clear(); bits.Clear(); lamps.Clear(); things.Clear(); kids.Clear();
             for (int x = 0; x < L.W; x++) for (int y = 0; y < L.H; y++) if (L.Tiles[x, y] == 'G') goal = new Cell(x, y);
-            Dir = goal.X >= L.Start.X ? 1 : -1; ropes.Clear(); houses.Clear();
+            Dir = goal.X >= L.Start.X ? 1 : -1; ropes.Clear(); houses.Clear(); baby = null;
             side = Mathf.Abs(goal.Y - (L.H - 1) / 2f) < .6f ? 1 : Mathf.Sign(At(0, goal.Y).x); // the side with the shops
             world = Models.Group(transform, "level"); marks = Models.Group(world, "marks");
             var sun = FindFirstObjectByType<Light>(); if (sun) sun.transform.rotation = Quaternion.LookRotation(-new Vector3(-side * .62f, .72f, -.5f));
             street = new Street(this, world, side, houses, lamps); Goal(goal);
             foreach (var p in L.Parked) { var o = Models.Make(world, "scooter" + (p.At.X * 3 + p.At.Y * 5) % 8, false); o.localPosition = On(p.At); o.localRotation = Quaternion.Euler(0, Dir * 90 + (p.At.X * 37 + p.At.Y * 11) % 24 - 12, 0); }
-            foreach (var p in L.Pushables) things.Add(Models.Make(world, p.Kind == Kind.Stroller ? "stroller" : p.Kind == Kind.Sign ? "sign" : p.Kind == Kind.Bin ? "bin" : p.Kind == Kind.Cone ? "cone" : "plant"));
+            foreach (var p in L.Pushables) { var parts = new Dictionary<string, Transform>(); things.Add(Models.Make(world, p.Kind == Kind.Stroller ? "stroller" : p.Kind == Kind.Sign ? "sign" : p.Kind == Kind.Bin ? "bin" : p.Kind == Kind.Cone ? "cone" : "plant", true, parts)); if (parts.TryGetValue("baby", out var child)) { baby = child; cot = child.localPosition; } }
             foreach (var _ in L.Kids) { kids.Add(new Duckling(world, true, kids.Count + 1)); ropes.Add(Models.Make(world, "rope")); }
             you = new Duckling(world, false, 0); ring = Models.Mark(world, 5, Vector3.zero, 0, 1.3f);
             Snap(s); if (Sound.Testing) Debug.Log($"STREET {L.Data.id} built in {clock.ElapsedMilliseconds} ms");
@@ -60,11 +60,56 @@ namespace RoadLife.App
         {
             var from = new[] { new Cell(1, 0), new Cell(-1, 0), new Cell(0, 1), new Cell(0, -1) }.First(d => ".rZ^".IndexOf(L.Tile(c + d)) >= 0);
             Models.Mark(world, 6, On(c) + Vector3.up * .03f); bool metro = L.Data.goal == "捷運"; var home = Models.Make(world, metro ? "metro" : "home", false); home.localPosition = At(c.X - from.X * .5f, c.Y - from.Y * .5f); home.localRotation = Quaternion.Euler(0, Yaw(from.X, from.Y), 0);
-            var out_ = home.localRotation * Vector3.forward; bool atSide = Mathf.Abs(out_.x) > .5f;
-            // grandma steps out to the side where there is room for her
-            var right = home.localRotation * Vector3.right; int down = right.x * Dir > 0 ? 1 : -1; float to = (atSide ? right.z < 0 : c.Y + down > 0 && c.Y + down < L.H - 1) ? 1 : -1;
-            welcome = new Homecoming(home, metro, atSide ? new Vector3(to * .95f, 0, 1.4f) : L.H < 4 ? new Vector3(-.62f, 0, .75f) : new Vector3(to * .8f, 0, -.12f)); GoalTop = home.localPosition + home.localRotation * new Vector3(0, 1.75f, -.1f);
+            var out_ = home.localRotation * Vector3.forward; doorSide = Mathf.Abs(out_.x) > .5f ? -Mathf.Sign(out_.x) : 0; welcome = new Homecoming(home, metro); GoalTop = home.localPosition + home.localRotation * new Vector3(0, 1.75f, -.1f);
         }
+
+        // ---- home: where everybody stands, so that you see the baby, yourself and grandma, and nobody stands in the road ----
+        float doorSide; Vector3 meetYou, meetGran, middle; float turn, half;
+        Transform Pram { get { int i = L.Pushables.FindIndex(p => p.Kind == Kind.Stroller); return i < 0 ? null : things[i]; } }
+        bool Free(Vector3 p, float r)
+        {
+            foreach (int a in new[] { -1, 1 }) foreach (int b in new[] { -1, 1 })
+            {
+                var c = new Cell(Mathf.RoundToInt(Dir * (p.z + b * r) + (L.W - 1) / 2f), Mathf.RoundToInt(Dir * (p.x + a * r) + (L.H - 1) / 2f)); if (c.X < 0 || c.Y < 0 || c.X >= L.W || c.Y >= L.H) return false;
+                if (".G".IndexOf(L.Tiles[c.X, c.Y]) < 0 || L.IsParked(c) || now.Pushables.Exists(q => q.Kind != Kind.Stroller && q.At == c)) return false;
+            }
+            return true;
+        }
+        void Meet()
+        {
+            var me = On(now.Player); var pram = L.HasStroller ? On(now.Pushables.Find(p => p.Kind == Kind.Stroller).At) : (Vector3?)null; var heart = pram ?? me; bool gran = welcome.HasGran; var kin = now.Kids.Select(On).ToList();
+            var spots = new List<Vector3>(); for (float x = -1.6f; x < 1.7f; x += .16f) for (float z = -1.6f; z < 1.7f; z += .16f) { var p = heart + new Vector3(x, 0, z); if (Free(p, .22f) && kin.All(k => (k - p).magnitude > .55f)) spots.Add(p); }
+            var yous = spots.Where(p => (p - me).magnitude < 1.2f && (pram == null || (p - heart).magnitude > .7f)).Append(me).ToList(); var grans = gran ? spots.Where(p => (p - heart).magnitude > .7f).Append(welcome.Door).ToList() : new List<Vector3> { heart };
+            float best = 1e9f, basic = doorSide != 0 ? -doorSide * .55f : -side * .16f;
+            foreach (float da in new[] { 0, -.22f, .22f, -.44f, .44f, -.66f, .66f })
+            {
+                float a = basic + da, sin = Mathf.Sin(a), cos = Mathf.Cos(a);
+                // how much one hides of the other, seen from the camera
+                float over(Vector3 p, Vector3 q) { var d = q - p; float lat = Mathf.Abs(d.x * cos + d.z * sin), deep = Mathf.Abs(-d.x * sin + d.z * cos); return Mathf.Max(0, .82f - lat) * Mathf.Clamp01(2 - deep); }
+                // houses between somebody and the camera; signs and water tanks stick out above the roof
+                var seen = new Dictionary<Vector3, float>(); float veil(Vector3 p)
+                {
+                    if (seen.TryGetValue(p, out float v)) return v; var way = new Vector3(sin, .5f, -cos); for (float t = .4f; t < 7; t += .3f) { var q = p + Vector3.up * .45f + way * t; if (houses.Exists(b => q.x > b.min.x - .15f && q.x < b.max.x + .15f && q.z > b.min.z - .15f && q.z < b.max.z + .15f && q.y < b.max.y + .7f)) v += .5f; } return seen[p] = Mathf.Min(v, 3);
+                }
+                float family = veil(heart) * 3; foreach (var k in kin) family += veil(k);
+                foreach (var y in yous)
+                {
+                    float c1 = family + veil(y) * 2 + Mathf.Abs(da) * .5f + (y - me).magnitude * .35f + (pram != null ? over(y, heart) * 10 : 0); foreach (var k in kin) c1 += over(y, k) * 2; if (c1 >= best) continue;
+                    foreach (var g in grans)
+                    {
+                        if (gran && (g - y).magnitude < .72f) continue; float c = c1; if (gran) { c += veil(g) + Mathf.Abs((g - heart).magnitude - .85f) * .8f + (g - welcome.Door).magnitude * .15f + over(g, y) * 4 + (pram != null ? over(g, heart) * 8 : 0) + (g == welcome.Door ? .6f : 0); foreach (var k in kin) c += over(g, k) * 6; }
+                        if (c < best) { best = c; meetYou = y; meetGran = g; turn = a; }
+                    }
+                }
+            }
+            // the middle of the family as the camera sees it, and how wide it is
+            var all = new List<Vector3> { meetYou, heart }; if (gran) all.Add(meetGran); all.AddRange(kin); var across = new Vector3(Mathf.Cos(turn), 0, Mathf.Sin(turn)); var along = new Vector3(-across.z, 0, across.x); float x0 = all.Min(p => Vector3.Dot(p, across)), x1 = all.Max(p => Vector3.Dot(p, across)), z0 = all.Min(p => Vector3.Dot(p, along)), z1 = all.Max(p => Vector3.Dot(p, along));
+            middle = across * (x0 + x1) / 2 + along * (z0 + z1) / 2; half = (x1 - x0) / 2; Duckling.Viewer = 180 - turn * Mathf.Rad2Deg; welcome.Meet(meetGran, heart, Duckling.Viewer);
+        }
+        public bool Gran(out Vector3 top) { bool on = welcome.HasGran && ended && now.Status == Status.Win && after > 1 && after < 2.8f; top = on ? welcome.GranTop : default; return on; }
+        // what to name in the first steps: the pram, or else the nearest thing that can be pushed
+        public bool Thing(out Vector3 top) { var o = Pram; if (!o && things.Count > 0) o = things.OrderBy(k => (k.position - you.T.position).sqrMagnitude).First(); top = o ? o.position + Vector3.up * 1.05f : default; return o; }
+        public Vector3 YouFeet => you.T.position + new Vector3(0, 0, -.62f);
 
         // ---- states ----
         // where along its lane a car is; before the first cell and after the last it keeps going straight
@@ -91,7 +136,7 @@ namespace RoadLife.App
         {
             foreach (var c in cars.Values.Concat(gone)) Destroy(c.T.gameObject); cars.Clear(); gone.Clear(); foreach (var b in bits) Destroy(b.T.gameObject); bits.Clear();
             foreach (var k in CarsOf(s)) cars[k.Key] = NewCar(k.Value.lane, k.Value.at, k.Value.seed);
-            was = now = s; t = 1; bump = 1; after = 0; ended = false; shake = 0; welcome.Hide(); street.Cables.SetActive(true);
+            was = now = s; t = 1; bump = 1; after = 0; ended = false; shake = 0; Duckling.Viewer = 180; welcome.Hide(); street.Cables.SetActive(true);
             face = s.Steps == 0 ? 180 : Yaw(s.Facing); you.Snap(face); foreach (var d in kids) d.Snap(180);
             for (int i = 0; i < things.Count; i++) things[i].rotation = Quaternion.Euler(0, L.Pushables[i].Kind == Kind.Stroller ? Yaw(Dir > 0 ? Move.Right : Move.Left) : 180, 0);
             Marks(); Place(0);
@@ -104,6 +149,7 @@ namespace RoadLife.App
             var next = CarsOf(to);
             foreach (var k in next) { if (!cars.TryGetValue(k.Key, out var c)) cars[k.Key] = c = NewCar(k.Value.lane, k.Value.at - L.Lanes[k.Value.lane].Speed, k.Value.seed); c.To = k.Value.at; if (c.To > c.From) c.Moved = 0; }
             foreach (var k in cars.Keys.Where(k => !next.ContainsKey(k)).ToList()) { var c = cars[k]; cars.Remove(k); if (k[0] == 'g') { Destroy(c.T.gameObject); continue; } c.Leaving = true; c.Speed = L.Lanes[c.Lane].Speed / StepTime * .8f; gone.Add(c); }
+            if (to.Pushed >= 0) { var d = Rules.Delta(to.Facing); Burst(Bang.Dust, On(from.Pushables[to.Pushed].At) - (At(d.X, d.Y) - At(0, 0)) * .4f + Vector3.up * .06f, 5); }
             if (to.Pushed >= 0 && L.Pushables[to.Pushed].Kind == Kind.Stroller) things[to.Pushed].rotation = Quaternion.Euler(0, Yaw(to.Facing), 0);
             if (to.Status == Status.Crash && Gentle(to)) Brake(to); if (to.Status == Status.Play) Shave(); else Passed = 0;
             Marks();
@@ -174,21 +220,23 @@ namespace RoadLife.App
         void Place(float dt)
         {
             float c01 = Mathf.Clamp01(t), k = 1 - Mathf.Pow(1 - c01, 3), won = ended && now.Status == Status.Win ? Mathf.Max(after, .001f) : -1, hit = ended && now.Status == Status.Crash ? after : -1; bool play = now.Status == Status.Play, still = t >= 1 && bump >= 1;
+            float away = won > 0 ? won * won * 3 : 0; int cells = (int)away; // the street empties while you say hello
             foreach (var c in cars.Values)
             {
+                if (away > .3f) { int n = Mathf.FloorToInt((away - cells) * 6); Clay(c, LanePos(L.Lanes[c.Lane], c.To + cells + Go[Mathf.Min(n, 3)], out float turned), turned, n); c.T.gameObject.SetActive(c.To + cells < L.Lanes[c.Lane].Cells.Length + Beyond - 2); continue; }
                 c.Moved += dt; int pose = Mathf.FloorToInt(c.Moved / Pose_ + .01f); float go = c.To > c.From && t < 1 ? Go[Mathf.Min(pose, 3)] : 1; Clay(c, LanePos(L.Lanes[c.Lane], c.From + (c.To - c.From) * go, out float yaw), yaw, pose);
             }
             rest = still ? rest + dt : 0; bool bored = rest > 4.5f && play; var danger = still && play ? Rules.Danger(L, now, 1) : null; bool red(Cell c) => danger != null && danger.TryGetValue(c, out int n) && n == 1;
             int pram = L.Pushables.FindIndex(p => p.Kind == Kind.Stroller); bool risk = red(now.Player) || pram >= 0 && red(now.Pushables[pram].At) || now.Kids.Any(red); Risk = risk && still && play;
             var ahead = Rules.Delta(now.Facing); bool hold = now.Steps > 0 && pram >= 0 && now.Pushables[pram].At == now.Player + ahead;
-            Vector3 at = Vector3.Lerp(On(was.Player), On(now.Player), k); if (bump < 1) { var d = Rules.Delta(bumpWay); at += (At(d.X, d.Y) - At(0, 0)) * (Mathf.Sin(bump * Mathf.PI) * .13f); }
-            float yawNow = won > 0 || bored || now.Steps == 0 && still && rest > 0 && bump >= 1 && face == 180 ? 180 : face, look = still && play && !bored && now.Steps > 0 ? Traffic(at, you.Face, out _) : 0;
+            Vector3 at = Vector3.Lerp(On(was.Player), On(now.Player), k); if (bump < 1) { var d = Rules.Delta(bumpWay); at += (At(d.X, d.Y) - At(0, 0)) * (Mathf.Sin(bump * Mathf.PI) * .13f); } if (won > 0) at = Vector3.Lerp(at, meetYou, Mathf.SmoothStep(0, 1, won * 3));
+            float yawNow = won > 0 ? Duckling.Viewer : bored || now.Steps == 0 && still && rest > 0 && bump >= 1 && face == 180 ? 180 : face, look = still && play && !bored && now.Steps > 0 ? Traffic(at, you.Face, out _) : 0;
             bool gentle = Gentle(now);
             you.Pose(new Duckling.Act { At = at, Yaw = yawNow, LookAt = look, Step = t, Won = won, Hit = hit, Dt = dt, Moved = was.Player != now.Player, Pushing = now.Pushed >= 0, Hold = hold, Risk = risk && still || hit >= 0 && gentle, Bored = bored });
             ring.gameObject.SetActive(won <= 0 && hit < 0); ring.localPosition = at + Vector3.up * .028f;
             var front = at; for (int i = 0; i < kids.Count; i++)
             {
-                var p = Vector3.Lerp(On(was.Kids[i]), On(now.Kids[i]), k); var to = front - p; float yaw = won > 0 || bored || now.Steps == 0 && still ? 180 : to.sqrMagnitude > .01f ? Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg : kids[i].Face;
+                var p = Vector3.Lerp(On(was.Kids[i]), On(now.Kids[i]), k); var to = front - p; float yaw = won > 0 ? Duckling.Viewer : bored || now.Steps == 0 && still ? 180 : to.sqrMagnitude > .01f ? Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg : kids[i].Face;
                 kids[i].Pose(new Duckling.Act { At = p, Yaw = yaw, Step = t, Won = won, Hit = hit, Dt = dt, Moved = was.Kids[i] != now.Kids[i], Risk = red(now.Kids[i]) || hit >= 0 && gentle, Bored = bored, HoldsRope = true });
                 ropes[i].gameObject.SetActive(won <= 0); Vector3 a = kids[i].T.localPosition + Vector3.up * .3f, b = (i == 0 ? you.T : kids[i - 1].T).localPosition + Vector3.up * (i == 0 ? .42f : .3f); ropes[i].localPosition = a; if ((b - a).sqrMagnitude > .001f) ropes[i].localRotation = Quaternion.LookRotation(b - a); ropes[i].localScale = new Vector3(1, 1, (b - a).magnitude); front = p;
             }
@@ -198,6 +246,8 @@ namespace RoadLife.App
                 bool on = now.Pushed == i && t < 1; Vector3 a = On(was.Pushables[i].At), b = On(now.Pushables[i].At), p = Vector3.LerpUnclamped(a, b, on ? back : 1); p.y = Mathf.Lerp(a.y, b.y, on ? c01 * 1.3f : 1);
                 if (still && play && Mathf.Abs(now.Pushables[i].At.X - now.Player.X) + Mathf.Abs(now.Pushables[i].At.Y - now.Player.Y) == 1) p.y += Mathf.Abs(Mathf.Sin(Time.time * 5)) * .045f; // next to you: it can be pushed
                 things[i].localPosition = p; things[i].GetChild(0).localRotation = Quaternion.Euler(on ? Mathf.Sin(c01 * Mathf.PI * 3) * (1 - c01) * 7 : 0, 0, 0);
+                if (i != pram || !baby) continue; if (won > 0) things[i].localRotation = Quaternion.Euler(9 * Mathf.Clamp01(won * 3), 0, 0) * Quaternion.Euler(0, Mathf.LerpAngle(Yaw(now.Facing), Duckling.Viewer, Mathf.SmoothStep(0, 1, won * 3)), 0);
+                baby.localPosition = cot + Vector3.up * (Mathf.Sin(Time.time * 2.2f) * .012f + (won > 0 ? Mathf.Abs(Mathf.Sin(won * 8)) * .06f : 0)); baby.localRotation = Quaternion.Euler(on ? -Mathf.Sin(Mathf.PI * c01) * 18 : 0, 0, 0); // thrown back by a push
             }
             foreach (var g in lamps) { bool green = L.Green(now.Tick, g.axis); g.green.localScale = Vector3.one * (green ? 1 : .3f); g.red.localScale = Vector3.one * (green ? .3f : 1); }
             if (won > 0) welcome.Pose(won);
@@ -215,14 +265,21 @@ namespace RoadLife.App
             if (t < 1) { t += dt / StepTime; if (t >= 1) foreach (var c in cars.Values) c.From = c.To; } if (bump < 1) bump += dt / .18f;
             Place(dt);
             for (int i = gone.Count - 1; i >= 0; i--) { var c = gone[i]; c.From += c.Speed * dt; if (c.From > L.Lanes[c.Lane].Cells.Length + Beyond - 2) { Destroy(c.T.gameObject); gone.RemoveAt(i); continue; } int cell = Mathf.FloorToInt(c.From), pose = Mathf.FloorToInt((c.From - cell) * 6); Clay(c, LanePos(L.Lanes[c.Lane], cell + Go[Mathf.Min(pose, 3)], out float yaw), yaw, pose); }
-            if (t >= 1 && now.Status != Status.Play) { if (!ended) { ended = true; if (now.Status == Status.Crash) shake = .16f; else Confetti(); } after += dt; }
-            for (int i = bits.Count - 1; i >= 0; i--) { var b = bits[i]; b.Life -= dt; if (b.Life < 0) { Destroy(b.T.gameObject); bits.RemoveAt(i); continue; } b.V.y = Mathf.Max(b.V.y - 6 * dt, -1.1f); b.T.localPosition += b.V * dt; b.T.Rotate(b.Spin * dt); }
+            if (t >= 1 && now.Status != Status.Play) { if (!ended) { ended = true; if (now.Status == Status.Crash) { shake = .16f; if (!Gentle(now)) Burst(Bang.Star, (now.Hit == Hit.Stroller && Pram ? Pram : you.T).position + Vector3.up * .6f, 14); } else { Meet(); party = 0; } }
+                after += dt; if (now.Status == Status.Win && (party == 0 && after > .55f || party == 1 && after > 1.5f)) { party++; foreach (float s in new[] { -.55f, .55f }) Burst(Bang.Paper, welcome.Door + new Vector3(doorSide == 0 ? s : 0, .5f, doorSide == 0 ? -.3f : s), 22); }
+            }
+            for (int i = bits.Count - 1; i >= 0; i--) { var b = bits[i]; b.Life -= dt; if (b.Life < 0) { Destroy(b.T.gameObject); bits.RemoveAt(i); continue; } b.V.y = Mathf.Max(b.V.y - b.Pull * dt, b.Fall); var q = b.T.localPosition + b.V * dt; q.y = Mathf.Max(q.y, .04f); b.T.localPosition = q; b.T.localScale = Vector3.one * Mathf.Clamp01(b.Life / .2f); b.T.Rotate(b.Spin * dt); }
         }
 
-        void Confetti()
+        enum Bang { Paper, Star, Dust } int party;
+        static readonly Color[][] Colors = { new[] { Models.You, Models.Cream, Models.Hex("d98a6a"), Models.Goal, Models.Push }, new[] { Models.Hex("ffd25a"), Color.white, Models.Hex("ff8a5c") }, new[] { Models.Hex("d8cfbb"), Models.Hex("c4bba8") } };
+        void Burst(Bang kind, Vector3 at, int n)
         {
-            var c = new[] { Models.You, Models.Cream, Models.Hex("d98a6a"), Models.Goal, Models.Push };
-            for (int i = 0; i < 46; i++) { float a = Random.value * 6.28f, s = .5f + Random.value * 1.3f; var o = new Models.Kit().Box(c[i % 5], Vector3.zero, new Vector3(.1f, .02f, .07f)).Build(world, "paper", "Moving"); o.localPosition = you.T.localPosition + Vector3.up; bits.Add(new Bit { T = o, V = new Vector3(Mathf.Cos(a) * s, 3 + Random.value * 2, Mathf.Sin(a) * s), Spin = Random.insideUnitSphere * 500, Life = 1.6f + Random.value }); }
+            var c = Colors[(int)kind]; for (int i = 0; i < n; i++)
+            {
+                float a = Random.value * 6.28f, s = kind == Bang.Dust ? .7f : .6f + Random.value * 1.4f; var o = new Models.Kit().Box(c[i % c.Length], Vector3.zero, kind == Bang.Paper ? new Vector3(.1f, .02f, .07f) : Vector3.one * (kind == Bang.Dust ? .07f : .1f)).Build(world, "bit", "Moving", kind != Bang.Dust); o.localPosition = at;
+                bits.Add(new Bit { T = o, V = new Vector3(Mathf.Cos(a) * s, kind == Bang.Dust ? .7f : 3 + Random.value * 2, Mathf.Sin(a) * s), Spin = Random.insideUnitSphere * 500, Life = kind == Bang.Paper ? 2 + Random.value : kind == Bang.Star ? .8f : .4f, Pull = kind == Bang.Paper ? 5 : kind == Bang.Star ? 8 : 1, Fall = kind == Bang.Paper ? -.9f : -9 });
+            }
         }
 
         // ---- camera: low behind you, as if you looked at a small model. It goes along when you walk. Same numbers as fit() and camGoal() in game/template3d.html ----
@@ -260,8 +317,8 @@ namespace RoadLife.App
         // you made it: come close, down to where the family stands
         public void FrameHome(Camera cam, float bottom, float top)
         {
-            Vector3 keepP = cam.transform.position; Quaternion keepR = cam.transform.rotation; street.Cables.SetActive(false); atHome = true; var me = (On(goal) + On(now.Player)) / 2;
-            goalShot = new Shot { R = Small, D = Mathf.Max(9.5f, 1.55f / (Mathf.Tan(Lens * Mathf.Deg2Rad / 2) * cam.aspect)), Pitch = .66f, Turn = -side * .1f, Look = new Vector2(me.x, me.z), Tilt = -5 };
+            Vector3 keepP = cam.transform.position; Quaternion keepR = cam.transform.rotation; street.Cables.SetActive(false); atHome = true; Meet(); var me = middle;
+            goalShot = new Shot { R = Small, D = Mathf.Clamp((half + .85f) / (Mathf.Tan(Lens * Mathf.Deg2Rad / 2) * cam.aspect), 9.5f, 17), Pitch = .6f, Turn = turn, Look = new Vector2(me.x, me.z), Tilt = -5 };
             while (goalShot.Tilt < 18 && Height(cam, goalShot, me + Vector3.up * .55f) < (bottom + top) / 2) goalShot.Tilt += .5f;
             goalShot.Hy = Horizon(cam, goalShot); cam.transform.SetPositionAndRotation(keepP, keepR);
         }
@@ -272,6 +329,12 @@ namespace RoadLife.App
             Pose(cam, shot); cam.transform.position += new Vector3(Mathf.Sin(Time.time * 71), Mathf.Sin(Time.time * 93), 0) * shake;
             Shader.SetGlobalVector("_Ball", new Vector4(shot.Look.x, shot.Look.y, shot.R, 0)); Shader.SetGlobalFloat("_Hy", shot.Hy); Shader.SetGlobalFloat("_Focus", shot.D);
             cam.cullingMatrix = Matrix4x4.Perspective(75, Mathf.Max(1, cam.aspect * 1.6f), .3f, 90) * cam.worldToCameraMatrix; // the ball brings things into view that would be outside it on a flat street
+        }
+        // for the Tour: does a house stand between the family and the camera?
+        public bool Veiled()
+        {
+            var eye = Eye(goalShot); var all = new List<Vector3> { meetYou, Pram ? Pram.position : meetYou }; if (welcome.HasGran) all.Add(meetGran);
+            return all.Any(p => { var a = Wrap(p + Vector3.up * .55f, goalShot); for (int i = 1; i < 60; i++) { var u = Unwrap(Vector3.Lerp(a, eye, i / 60f * .7f), goalShot); if (houses.Any(b => b.Contains(u))) return true; } return false; });
         }
         // for the Tour: cells within three steps of you that a house hides from the camera
         public List<Cell> Hidden()

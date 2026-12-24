@@ -25,7 +25,7 @@ namespace RoadLife.App
             Save.Key = Key; PlayerPrefs.DeleteKey(Key); App.TestSafeArea = Rect.MinMaxRect(0, .04f, 1, .93f);
             Application.runInBackground = true; new GameObject("Tour").AddComponent<Tour>();
         }
-        static App A => App.I;
+        static App A => App.I; static bool Meeting => !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("ROAD_MEET")); // ROAD_MEET=1: also a picture of every homecoming
 
         void OnEnable() => Application.logMessageReceived += Log;
         void Log(string s, string stack, LogType t) { if (t != LogType.Log && t != LogType.Warning) Stop($"{t}: {s}\n{stack}"); }
@@ -117,7 +117,7 @@ namespace RoadLife.App
                 int n = A.State.Steps; if (c == '.') yield return Tap("wait"); else yield return Swipe(SwipeFor(c == 'U' ? Move.Up : c == 'D' ? Move.Down : c == 'L' ? Move.Left : Move.Right));
                 Must(A.State.Steps == n + 1, $"move {n + 1} ({c}) did nothing"); Covered(); yield return Beat(Board.StepTime * .6f);
             }
-            if (!toEnd) yield break; Must(A.State.Status == Status.Win, "the solution doesn't win"); yield return Beat(2);
+            if (!toEnd) yield break; Must(A.State.Status == Status.Win, "the solution doesn't win"); if (Meeting) { yield return Beat(2.2f); Must(!A.Board.Veiled(), "a house hides the family"); yield return Shot("meet-" + A.Def.id, 0); yield return Beat(1.8f); } else { yield return Beat(1); Must(!A.Board.Veiled(), "a house hides the family"); yield return Beat(3); }
         }
         // stand in the road until something comes
         IEnumerator GetHit()
@@ -129,7 +129,7 @@ namespace RoadLife.App
                 if (go == Move.Wait && !L.LaneCells.Contains(A.State.Player)) go = new[] { Move.Down, Move.Up, Move.Right, Move.Left }[UnityEngine.Random.Range(0, 4)];
                 if (go == Move.Wait) yield return Tap("wait"); else yield return Swipe(SwipeFor(go)); yield return Beat(Board.StepTime * 1.2f);
             }
-            Must(A.State.Status == Status.Crash, "nothing hit us"); yield return Beat(1.4f);
+            Must(A.State.Status == Status.Crash, "nothing hit us"); yield return Beat(.3f); if (Meeting) yield return Shot("bang", 0); yield return Beat(1.7f);
         }
         // you, and every cell you could step to, must be on screen and clear of the buttons
         void Covered()

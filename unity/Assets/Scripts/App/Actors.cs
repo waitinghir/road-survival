@@ -7,6 +7,7 @@ namespace RoadLife.App
     public class Duckling
     {
         public readonly Transform T; readonly Dictionary<string, Transform> p = new Dictionary<string, Transform>(); readonly bool kid; readonly int no;
+        public static float Viewer = 180; // the way to the camera
         public float Face, Scare = 9; float look, lean, reach, fear;
         public Duckling(Transform world, bool kid, int no) { this.kid = kid; this.no = no; T = Models.Make(world, kid ? "kid" : "you", true, p); p["happy"].gameObject.SetActive(false); }
 
@@ -28,7 +29,7 @@ namespace RoadLife.App
             T.localPosition = at; T.localRotation = Quaternion.Euler(kid ? 8 : 14, 0, 0) * Quaternion.Euler(0, Face, 0); // leans back a little, so the face shows from above
             float roll = going ? Mathf.Sin(k * Mathf.PI * (a.Pushing ? 4 : 2)) * (a.Pushing ? .05f : .1f) : Mathf.Sin(step * 2) * .025f, squash = 1 + Mathf.Sin(step * 3.4f) * .02f - (going && k > .7f ? Mathf.Sin((k - .7f) / .3f * Mathf.PI) * .12f : 0);
             p["body"].localRotation = Turn(lean, 0, -roll); p["body"].localScale = new Vector3(1 / Mathf.Sqrt(squash), squash, 1 / Mathf.Sqrt(squash));
-            float toYou = Mathf.SmoothStep(0, 1, (Mathf.Cos((Face + look - 180) * Mathf.Deg2Rad) + .5f) / 1.3f); p["head"].localRotation = Quaternion.Euler(0, look, 0) * Turn(-.38f * toYou - lean * .55f, 0, 0);
+            float toYou = Mathf.SmoothStep(0, 1, (Mathf.Cos((Face + look - Viewer) * Mathf.Deg2Rad) + .5f) / 1.3f); p["head"].localRotation = Quaternion.Euler(0, look, 0) * Turn(-.38f * toYou - lean * .55f, 0, 0);
 
             float stride = going ? Mathf.Sin(k * Mathf.PI * (a.Pushing || kid ? 4 : 2)) * .8f : 0; p["leg0"].localRotation = Turn(stride - lean, 0, 0); p["leg1"].localRotation = Turn(-stride - lean, 0, 0);
             for (int i = 0; i < 2; i++)
@@ -46,22 +47,28 @@ namespace RoadLife.App
     // the green front door, and grandma who comes out of it
     public class Homecoming
     {
-        readonly Transform home, gran; readonly Transform[] doors = new Transform[2]; readonly Dictionary<string, Transform> p = new Dictionary<string, Transform>(); readonly Vector3 spot;
-        // spot: where grandma waits for you, seen from the door
-        public Homecoming(Transform home, bool metro, Vector3 spot)
+        readonly Transform home, gran; readonly Transform[] doors = new Transform[2]; readonly Dictionary<string, Transform> p = new Dictionary<string, Transform>();
+        Vector3 spot, baby; float viewer = 180; bool right;
+        public bool HasGran => gran; public Vector3 GranTop => gran.position + Vector3.up * 1.25f;
+        public Homecoming(Transform home, bool metro)
         {
-            this.home = home; this.spot = spot; if (metro) return;
+            this.home = home; if (metro) return;
             for (int i = 0; i < 2; i++) { float s = i == 0 ? -1 : 1; doors[i] = Models.Make(home, "door" + i, false); doors[i].localPosition = new Vector3(-s * .268f, 0, -.42f); }
-            gran = Models.Make(home, "gran", true, p); gran.localScale = Vector3.one * 1.0f; Hide();
+            gran = Models.Make(home, "gran", true, p); Hide();
         }
+        public Vector3 Door => home.TransformPoint(new Vector3(0, Board.Pavement, .05f));
+        // spot: where grandma waits; baby: whom she bends down to; viewer: the way to the camera
+        public void Meet(Vector3 spot, Vector3 baby, float viewer) { this.spot = spot; this.baby = baby; this.viewer = viewer; right = Vector3.Dot(Quaternion.Euler(0, viewer, 0) * Vector3.right, spot - baby) > 0; }
         public void Hide() { if (!gran) return; gran.gameObject.SetActive(false); foreach (var d in doors) d.localRotation = Quaternion.identity; }
         public void Pose(float w)
         {
-            if (!gran) return; float o = Mathf.SmoothStep(0, 1, (w - .1f) / .4f), a = Mathf.Clamp01((w - .35f) / .3f), b = Mathf.SmoothStep(0, 1, (w - .6f) / .5f); bool walk = w > .35f && w < 1.1f, wave = w > 1.05f;
+            if (!gran) return; float ease(float at, float secs) => Mathf.SmoothStep(0, 1, (w - at) / secs); float o = ease(.1f, .4f), a = Mathf.Clamp01((w - .35f) / .3f), b = ease(.6f, .5f), bend = ease(2.1f, .4f); bool walk = w > .35f && w < 1.1f, wave = w > 1.05f;
             for (int i = 0; i < 2; i++) doors[i].localRotation = Quaternion.Euler(0, (i == 0 ? 1 : -1) * o * 110, 0);
-            gran.gameObject.SetActive(w > .35f); float hop = walk ? Mathf.Abs(Mathf.Sin(w * 15)) * .06f : wave ? Mathf.Abs(Mathf.Sin(w * 7)) * .035f : 0;
-            gran.localPosition = new Vector3(spot.x * b, Board.Pavement + hop, Mathf.Lerp(Mathf.Lerp(-.8f, -.2f, a), spot.z, b)); gran.rotation = Quaternion.Slerp(home.rotation, Quaternion.Euler(12, 180, 0), b); p["body"].localRotation = Quaternion.Euler(0, 0, walk ? Mathf.Sin(w * 15) * 4.5f : 0);
-            for (int i = 0; i < 2; i++) { float s = i == 0 ? 1 : -1, z = Mathf.Lerp(.3f, i == 0 ? 2.45f + Mathf.Sin(w * 13) * .35f : 1.1f + Mathf.Sin(w * 6) * .1f, wave ? Mathf.SmoothStep(0, 1, (w - 1.05f) / .2f) : 0); p["arm" + i].localRotation = Quaternion.Euler(0, 0, s * z * Mathf.Rad2Deg); }
+            gran.gameObject.SetActive(w > .35f); float hop = walk ? Mathf.Abs(Mathf.Sin(w * 15)) * .06f : wave ? Mathf.Abs(Mathf.Sin(w * 7)) * .035f * (1 - bend) : 0; var to = baby - spot;
+            gran.position = Vector3.Lerp(home.TransformPoint(new Vector3(0, Board.Pavement, Mathf.Lerp(-.8f, -.2f, a))), spot, b) + Vector3.up * hop;
+            float yaw = Mathf.LerpAngle(home.eulerAngles.y, viewer, b); yaw = Mathf.LerpAngle(yaw, Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg, bend * .45f); gran.rotation = Quaternion.Euler(12 * b, 0, 0) * Quaternion.Euler(0, yaw, 0);
+            p["body"].localRotation = Quaternion.Euler(bend * 15, 0, walk ? Mathf.Sin(w * 15) * 4.5f : 0);
+            for (int i = 0; i < 2; i++) { float s = i == 0 ? 1 : -1, z = Mathf.Lerp(.3f, (i == 0) == right ? 2.45f + Mathf.Sin(w * 13) * .35f : 1.1f + Mathf.Sin(w * 6) * .1f, wave ? ease(1.05f, .2f) * (1 - bend * .6f) : 0); p["arm" + i].localRotation = Quaternion.Euler(-28 * bend, 0, s * z * Mathf.Rad2Deg); }
         }
     }
 }

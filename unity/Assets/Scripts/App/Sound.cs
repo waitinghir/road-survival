@@ -62,6 +62,7 @@ namespace RoadLife.App
             r["hello"] = () => new Synth(.9f, 1.8f).Voice(520, 760, .13f, W.Triangle, .08f, up: .02f, wob: 12, wobHz: 11, echo: .3f).Voice(800, 560, .24f, W.Triangle, .08f, .15f, .02f, wob: 14, wobHz: 11, echo: .3f);
             r["giggle"] = () => { var s = new Synth(1.1f, 2.8f); for (int i = 0; i < 4; i++) s.Voice(1080 + i * 60, 1420 + i * 40, .07f, W.Triangle, .045f, i * .105f, .015f, echo: .3f); return s; };
             r["paper"] = () => { var s = new Synth(.8f, 1.35f); for (int i = 0; i < 2; i++) s.Voice(320, 90, .09f, W.Triangle, .22f, i * .12f).Air(2400, 700, .16f, .22f, i * .12f); return s; };
+            for (int i = 0; i < 3; i++) { int k = i; r["star" + k] = () => Box(Box(new Synth(1.8f, 1), new[] { 72, 76, 79 }[k], 0, .16f, 1.3f), new[] { 84, 88, 91 }[k], .05f, .07f, 1.2f).Air(5200, 7800, .16f, .035f, up: .03f); }
             r["unlock"] = () => { var s = new Synth(2, 0.8f); for (int i = 0; i < 4; i++) Box(s, new[] { 72, 76, 79, 84 }[i], i * .09f, .12f); return s; };
             // the whole tune. A better walk gets a fuller band
             for (int i = 1; i < 4; i++)
@@ -106,6 +107,7 @@ namespace RoadLife.App
         public void Crash(bool gentle, float pan) => Say(gentle ? "brake" : "crash", 1, pan * .6f);
         public void Lose() => Say("lose");
         public void Win(int stars, bool metro, bool child) { Say(metro ? "chime" : "door"); Say("win" + stars, 1, 0, .3f); Say("paper", 1, 0, .55f); if (!metro) Say("hello", 1, .3f, .95f); if (child) Say("giggle", 1, 0, 1.75f); }
+        public void Star(int i) => Say("star" + i);
         public void Unlock() => Say("unlock");
 
         // what the street sounds like when nothing happens. x: where the train is along its bridge, 0 straight ahead

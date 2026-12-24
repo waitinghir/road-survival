@@ -137,6 +137,26 @@ namespace RoadLife.App
             var r = Row(p, "stars", size * .16f); r.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleCenter;
             for (int i = 0; i < 3; i++) Pic(r, "star", i < n ? Star : Line, size);
         }
+        // a few big words with a thick edge, a little askew, that jump out at you
+        public static RectTransform Shout(Transform p, string s, Color edge)
+        {
+            var r = Rect(p, "shout"); r.anchorMin = r.anchorMax = new Vector2(.5f, .8f); r.sizeDelta = new Vector2(380, 90); r.localRotation = Quaternion.Euler(0, 0, 5);
+            for (int i = 0; i <= 20; i++) { float a = i * Mathf.PI / 10; var t = Label(r, s, 60, i < 20 ? edge : Color.white, true, TextAnchor.MiddleCenter); t.rectTransform.Fill(); t.rectTransform.anchoredPosition = i < 20 ? new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 6 : Vector2.zero; }
+            r.gameObject.AddComponent<Pop>(); return r;
+        }
+        // a little name plate that follows something in the street
+        public static Image Tag(Transform p, string name, string s, Color back, Color ink)
+        {
+            var i = Panel(p, name, back, 9, false); i.rectTransform.anchorMin = i.rectTransform.anchorMax = Vector2.zero; i.rectTransform.sizeDelta = new Vector2(s.Length * 16 + 20, 27); Label(i.transform, s, 15, ink, true, TextAnchor.MiddleCenter).rectTransform.Fill(); i.gameObject.SetActive(false); return i;
+        }
+    }
+
+    // comes in larger than it is and settles
+    public class Pop : MonoBehaviour
+    {
+        public float Wait; public Action Then; float t;
+        void OnEnable() => transform.localScale = Vector3.zero;
+        void Update() { t += Time.deltaTime; float k = Mathf.Clamp01((t - Wait) / .24f); if (k > 0 && Then != null) { Then(); Then = null; } transform.localScale = Vector3.one * (k <= 0 ? 0 : 1 + 2.6f * Mathf.Pow(k - 1, 3) + 1.6f * Mathf.Pow(k - 1, 2)); }
     }
 
     // Unity breaks Chinese lines anywhere; this takes one character along when a line would begin with a full stop or a closing bracket.

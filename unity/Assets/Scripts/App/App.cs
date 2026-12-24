@@ -22,7 +22,7 @@ namespace RoadLife.App
 
         Level level; readonly List<GameState> past = new List<GameState>();
         Canvas canvas; RectTransform root, page, sheet;
-        Text steps, lamp, toast; Image toastBox, goalBox, lightBox; Button undo;
+        Text steps, lamp, toast; Image toastBox, goalBox, lightBox, youTag, pushTag, carTag, granTag, flash; RectTransform shout; Button undo;
         float toastTime, endTime, aspect; bool ended; Vector2 frame; LevelData wanted; string plan = "year";
         const string FailCar = "被撞了。紅色的地方，車子下一步就會到。", FailPram = "嬰兒車被撞了。推下馬路前，先看紅色到哪裡。", FailKids = "車子緊急煞住，差點撞到你們。整隊都要離開紅色的格子。";
 
@@ -42,7 +42,7 @@ namespace RoadLife.App
         void Open(string name)
         {
             Page = name; foreach (Transform t in root) Destroy(t.gameObject);
-            sheet = null; steps = null; lamp = null; undo = null; goalBox = null; toastBox = null;
+            sheet = null; steps = null; lamp = null; undo = null; goalBox = null; toastBox = null; shout = null; flash = null;
             page = Ui.Rect(root, name).Fill();
         }
         static Rect SafeArea => TestSafeArea ?? new Rect(Screen.safeArea.x / Screen.width, Screen.safeArea.y / Screen.height, Screen.safeArea.width / Screen.width, Screen.safeArea.height / Screen.height);
@@ -95,7 +95,8 @@ namespace RoadLife.App
             if (!Library.Open(d)) { Paywall(d); return; }
             bool lesson = Library.IsTutorial(d); Open("play"); Begin(d); Frame(lesson ? .17f : .4f, lesson ? .72f : .81f);
             var pad = Ui.Panel(page, "pad", new Color(0, 0, 0, 0)); pad.rectTransform.Fill(); pad.gameObject.AddComponent<SwipePad>().Swiped = v => Act(Board.FromSwipe(v));
-            goalBox = Ui.Panel(page, "goal", Models.Goal, 13, false); goalBox.rectTransform.sizeDelta = new Vector2(d.goal.Length * 16 + 20, 26); Ui.Label(goalBox.transform, d.goal, 15, Color.white, true, TextAnchor.MiddleCenter).rectTransform.Fill();
+            goalBox = Ui.Tag(page, "goal", d.goal, Models.Goal, Color.white); youTag = Ui.Tag(page, "you", "你", Models.You, Ui.Ink); pushTag = Ui.Tag(page, "push", level.HasStroller ? "推我回家" : "推得動", Models.Push, Color.white); carTag = Ui.Tag(page, "car", "車來了！", Models.Red, Color.white); granTag = Ui.Tag(page, "gran", "回來啦！", Models.Goal, Color.white);
+            flash = Ui.Panel(page, "flash", new Color(1, 1, 1, 0), 0, false); flash.rectTransform.Fill();
 
             var safe = Safe(); Ui.IconButton(safe, "menu", "menu", Ui.Paper, Menu).image.rectTransform.Pin(0, 1, 14, -8, 48, 48);
             var box = Ui.Panel(safe, "steps", Ui.Paper, 16, false); box.rectTransform.Pin(1, 1, -14, -8, 148, 48); steps = Ui.Label(box.transform, "", 16, Ui.Ink, true, TextAnchor.MiddleCenter); steps.rectTransform.Fill();
@@ -115,6 +116,8 @@ namespace RoadLife.App
             Ui.Button(c, "go", "出發", () => { Close(); Frame(.17f, .81f, true); }, true, 56);
         }
 
+        // the buttons step aside while you come home
+        void Clear(bool on) { foreach (var i in page.GetComponentsInChildren<Image>(true)) if (Array.IndexOf(new[] { "steps", "menu", "light", "undo", "undo-edge", "wait", "wait-edge" }, i.name) >= 0) i.gameObject.SetActive(on); if (!on) toastBox.gameObject.SetActive(false); }
         int frames; float since; // how smooth it runs, only written down in tests
         public void Act(Move m)
         {
@@ -127,7 +130,7 @@ namespace RoadLife.App
         }
         void Undo() { if (past.Count == 0) return; Sound.Back(); var s = past[past.Count - 1]; past.RemoveAt(past.Count - 1); Return(s); }
         void Again() { past.Clear(); Return(Rules.Begin(level)); }
-        void Return(GameState s) { State = s; ended = false; endTime = 0; Close(); if (Page == "play") Frame(.17f, Library.IsTutorial(Def) ? .72f : .81f, true); Board.Snap(s); Hud(); }
+        void Return(GameState s) { State = s; ended = false; endTime = 0; Close(); if (Page == "play") { Clear(true); if (shout) Destroy(shout.gameObject); flash.color = Color.clear; Frame(.17f, Library.IsTutorial(Def) ? .72f : .81f, true); } Board.Snap(s); Hud(); }
 
         // why you can't go there, when it isn't obvious
         void Why(Move m)
@@ -173,7 +176,7 @@ namespace RoadLife.App
         void Won()
         {
             int n = State.Steps, st = Rules.Stars(Def, n), old = Save.Data.Record(Def.id, n), left = n - Def.par; Save.Write(); var next = Library.After(Def); bool all = Save.Data.premium;
-            Board.FrameHome(Cam, .5f, .88f); var c = Sheet(true); Ui.Stars(c, st, 46); Ui.Label(c, $"平安到{Def.goal}！", 26, Ui.Ink, true, TextAnchor.MiddleCenter);
+            Board.FrameHome(Cam, .5f, .88f); var c = Sheet(true); Ui.Stars(c, st, 46); var row = c.Find("stars"); for (int i = 0; i < st; i++) { int k = i; var pop = row.GetChild(i).gameObject.AddComponent<Pop>(); pop.Wait = .3f + i * .26f; pop.Then = () => Sound.Star(k); } Ui.Label(c, $"平安到{Def.goal}！", 26, Ui.Ink, true, TextAnchor.MiddleCenter);
             string s = $"用了 {n} 步，最少可以 {Def.par} 步。" + (left <= 0 ? "最短走法！" : left <= 2 ? $"只差 {left} 步！" : "") + (old > n ? $"\n比上次少 {old - n} 步" : ""); Ui.Label(c, s, 16, Ui.Ink, false, TextAnchor.MiddleCenter);
             if (!string.IsNullOrEmpty(Def.fact)) { var f = Ui.Panel(c, "fact", Ui.Plain, 14, false).transform; Ui.Flow(f, true, 0, new RectOffset(14, 14, 11, 12)); Ui.Label(f, Def.fact, 14, Ui.Soft); }
             if (next != null) Ui.Button(c, "next", "下一關：" + next.name, () => Play(next), true, 56); else Ui.Button(c, "more", all ? "選關卡" : "看更多關卡", List, true, 56);
@@ -258,8 +261,13 @@ namespace RoadLife.App
             {
                 bool won = State.Status == Status.Win, lesson = Library.IsTutorial(Def);
                 if (!ended) { ended = true; if (won) Sound.Win(lesson ? 3 : Rules.Stars(Def, State.Steps), Def.goal == "捷運", State.Kids.Count > 0 || level.Pushables.Exists(p => p.Kind == Kind.Stroller)); else Sound.Crash(Board.Gentle(State), Side(Board.Place(State.Player))); }
-                endTime += Time.deltaTime; if (!sheet && endTime > (won ? 1.5f : 1)) { if (!won) Lost(); else if (lesson) Learned(); else Won(); }
+                // first the family, then the numbers; a tap goes on sooner
+                float was = endTime; endTime += Time.deltaTime; bool at(float secs) => was <= secs && endTime > secs;
+                if (won && was == 0) { Board.FrameHome(Cam, .12f, .7f); Clear(false); } if (won && !sheet && at(.55f)) shout = Ui.Shout(page, $"到{Def.goal}了！", Models.Goal);
+                if (!won && was == 0) { shout = Ui.Shout(page, "叭！", Models.Red); flash.color = new Color(1, .97f, .9f, .4f); }
+                if (!sheet && (endTime > (won ? 3 : 1.4f) || won && endTime > .9f && Input.GetMouseButtonDown(0))) { if (shout) Destroy(shout.gameObject); if (!won) Lost(); else if (lesson) Learned(); else Won(); }
             }
+            if (flash && flash.color.a > 0) { var c = flash.color; c.a = Mathf.Max(0, c.a - Time.deltaTime * 1.2f); flash.color = c; }
             if (toastBox && toastBox.gameObject.activeSelf && (toastTime -= Time.deltaTime) < 0) toastBox.gameObject.SetActive(false);
         }
         // -1 left of the screen, 1 right
@@ -277,8 +285,15 @@ namespace RoadLife.App
             if (Sound.Testing) { frames++; if (Time.unscaledTime - since > 5) { Debug.Log($"FPS {frames / (Time.unscaledTime - since):0}"); since = Time.unscaledTime; frames = 0; } }
             if (Mathf.Abs(Cam.aspect - aspect) > .001f) Frame(frame.x, frame.y); // the window changed shape
             Board.MoveCamera(Cam); if (!goalBox) return;
-            var v = Cam.WorldToViewportPoint(Board.Wrap(Board.GoalTop)); var size = ((RectTransform)canvas.transform).rect.size; var r = goalBox.rectTransform; float w = r.sizeDelta.x / 2 + 8;
-            r.anchorMin = r.anchorMax = Vector2.zero; r.anchoredPosition = new Vector2(Mathf.Clamp(v.x * size.x, w, size.x - w), Mathf.Min(v.y * size.y + 14, size.y * SafeArea.yMax - 84) + Mathf.Sin(Time.time * 3) * 3); goalBox.gameObject.SetActive(!sheet && State.Status == Status.Play);
+            bool play = !sheet && State.Status == Status.Play, fresh = play && State.Steps < 2 && !Board.Risk; float bob = Mathf.Sin(Time.time * 3) * 3;
+            var g = Follow(goalBox, play, Board.GoalTop, 14 + bob); Follow(youTag, fresh, Board.YouFeet, -14); Follow(carTag, play && Board.Risk, Board.YouTop, 16);
+            bool thing = Board.Thing(out var top); var q = Follow(pushTag, fresh && thing, top, 14 - bob); if (fresh && thing && Mathf.Abs(q.x - g.x) < 70 && Mathf.Abs(q.y - g.y) < 36) pushTag.gameObject.SetActive(false);
+            Follow(granTag, Board.Gran(out top), top, 14);
+        }
+        Vector2 Follow(Image tag, bool on, Vector3 at, float up)
+        {
+            if (tag.gameObject.activeSelf != on) tag.gameObject.SetActive(on); if (!on) return default; var v = Cam.WorldToViewportPoint(Board.Wrap(at)); var size = ((RectTransform)canvas.transform).rect.size; float w = tag.rectTransform.sizeDelta.x / 2 + 8;
+            return tag.rectTransform.anchoredPosition = new Vector2(Mathf.Clamp(v.x * size.x, w, size.x - w), Mathf.Min(v.y * size.y + up, size.y * SafeArea.yMax - 84));
         }
         void OnApplicationPause(bool p) { if (p) Save.Write(); }
     }
