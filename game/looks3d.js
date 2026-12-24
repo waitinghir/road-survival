@@ -37,7 +37,7 @@ vec3 ground(vec3 c, float e, vec3 n, vec3 nb, vec3 p, vec3 v, float sh){
   float fr=mix(.34,1.,pow(1.-nv,2.2))*mix(.5,1.15,pud)*mix(.8,1.,step(.8,wet))*step(.5,n.y);
   return mist(c*l*mix(grit,.62,pud*wet)+rf*fr*2.3+vec3(.5,.6,.9)*max(rp.x,0.)*.05*wet);
 }`,
-  // from above: the lights are where the villages really are
+  // from above: the towns are what shines
   isle: `vec3 isle(float h, float coast, float lit, float glow, vec3 n, vec3 p, vec3 v, float line){
       float moon=max(dot(n,normalize(vec3(-.75,.45,-.35))),0.), sea=1.-smoothstep(-.03,.03,coast); vec3 c=mix(vec3(.018,.022,.07),vec3(.10,.12,.30),moon)*(1.+h*2.4)+vec3(.20,.24,.52)*pow(moon,2.)*smoothstep(.05,.6,h);
       vec2 q=p.xz*mix(6.5,26.,step(.45,uZoom)); vec2 i=floor(q), f=fract(q)-.5; float r=h21(i), dens=lit*lit*1.15+lit*.25; f+=(vec2(h21(i+3.),h21(i+7.))-.5)*.4; float d=step(1.-dens,r)*smoothstep(.42,.12,length(f))*(.7+.5*sin(uTime*(1.+r*3.)+r*60.)*.35);
@@ -48,8 +48,7 @@ vec3 ground(vec3 c, float e, vec3 n, vec3 nb, vec3 p, vec3 v, float sh){
   sky: `vec3 sky(vec2 q){ if(uFlip<0.) q.y=2.*uHy-q.y; float a=uRes.x/uRes.y, y=(q.y-uHy)/(1.-min(uHy,.9)); vec2 u=vec2((q.x-.5)*a,q.y);
     float rg=ridge(q.x*2.,3.)*2.; vec3 c=mix(vec3(.16,.06,.22),vec3(.018,.026,.085),smoothstep(-.1,1.,y)); c+=vec3(1.,.30,.36)*exp(-max(y,0.)*4.6)*.7*(1.-abs(q.x-.5)*1.4);
     float cl=fbm(u*vec2(3.,7.)+vec2(uTime*.015,0.)); c*=.75+cl*.6; if(uHy>1.05){ c=vec3(.02,.025,.07)+vec3(.13,.07,.2)*fbm(u*2.4); float s=h21(floor(gl_FragCoord.xy/2./uDpr)); c+=step(.9965,s)*(.35+.4*sin(uTime*2.+s*900.)); }
-    float bx=floor(q.x*26.), hgt=.10+.22*h21(vec2(bx,3.))+.12*h21(vec2(floor(q.x*11.),9.)); if(y<hgt&&uHy<1.05){ c=mix(vec3(.10,.07,.2),c,.45); vec2 w=vec2(fract(q.x*26.*3.),fract(q.y*uRes.y/uDpr/7.)); c+=vec3(1.,.7,.42)*step(.35,w.x)*step(.5,w.y)*step(.62,h21(floor(vec2(q.x*78.,q.y*uRes.y/uDpr/7.))))*.4; }
-    float tw=tower(q,uHy)*step(uHy,1.05); if(tw>0.){ vec2 w=vec2(q.x*uRes.x,q.y*uRes.y)/uDpr/3.; c=mix(vec3(.16,.12,.30),vec3(1.,.72,.45)*.9,step(.45,h21(floor(w)))*step(.3,fract(w.y))); } return uFlip<0.?c*c*2.2+c*.25:c; }`,
+    float bx=floor(q.x*26.), hgt=.10+.22*h21(vec2(bx,3.))+.12*h21(vec2(floor(q.x*11.),9.)); if(y<hgt&&uHy<1.05){ c=mix(vec3(.10,.07,.2),c,.45); vec2 w=vec2(fract(q.x*26.*3.),fract(q.y*uRes.y/uDpr/7.)); c+=vec3(1.,.7,.42)*step(.35,w.x)*step(.5,w.y)*step(.62,h21(floor(vec2(q.x*78.,q.y*uRes.y/uDpr/7.))))*.4; } return uFlip<0.?c*c*2.2+c*.25:c; }`,
   final: `vec3 finish(vec2 q){ vec2 d=q-.5; float ab=dot(d,d)*.0035+uHit*.006; vec3 c=vec3(texture2D(tMain,q+d*ab*2.).r,texture2D(tMain,q).g,texture2D(tMain,q-d*ab*2.).b); c+=texture2D(tBloom,q).rgb*uBloom*.085; c*=1.15; c=c*(2.4*c+.03)/(c*(2.3*c+.62)+.14); c=mix(vec3(dot(c,vec3(.3,.59,.11))),c,1.12); c+=vec3(.012,.008,.03); c*=1.-dot(d,d)*.62; c=mix(c,vec3(1.,.95,.9),uHit*uHit*.55); return c; }`,
   house(k, o) {
     const r = n => hash(o.seed, n + 11), wall = pick(this.c.wall, r(1)), h = o.h, warm = o.side > 0, glow = pick(warm ? ['#ffc07a', '#ffd9a0', '#ffab66'] : ['#ff86d2', '#c99aff', '#ff9ac0'], r(2)), neon = pick(warm ? ['#ff8a3c', '#ffae52', '#ff6a5c'] : ['#ff3fc0', '#a85cff', '#ff5a9e'], r(13)), c = this.c;
@@ -117,7 +116,7 @@ vec3 ground(vec3 c, float e, vec3 n, vec3 nb, vec3 p, vec3 v, float sh){
     vec4 puffs(vec2 p){ float k=fbm(p*.13+vec2(uTime*.02,-uTime*.008))+.35*noise(p*.9+uTime*.03)-.17; k=smoothstep(.56,.72,k); return vec4(vec3(1.,.98,.98)-.08*(1.-k),k*.78); }`,
   sky: `vec3 sky(vec2 q){ float a=uRes.x/uRes.y, y=clamp((q.y-min(uHy,.0+uHy))/(1.-min(uHy,.8)),-1.,1.); vec2 u=vec2((q.x-.5)*a,q.y); if(uHy>1.05) y=q.y*1.1-.1;
     vec3 c=mix(vec3(1.,.88,.84),vec3(.42,.66,1.),smoothstep(-.05,.75,y)); c=mix(c,vec3(.30,.52,.98),smoothstep(.7,1.4,y+.2)); vec2 s=u-vec2(-.13,uHy>1.05?.86:uHy+.10); c+=vec3(1.,.8,.6)*exp(-dot(s,s)*60.)*.55; c=mix(c,vec3(1.,.985,.95),smoothstep(.052,.049,length(s)));
-    float k=fbm(u*vec2(4.,9.)+vec2(uTime*.02,0.)); c=mix(c,vec3(1.,.97,.98),smoothstep(.5,.72,k)*.75); if(uHy<1.05){ float z=q.y-uHy; c=mix(c,vec3(.72,.76,.98),step(z,ridge(q.x*1.4,2.)*1.25)*.8); c=mix(c,vec3(.80,.80,.96),tower(q,uHy)); c=mix(c,vec3(.80,.80,.97),step(z,ridge(q.x*2.,7.)*.75)); } return c; }`,
+    float k=fbm(u*vec2(4.,9.)+vec2(uTime*.02,0.)); c=mix(c,vec3(1.,.97,.98),smoothstep(.5,.72,k)*.75); if(uHy<1.05){ float z=q.y-uHy; c=mix(c,vec3(.72,.76,.98),step(z,ridge(q.x*1.4,2.)*1.25)*.8); c=mix(c,vec3(.80,.80,.97),step(z,ridge(q.x*2.,7.)*.75)); } return c; }`,
   final: `vec3 finish(vec2 q){ vec2 d=q-.5; vec3 c=texture2D(tMain,q).rgb; c+=texture2D(tBloom,q).rgb*uBloom*.10; c=mix(c,vec3(1.,.9,.88),uHit*.4); c=c/(1.+max(c-1.,0.)); c=mix(vec3(dot(c,vec3(.3,.59,.11))),c,1.26); c=pow(c,vec3(1.22)); c*=1.-dot(d,d)*.16; return c; }`,
   // a townhouse as they are here: arcade below, balconies with plants, water tank or a tin shed on the flat roof
   house(k, o) {
@@ -173,7 +172,7 @@ vec3 ground(vec3 c, float e, vec3 n, vec3 nb, vec3 p, vec3 v, float sh){
       float px=fwidth(coast)+.006; c=mix(s,c,smoothstep(-px,px,coast)); c=mix(c,ink,smoothstep(.055+px,.055,abs(coast))); return mix(c,vec3(1.,.16,.12),line); }
     vec4 puffs(vec2 p){ float k=fbm(p*.13+vec2(uTime*.02,-uTime*.008))+.35*noise(p*.9+uTime*.03)-.17; float a=smoothstep(.62,.63,k); return vec4(mix(vec3(.010,.011,.045),vec3(1.),smoothstep(.645,.65,k)),a*.96); }`,
   sky: `vec3 sky(vec2 q){ float a=uRes.x/uRes.y; vec2 u=vec2((q.x-.5)*a,q.y-(uHy>1.05?.5:uHy-.03)); float an=atan(u.x,u.y)+uTime*.04, r=length(u), s=step(.5,fract(an*3.8197)); vec3 c=mix(vec3(.06,.42,.95),vec3(.18,.62,1.),s);
-    vec2 g=mat2(.707,.707,-.707,.707)*gl_FragCoord.xy/(9.*uDpr); float d=length(fract(g)-.5); c=mix(c,vec3(1.),step(d,.62-r*1.7)); if(uHy<1.05){ float z=q.y-uHy, h=ridge(q.x*1.6,2.)*1.35, w=2.2*uDpr/uRes.y; if(z<h) c=mix(vec3(.80,.86,.98),vec3(.55,.64,.92),step(d,.30-z*2.)); if(abs(z-h)<w) c=vec3(.010,.011,.045); float t=tower(q,uHy); vec2 e=vec2(2.2*uDpr)/uRes; float o=max(max(tower(q+vec2(e.x,0.),uHy),tower(q-vec2(e.x,0.),uHy)),tower(q-vec2(0.,e.y),uHy)); if(o>.5) c=vec3(.010,.011,.045); if(t>.5) c=vec3(1.); } return c; }`,
+    vec2 g=mat2(.707,.707,-.707,.707)*gl_FragCoord.xy/(9.*uDpr); float d=length(fract(g)-.5); c=mix(c,vec3(1.),step(d,.62-r*1.7)); if(uHy<1.05){ float z=q.y-uHy, h=ridge(q.x*1.6,2.)*1.35, w=2.2*uDpr/uRes.y; if(z<h) c=mix(vec3(.80,.86,.98),vec3(.55,.64,.92),step(d,.30-z*2.)); if(abs(z-h)<w) c=vec3(.010,.011,.045); } return c; }`,
   // ink: lines where depth or colour jumps, thicker near the camera, and a slightly misprinted colour plate
   final: `float lz(vec2 q){ float d=texture2D(tDepth,q).r*2.-1.; return 2.*uNear*uFar/(uFar+uNear-d*(uFar-uNear)); }
     vec3 finish(vec2 q){ vec2 px=uDpr*.9/uRes, d=q-.5; vec2 mis=d*length(d)*.006; vec3 c=texture2D(tMain,q).rgb; c.r=texture2D(tMain,q+mis).r; c.b=texture2D(tMain,q-mis).b;

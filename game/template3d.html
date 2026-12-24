@@ -128,18 +128,17 @@ let LOOK, scene, world;
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), look = V3();
 const NOTEX = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); NOTEX.needsUpdate = true;
 const U = { uC: { value: look }, uR: { value: 17 }, uGrow: { value: 99 }, uTime: { value: 0 }, uHero: { value: V3() }, uSun: { value: V3(-.5, .8, .35).normalize() }, uFog: { value: 1 }, uFlip: { value: 1 }, uRes: { value: new THREE.Vector2(1, 1) }, uDpr: { value: 1 },
-  uShadow: { value: NOTEX }, uShadowM: { value: new THREE.Matrix4() }, uRefl: { value: NOTEX }, uSpill: { value: NOTEX }, uBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uBeam: { value: Array.from({ length: 10 }, () => new THREE.Vector4(999, 999, 0, 1)) }, uHy: { value: .77 }, uHit: { value: 0 }, uVeil: { value: 0 }, uTaipei: { value: 0 } };
+  uShadow: { value: NOTEX }, uShadowM: { value: new THREE.Matrix4() }, uRefl: { value: NOTEX }, uSpill: { value: NOTEX }, uBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uBeam: { value: Array.from({ length: 10 }, () => new THREE.Vector4(999, 999, 0, 1)) }, uHy: { value: .77 }, uHit: { value: 0 }, uVeil: { value: 0 } };
 function wrap(x, y, z, c = look) { const R = U.uR.value, qx = x - c.x, qz = z - c.z, d = Math.max(Math.hypot(qx, qz), 1e-4), a = d / R, r = R + y; return V3(c.x + qx / d * r * Math.sin(a), r * Math.cos(a) - R, c.z + qz / d * r * Math.sin(a)); }
 function unwrap(p, c = look) { const R = U.uR.value, x = p.x - c.x, y = p.y + R, z = p.z - c.z, r = Math.hypot(x, y, z), a = Math.acos(clamp(y / r, -1, 1)), h = Math.max(Math.hypot(x, z), 1e-6); return [c.x + x / h * a * R, r - R, c.z + z / h * a * R]; }
 
 const HEAD = `
-uniform vec3 uC, uHero, uSun; uniform float uR, uGrow, uTime, uFog, uFlip, uDpr, uHit; uniform vec2 uRes; uniform float uTaipei;
+uniform vec3 uC, uHero, uSun; uniform float uR, uGrow, uTime, uFog, uFlip, uDpr, uHit; uniform vec2 uRes;
 varying vec3 vC, vP, vN, vNB, vB; varying float vE, vA; varying vec2 vUv;
 float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y); }
-// far away, behind the last roofs: the mountains, and in Taipei the tall tower with its eight flared sections
+// far away, behind the last roofs: the mountains
 float ridge(float x, float s){ return .030+.055*noise(vec2(x*2.2+s,s))+.022*noise(vec2(x*7.+s,s*3.)); }
-float tower(vec2 q, float hy){ float y=(q.y-hy)/.15, x=abs(q.x-.40)*uRes.x/uRes.y; float w=y<.18?.0155-.02*y:y<.80?.0095+.0035*fract((y-.18)/.0775):y<.88?.005:.0012; return uTaipei*step(x,w)*step(y,1.)*step(0.,y); }
 float fbm(vec2 p){ return noise(p)*.55+noise(p*2.1+7.)*.3+noise(p*4.3+3.)*.15; }
 `;
 const VERT = HEAD + `
@@ -506,25 +505,26 @@ function loadLevel(i, silent) {
   // face the way home, or if home is right across the road, the long way down the street
   dir = Math.abs(goalAt.x - L.start.x) > 1 ? Math.sign(goalAt.x - L.start.x) : L.start.x > cx ? -1 : 1;
   S = keyCars(initState(L)); hist = []; anim = null; fx = null; build();
-  const [s, t] = camGoal(S.p); cam.s = s; cam.t = t; cam.win = 0; { const sd = Math.sign(wx(goalAt.y)) || 1; cam.door = rowKind[goalAt.y] === 'wall'; cam.yw = cam.door ? -sd * 1.0 : -sd * .35; } U.uTaipei.value = idx === 0 ? 1 : 0; hud(); $('pin').textContent = L.goal; $('shout').hidden = true;
+  const [s, t] = camGoal(S.p); cam.s = s; cam.t = t; cam.win = 0; { const sd = Math.sign(wx(goalAt.y)) || 1; cam.door = rowKind[goalAt.y] === 'wall'; cam.yw = cam.door ? -sd * 1.0 : -sd * .35; } hud(); $('pin').textContent = L.goal; $('shout').hidden = true;
   if (!silent) { dive(); intro(); }
 }
 function dive() { cam.fly = CALM ? 0 : 1; cam.t0 = performance.now(); }
 function faceMovers() { S.push.forEach((p, i) => { if (p.k !== 'stroller') { movers[i].face = 0; return; } const dx = p.x - S.p.x, dy = p.y - S.p.y, d = Math.abs(dx) >= Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : dy < 0 ? 'up' : 'down'; movers[i].face = angOf(d); }); }
 
 
-// ===================== the title: Taiwan, from real heights, coast and villages =====================
-/*__TAIWAN__*/
-// one place for each level, in the order of a trip round the island. The levels are not yet the real streets of these cities
-const PLACES = [['台北', 121.54, 25.05], ['桃園', 121.27, 24.98], ['新竹', 120.97, 24.80], ['台中', 120.67, 24.15], ['嘉義', 120.45, 23.48], ['台南', 120.21, 22.99], ['高雄', 120.33, 22.64], ['台東', 121.13, 22.77], ['花蓮', 121.59, 23.98], ['宜蘭', 121.75, 24.74]].map(([name, lon, lat]) => ({ name, lon, lat }));
-const SC = 10, KX = Math.cos(23.6 * Math.PI / 180) * SC, LON0 = 120.92, LAT0 = 23.6, geoXZ = (lon, lat) => [(lon - LON0) * KX, (LAT0 - lat) * SC];
-const [IX0, IZ0] = geoXZ(TAIWAN.west, TAIWAN.north), [IX1, IZ1] = geoXZ(TAIWAN.east, TAIWAN.south), HI = 2.5;
-const ROUTE = [[121.54, 25.05], [121.27, 24.98], [120.97, 24.80], [120.75, 24.42], [120.67, 24.15], [120.50, 23.82], [120.45, 23.48], [120.21, 22.99], [120.33, 22.64], [120.52, 22.42], [120.69, 22.20], [120.88, 22.37], [121.13, 22.77], [121.35, 23.25], [121.59, 23.98], [121.80, 24.50], [121.75, 24.74], [121.54, 25.05]].map(p => new THREE.Vector2(...geoXZ(...p)));
-const PIN = PLACES.map(p => new THREE.Vector3(...geoXZ(p.lon, p.lat), 0));
+// ===================== the title: an invented island, seen from above =====================
+/*__ISLAND__*/
+// one stop for each level along the road round the island (x, y on the picture). No real place is named anywhere in the game:
+// arcades, scooters, water towers and temple squares are the hint, and that is as far as it goes
+const PLACES = [['車站前', 74, 112], ['廟口', 58, 150], ['舊市場', 90, 206], ['河堤', 104, 262], ['漁港', 150, 318], ['學校後門', 206, 326], ['岬角', 250, 290], ['溫泉口', 244, 212], ['海灣邊', 178, 152], ['山腳下', 188, 92]].map(([name, x, y]) => ({ name, x, y }));
+const SC = 36 / ISLAND.h, geoXZ = (x, y) => [(x - 153) * SC, (y - 186) * SC];
+const [IX0, IZ0] = geoXZ(0, 0), [IX1, IZ1] = geoXZ(ISLAND.w, ISLAND.h), HI = 2.6;
+const ROUTE = [[74, 112], [58, 150], [72, 184], [90, 206], [100, 232], [104, 262], [122, 292], [150, 318], [178, 330], [206, 326], [232, 312], [250, 290], [250, 250], [244, 212], [212, 184], [178, 152], [186, 122], [188, 92], [166, 56], [138, 42], [98, 62], [74, 112]].map(p => new THREE.Vector2(...geoXZ(...p)));
+const PIN = PLACES.map(p => new THREE.Vector3(...geoXZ(p.x, p.y), 0));
 const isleScene = new THREE.Scene(), isleCam = new THREE.PerspectiveCamera(30, 1, .1, 400); let isleTex = null, isleMesh, isleSea, isleSky, heightAt = () => 0;
 const ISLEV = HEAD + 'uniform vec4 uMap; varying vec2 vM; void main(){ vec4 p=modelMatrix*vec4(position,1.); vP=p.xyz; vC=vec3(1.); vN=vNB=vec3(0.,1.,0.); vE=vA=0.; vUv=uv; vM=(p.xz-uMap.xy)/uMap.zw; vB=vP; gl_Position=projectionMatrix*viewMatrix*p; }';
 async function loadIsle() {
-  const im = new Image(); im.src = TAIWAN.png; await im.decode(); const w = TAIWAN.w, h = TAIWAN.h, c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0); const d = g.getImageData(0, 0, w, h).data;
+  const im = new Image(); im.src = ISLAND.png; await im.decode(); const w = ISLAND.w, h = ISLAND.h, c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0); const d = g.getImageData(0, 0, w, h).data;
   isleTex = new THREE.DataTexture(new Uint8Array(d), w, h); isleTex.generateMipmaps = true; isleTex.minFilter = THREE.LinearMipmapLinearFilter; isleTex.magFilter = THREE.LinearFilter; isleTex.anisotropy = 4; isleTex.needsUpdate = true;
   const nx = w - 1, nz = h - 1, geo = new THREE.PlaneGeometry(IX1 - IX0, IZ1 - IZ0, nx, nz).rotateX(-Math.PI / 2).translate((IX0 + IX1) / 2, 0, (IZ0 + IZ1) / 2), P = geo.attributes.position, top = (x, y) => (d[(clamp(y, 0, nz) * w + clamp(x, 0, nx)) * 4] / 255) ** 2 * HI;
   for (let i = 0; i < P.count; i++) P.setY(i, top(i % w, Math.floor(i / w)));
@@ -538,7 +538,7 @@ function paintIsle() { if (!isleTex) return; for (const m of [isleMesh, isleSea,
     float hgt(vec2 m){ float h=texture2D(tMap,m).r; return h*h; }
     float sg2(vec2 p, vec2 a, vec2 b, out float k){ vec2 g=p-a,h=b-a; k=clamp(dot(g,h)/dot(h,h),0.,1.); return length(g-h*k); }` + LOOK.isle;
   const land = new THREE.ShaderMaterial({ vertexShader: ISLEV, uniforms, fragmentShader: top + `
-    void main(){ vec2 m=clamp(vM,.002,.998); vec3 t=texture2D(tMap,m).rgb*smoothstep(0.,.03,min(min(vM.x,1.-vM.x),min(vM.y,1.-vM.y))); vec2 e=vec2(1.2/${TAIWAN.w}.,1.2/${TAIWAN.h}.); vec2 s=vec2(hgt(m-vec2(e.x,0.))-hgt(m+vec2(e.x,0.)),hgt(m-vec2(0.,e.y))-hgt(m+vec2(0.,e.y)))*${(HI / (2.4 * (IZ1 - IZ0) / TAIWAN.h)).toFixed(3)};
+    void main(){ vec2 m=clamp(vM,.002,.998); vec3 t=texture2D(tMap,m).rgb*smoothstep(0.,.03,min(min(vM.x,1.-vM.x),min(vM.y,1.-vM.y))); vec2 e=vec2(1.2/${ISLAND.w}.,1.2/${ISLAND.h}.); vec2 s=vec2(hgt(m-vec2(e.x,0.))-hgt(m+vec2(e.x,0.)),hgt(m-vec2(0.,e.y))-hgt(m+vec2(0.,e.y)))*${(HI / (2.4 * (IZ1 - IZ0) / ISLAND.h)).toFixed(3)};
       vec3 n=normalize(vec3(s.x,1.,s.y)), v=normalize(cameraPosition-vP); float coast=(t.g*255.-128.)/127.; float px=fwidth(vP.x)+fwidth(vP.z);
       float lit=t.b, glow=texture2D(tMap,m,4.).b, line=0., k; float along=0.; for(int i=0;i<${ROUTE.length - 1};i++){ float d=sg2(vP.xz,uWay[i],uWay[i+1],k), L=length(uWay[i+1]-uWay[i]); float w=max(.075,px*.55); line=max(line,smoothstep(w+px*.5,w-px*.5,d)*step(.42,fract((along+k*L)*1.35-uTime*.35))); along+=L; }
       vec3 c=isle(t.r*t.r,coast,lit,glow,n,vP,v,line);
@@ -548,10 +548,10 @@ function paintIsle() { if (!isleTex) return; for (const m of [isleMesh, isleSea,
   isleSky.material = new THREE.ShaderMaterial({ vertexShader: ISLEV, uniforms, transparent: true, depthWrite: false, fragmentShader: top + `void main(){ vec4 c=puffs(vP.xz); for(int i=0;i<${PIN.length};i++) if(uPin[i].z>1.5) c.a*=smoothstep(1.6,3.4,length(vP.xz-uPin[i].xy+vec2(0.,-1.9))); gl_FragColor=c; }` });
 }
 const isleZoom = { value: 0 };
-// z = 0: all of Taiwan above the sheet. z = 1: right on top of the city of this level
+// z = 0: the whole island above the sheet. z = 1: right on top of the city of this level
 function poseIsle(z, tt) {
   const w = stage.clientWidth, h = stage.clientHeight, a = w / h, room = Math.max(.3, (title || z < 1 ? 1 - (card.offsetHeight / h) : 1)) - .13, tan = Math.tan(15 * Math.PI / 180);
-  const D = Math.max(31 / (2 * tan * room), 21 / (2 * tan * a)), yaw = Math.sin(tt * .22) * .16, p = PIN[idx], q = smooth(Math.min(1, z * 1.7)), d = D * Math.pow(7 / D, z), pitch = lerp(.98, 1.35, z), cz = lerp(.6, p.y, q), cx1 = lerp(.3, p.x, q), c = Math.cos(pitch) * d;
+  const D = Math.max(31 / (2 * tan * room), 25 / (2 * tan * a)), yaw = Math.sin(tt * .22) * .16, p = PIN[idx], q = smooth(Math.min(1, z * 1.7)), d = D * Math.pow(7 / D, z), pitch = lerp(.98, 1.35, z), cz = lerp(0, p.y, q), cx1 = lerp(0, p.x, q), c = Math.cos(pitch) * d;
   isleCam.aspect = a; isleCam.setViewOffset(w, h, 0, (.5 - (.13 + room / 2)) * h, w, h); isleCam.position.set(cx1 + Math.sin(yaw * (1 - z)) * c, Math.sin(pitch) * d + heightAt(p.x, p.y) * z, cz + Math.cos(yaw * (1 - z)) * c); isleCam.lookAt(cx1, 0, cz); isleCam.updateMatrixWorld(); isleZoom.value = z;
   PIN.forEach((o, i) => { o.z = i === idx ? 2 : best[LEVELS[i].id] ? 1 : 0; }); isleSky.visible = z < .9;
 }
@@ -592,7 +592,7 @@ const looksRow = () => `<div class="looks">${LOOKS.map(l => `<button data-look="
 function bindLooks(after) { card.querySelectorAll('[data-look]').forEach(b => b.onclick = () => { if (b.dataset.look !== LOOK.id) { audio(); setLook(b.dataset.look); build(); hud(); } after(); }); }
 function chooser() {
   title = true; stage.classList.add('title'); $('hint').hidden = true;
-  sheet(`<p>三種畫面，玩法一樣。點地圖上的城市選關卡。</p>${looksRow()}<div class="row"><button class="primary" id="play">從${PLACES[idx].name}出發</button></div>`, { play: () => { audio(); title = false; stage.classList.remove('title'); rain(LOOK.id === 'night'); dive(); intro(); } }); bindLooks(chooser);
+  sheet(`<p>三種畫面，玩法一樣。點地圖選關卡。</p>${looksRow()}<div class="row"><button class="primary" id="play">從${PLACES[idx].name}出發</button></div>`, { play: () => { audio(); title = false; stage.classList.remove('title'); rain(LOOK.id === 'night'); dive(); intro(); } }); bindLooks(chooser);
 }
 let taught = false;
 const KEYS = '<div class="key"><span><i style="background:var(--you)"></i>你</span><span><i style="background:var(--push)"></i>推得動</span><span><i style="background:var(--red)"></i>會撞到</span><span><i style="background:var(--goal)"></i>終點</span></div>';
@@ -651,10 +651,13 @@ function frame(now) {
   const e = out(k), moved = from.p.x !== S.p.x || from.p.y !== S.p.y, fa = floorY(from.p.x, from.p.y), fb = floorY(S.p.x, S.p.y), pt = LOOK.pose ? Math.floor(tt * LOOK.pose) / LOOK.pose : tt;
   let X = lerp(wx(from.p.y), wx(S.p.y), e), Z = lerp(wz(from.p.x), wz(S.p.x), e), base = lerp(fa, fb, e), Y = base + (moved ? Math.sin(Math.PI * k) * .16 : 0), rz = moved ? Math.sin(k * Math.PI * 2) * .05 : Math.sin(pt * 2) * .025, rx = 0, sq = 1 + Math.sin(pt * 3.4) * .02;
   if (moved && k > .7) sq -= Math.sin((k - .7) / .3 * Math.PI) * .12;
-  // you face the player: standing still you turn round to them, and even walking away you glance back over a shoulder
-  const won = fx && fx.kind === 'win' ? (now - fx.t0) / 1000 : -1, idle = !anim || now - anim.t0 > 480 || !d;
-  { let a = turn(0, S.p.f ? angOf(S.p.f) : 0, 1), hx = 0; if (won > 0) a = cam.yw; else if (idle) a *= .13; else if (!pushed.length) a = Math.abs(a) > 2.3 ? 2.15 * (player.face < 0 ? -1 : 1) : a * .72; if (!idle && won < 0) hx = clamp(-turn(0, a, 1), -1, 1); if (hitT < 0) { player.face = turn(player.face, a, 1 - Math.exp(-dt * (idle ? 9 : 18))); player.look = lerp(player.look || 0, hx, 1 - Math.exp(-dt * 14)); player.head.rotation.y = player.look; } }
-  if (fx && fx.kind === 'bump') { const a = (now - fx.t0) / 200; if (a < 1) { const v = vec(fx.d), o = Math.sin(a * Math.PI) * .13; X += v[0] * o; Z += v[1] * o; player.face = turn(player.face, turn(0, angOf(fx.d), 1) * .5, .4); } else fx = null; }
+  // you look where you walk. Standing still you check the traffic, as anyone would; after a while you get bored and turn
+  // to the player. Only at the start and at the end do you face them right away
+  const won = fx && fx.kind === 'win' ? (now - fx.t0) / 1000 : -1; if (anim) player.still = anim.t0 + anim.dur; const rest = (now - (player.still || 0)) / 1000;
+  { let a = S.p.f && hist.length ? angOf(S.p.f) : 0, hx = 0; const bored = rest > 4.5 && S.status === 'play'; if (won > 0) a = cam.yw; else if (bored) a = 0;
+    if (won < 0 && rest > .35 && !bored) { let near = 5; for (const v of cars.values()) { const x = v.g.position.x - X, z = v.g.position.z - Z, q = Math.hypot(x, z); if (q < near) { near = q; hx = turn(0, Math.atan2(x, z) - player.face, 1); } } hx = clamp(hx, -1.1, 1.1); }
+    if (hitT < 0) { player.face = turn(player.face, a, 1 - Math.exp(-dt * (bored ? 4 : 18))); player.look = lerp(player.look || 0, hx, 1 - Math.exp(-dt * 7)); player.head.rotation.y = player.look; } }
+  if (fx && fx.kind === 'bump') { const a = (now - fx.t0) / 200; if (a < 1) { const v = vec(fx.d), o = Math.sin(a * Math.PI) * .13; X += v[0] * o; Z += v[1] * o; player.face = turn(player.face, angOf(fx.d), .4); } else fx = null; }
   const fly = (x, y, z) => { if (!fx.go) { const c = [...cars.values()].map(v => ({ v, p: lanePos(L.lanes[v.lane], v.to) })).find(o => Math.abs(o.p[0] - vic.x) + Math.abs(o.p[1] - vic.y) < 1.1); fx.go = c ? laneDir(L.lanes[c.v.lane], c.v.to) : [0, 1]; shake = CALM ? 0 : .35; SFX.crash(); shout('叭！'); puff('star', x, .6, z, 14); if (navigator.vibrate) try { navigator.vibrate(120); } catch (e) {} }
     const t = Math.min(hitT, .62); return [x + fx.go[0] * 1.5 * t, Math.max(.05, y + 4.2 * t - 7 * t * t), z + fx.go[1] * 1.5 * t, t]; };
   if (hitT > 0 && fx.who === 'player') { let t; [X, Y, Z, t] = fly(X, Y, Z); rz = t * 2.4; player.face += dt * (t < .62 ? 14 : 0); }
@@ -676,7 +679,7 @@ function frame(now) {
   tickParts(dt); U.uTime.value = tt % 1000; U.uHit.value = hitT > 0 ? Math.max(0, 1 - hitT / .5) : 0;
   const tp = (tt * 7 + 40) % 90 - 45; train.position.x = tp; train.visible = Math.abs(tp) < 46;
   LOOK.tick(tt, dt);
-  // camera: from high over Taiwan down to one city, through the clouds, and into the street. Then it stays behind you
+  // camera: from high over the island down to one town, through the clouds, and into the street. Then it stays behind you
   const at = won > .1 ? goalAt : S.p, [gs, gt] = camGoal(at), ease = 1 - Math.exp(-dt * 5), peek = !title && S.status === 'play' && !$('overlay').hidden ? 3.4 : 0; cam.s += (gs - peek - cam.s) * ease; cam.t += (gt - cam.t) * ease; cam.win += ((won > .1 ? 1 : 0) - cam.win) * (1 - Math.exp(-dt * 3.2));
   const a = title ? 0 : cam.fly ? clamp((now - cam.t0) / 2900, 0, 1) : 1, isle = a < .42; if (a >= 1) cam.fly = 0;
   U.uVeil.value = a <= 0 || a >= .8 ? 0 : isle ? smooth(clamp((a - .27) / .15, 0, 1)) * 1.3 : 1.3 * (1 - smooth(clamp((a - .42) / .16, 0, 1)));
