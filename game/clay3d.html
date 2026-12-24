@@ -42,6 +42,7 @@ button:focus-visible { outline: 3px solid var(--push); outline-offset: 3px; }
 #screen.comic .tag { border-radius: 6px; }
 .word { position: absolute; left: 0; top: 0; font-weight: 900; font-size: 34px; color: #fff; -webkit-text-stroke: 8px #14142b; paint-order: stroke fill; pointer-events: none; opacity: 0; }
 .shout { position: absolute; left: 50%; top: 25%; font-size: 74px; font-weight: 900; line-height: 1; color: #fff; -webkit-text-stroke: 12px var(--red); paint-order: stroke fill; pointer-events: none; white-space: nowrap; transform: translate(-50%, -50%) rotate(-5deg) scale(var(--s, 1)); }
+#screen.won .hud { opacity: 0; pointer-events: none; } .hud { transition: opacity .3s; } .shout.good { top: 12%; }
 .shout.good { -webkit-text-stroke-color: var(--goal); } #screen.comic .shout { -webkit-text-stroke-color: #14142b; color: #ffe11f; font-size: 92px; } #screen.comic .shout.good { font-size: 74px; }
 .hint { position: absolute; left: 50%; bottom: calc(140px + var(--sb)); transform: translateX(-50%); padding: 8px 16px; border-radius: 18px; background: rgba(20, 20, 43, .78); color: #fff; font-size: 15px; white-space: nowrap; pointer-events: none; }
 @media (max-height: 500px) { .hint { bottom: 12px; }  #screen .logo { display: none; } }
@@ -53,7 +54,9 @@ button:focus-visible { outline: 3px solid var(--push); outline-offset: 3px; }
 .sheet h2 { margin: 0 0 6px; font-size: 28px; line-height: 1.25; } .sheet h2 small { display: block; font-size: 14px; color: var(--soft); }
 .sheet p { margin: 0 0 10px; text-wrap: pretty; } .sheet details { margin: 0 0 10px; color: var(--soft); font-size: 15px; } .sheet summary { cursor: pointer; padding: 6px 0; }
 .key { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0 2px; font-size: 14px; text-align: center; } .key i { display: block; height: 12px; border-radius: 6px; margin-bottom: 4px; }
-.stars { font-size: 40px; line-height: 1.1; letter-spacing: 6px; color: var(--you); } .stars i { font-style: normal; opacity: .25; }
+.stars { font-size: 40px; line-height: 1.1; letter-spacing: 6px; color: var(--you); } .stars i { font-style: normal; opacity: .22; } .stars b { display: inline-block; font-weight: inherit; animation: stamp .34s cubic-bezier(.2, 1.4, .4, 1) both; } .stars { display: flex; gap: 6px; letter-spacing: 0; }
+@keyframes stamp { from { transform: scale(2.6) rotate(-28deg); opacity: 0; } }
+.best { display: inline-block; margin-left: 10px; padding: 0 10px; border-radius: 12px; background: var(--goal); color: #fff; font-size: 14px; line-height: 24px; vertical-align: 5px; }
 .row { display: flex; gap: 10px; margin-top: 14px; } .row button { flex: 1; height: 56px; border-radius: var(--r); font-size: 18px; background: var(--alt); box-shadow: var(--edge); padding: 0 6px; }
 .row button.primary { flex: 1.7; background: var(--main); color: var(--mainink); }
 .looks { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; } .looks button { height: 64px; border-radius: var(--r); background: var(--alt); font-size: 17px; line-height: 1.25; padding: 0; } .looks small { display: block; font-size: 12px; opacity: .75; }
@@ -61,12 +64,12 @@ button:focus-visible { outline: 3px solid var(--push); outline-offset: 3px; }
 .levels { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin: 12px 0 14px; } .levels button { aspect-ratio: 1.15; border-radius: min(var(--r), 18px); background: var(--alt); font-size: 20px; line-height: 1.1; padding: 0; }
 .levels button[aria-current="true"] { background: var(--main); color: var(--mainink); } .levels small { display: block; font-size: 11px; min-height: 12px; }
 #loading { position: absolute; inset: 0; display: grid; place-items: center; background: #14162b; color: #fff; font-size: 20px; }
-@media (prefers-reduced-motion: reduce) { .sheet { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .sheet, .stars b { animation: none; } }
 </style>
 
 <div id="screen">
   <div class="logo">馬路求生記</div>
-  <div class="tag push" id="t-push" hidden></div><div class="tag you" id="t-you" hidden>你</div><div class="tag you" id="t-city" aria-hidden="true"></div><div class="tag goal" id="pin" hidden></div><div class="tag risk" id="say" hidden>車來了！</div>
+  <div class="tag push" id="t-push" hidden></div><div class="tag you" id="t-you" hidden>你</div><div class="tag you" id="t-city" aria-hidden="true"></div><div class="tag goal" id="pin" hidden></div><div class="tag risk" id="say" hidden>車來了！</div><div class="tag goal" id="t-gran" hidden>回來啦！</div>
   <div class="word"></div><div class="word"></div><div class="word"></div>
   <button class="menu hud" id="b-menu" aria-label="選單"><i></i><i></i><i></i></button>
   <div class="walk hud" id="signal" hidden></div>
@@ -710,32 +713,90 @@ const hash = (x, y) => { let h = (x * 374761393 + y * 668265263) ^ 0x5bf03635; h
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), lerp = (a, b, k) => a + (b - a) * k, pick = (a, r) => a[Math.floor(r * a.length) % a.length];
 
 // ===================== sound =====================
-let ac = null, muted = false;
-function audio() { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } if (ac && ac.state === 'suspended') ac.resume(); return ac; }
-function tone(f0, f1, dur, type = 'sine', vol = 0.15, delay = 0) {
-  const a = audio(); if (!a || muted) return; const t = a.currentTime + delay, o = a.createOscillator(), g = a.createGain();
-  o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
-  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  o.connect(g).connect(a.destination); o.start(t); o.stop(t + dur + 0.02);
-}
-function noise(dur, vol = 0.25, delay = 0, freq = 900) {
-  const a = audio(); if (!a || muted) return; const t = a.currentTime + delay, buf = a.createBuffer(1, a.sampleRate * dur, a.sampleRate), d = buf.getChannelData(0);
-  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 2;
-  const s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain(); f.type = 'lowpass'; f.frequency.value = freq; g.gain.value = vol; s.buffer = buf; s.connect(f).connect(g).connect(a.destination); s.start(t);
-}
-const SFX = {
-  step: () => tone(520, 380, 0.07, 'sine', 0.06), wait: () => tone(330, 320, 0.09, 'triangle', 0.04),
-  push: () => { tone(220, 120, 0.16, 'sine', 0.18); noise(0.12, 0.08, 0, 500); }, bump: () => tone(140, 90, 0.12, 'sine', 0.2),
-  horn: () => { tone(392, 392, 0.32, 'square', 0.06); tone(494, 494, 0.32, 'square', 0.05); },
-  crash: () => { noise(0.45, 0.4, 0, 1400); tone(120, 40, 0.4, 'sine', 0.3); },
-  whoosh: () => noise(0.35, 0.12, 0, 700),
-  win: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.22, 'triangle', 0.12, i * 0.11)),
-};
+// Every sound of the 3D page, made on the spot with Web Audio (no recordings). build.js puts this file into the page.
+// Rules: a sound either tells you something (from which side a car comes, that you stand where the next car will hit) or
+// rewards you. The pram is a music box: every push plays the next note of one tune, and getting home plays it to the end.
+// Phone speakers lose nearly everything under 300 Hz, so whatever matters has overtones above that.
+const TUNE = [67, 72, 74, 76, 79, 76, 74, 72, 69, 72, 76, 74, 71, 74, 72, 67]; // our own lullaby, one note a push (MIDI numbers)
+const HOMECOMING = [[76, 0, 1], [79, 1, 1], [84, 2, 2], [81, 4, 1], [79, 5, 1], [76, 6, 2], [74, 8, 1], [77, 9, 1], [74, 10, 1], [71, 11, 1], [72, 12, 4]]; // [note, beat, beats]
+const HOME_BASS = [[48, 0], [55, 2], [53, 4], [48, 6], [50, 8], [55, 10], [48, 12]], HOME_HIGH = [[67, 0], [72, 2], [72, 4], [67, 6], [69, 8], [67, 10], [64, 12]];
+const HOME_BEAT = .17, hz = n => 440 * 2 ** ((n - 69) / 12);
 
+function makeSound(a) { // a: an audio context, live or offline
+  const main = a.createGain(), room = a.createConvolver(), wet = a.createGain(), squash = a.createDynamicsCompressor(); let foot = 0, bed = null, beds = {}, nextBird = 0, nextFar = 0, lastCar = -9, lastPass = -9, loud = 1;
+  squash.threshold.value = -14; squash.ratio.value = 5; squash.attack.value = .004; squash.release.value = .16; main.connect(squash).connect(a.destination); wet.gain.value = .5; room.connect(wet).connect(main);
+  { const n = Math.floor(a.sampleRate * .7), b = a.createBuffer(2, n, a.sampleRate); for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 4 * .5; } room.buffer = b; } // houses on both sides of a narrow street
+  const hiss = a.createBuffer(1, a.sampleRate * 2, a.sampleRate); { const d = hiss.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+  const near = (v, lo, hi) => Math.min(hi, Math.max(lo, v)), vary = (v, by) => v * (1 + (Math.random() * 2 - 1) * by);
+  function out(vol, at, pan, echo) { const g = a.createGain(); g.gain.value = vol * loud; let o = g; if (pan && a.createStereoPanner) { const p = a.createStereoPanner(); p.pan.value = near(pan, -.9, .9); g.connect(p); o = p; } o.connect(main); if (echo) { const e = a.createGain(); e.gain.value = echo; o.connect(e).connect(room); } return g; }
+  // one voice: pitch [f0, f1], rises in `up` seconds and dies away in `dur`
+  function voice(f0, f1, dur, { type = 'sine', vol = .1, at = 0, up = .004, pan = 0, echo = .15, cut = 0, q = 1, band = false, wob = 0, wobHz = 6 } = {}) {
+    const t = a.currentTime + at, o = a.createOscillator(), g = a.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    if (wob) { const l = a.createOscillator(), m = a.createGain(); l.frequency.value = wobHz; m.gain.value = wob; l.connect(m).connect(o.frequency); l.start(t); l.stop(t + dur + .05); }
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + up); g.gain.setTargetAtTime(0, t + up, Math.max(.01, (dur - up) / 4.2));
+    let n = o; if (cut) { const f = a.createBiquadFilter(); f.type = band ? 'bandpass' : 'lowpass'; f.frequency.value = cut; f.Q.value = q; o.connect(f); n = f; } n.connect(g).connect(out(vol, t, pan, echo)); o.start(t); o.stop(t + dur + .08);
+  }
+  // a breath of noise through a filter that slides from f0 to f1
+  function air(f0, f1, dur, { vol = .1, at = 0, up = .004, pan = 0, pan1 = pan, echo = .12, type = 'bandpass', q = .8 } = {}) {
+    const t = a.currentTime + at, s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain(); s.buffer = hiss; s.loop = true; f.type = type; f.Q.value = q; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + up); g.gain.setTargetAtTime(0, t + up, Math.max(.008, (dur - up) / 4)); s.connect(f).connect(g); const o = out(vol, t, 0, echo);
+    if (a.createStereoPanner && (pan || pan1)) { const p = a.createStereoPanner(); p.pan.setValueAtTime(near(pan, -.9, .9), t); p.pan.linearRampToValueAtTime(near(pan1, -.9, .9), t + dur); g.connect(p).connect(o); } else g.connect(o); s.start(t, Math.random()); s.stop(t + dur + .1);
+  }
+  const box_ = (n, at = 0, vol = .13, dur = 1.1) => { const f = vary(hz(n), .0012); voice(f, f, dur, { vol, at, echo: .5 }); voice(f * 3.01, f * 3.01, dur * .35, { vol: vol * .3, at, echo: .3 }); voice(f * 5.43, f * 5.43, .12, { vol: vol * .16, at, echo: .2 }); air(4200, 3000, .02, { vol: vol * .25, at }); }; // a steel tooth plucked by a pin
+  const quack = (at = 0, vol = .16, up = 1) => { for (const [c, v] of [[950, 1], [1900, .5]]) voice(430 * up, 230 * up, .2, { type: 'sawtooth', cut: c * up, q: 4, band: true, vol: vol * v, at, up: .012, wob: 26, wobHz: 38 }); };
+  const beep = (at, pan, vol, d = .11) => { for (const f of [520, 655]) voice(f, f * .995, d, { type: 'square', cut: 2100, vol: vol * .5, at, up: .006, pan, echo: .35 }); };
+  const S = {
+    main, box: i => box_(TUNE[i % TUNE.length], 0, .1),
+    // rubber boots: left and right differ a little; the road sounds duller than the tiles
+    step(road) { foot ^= 1; const p = (foot ? 1 : .88) * vary(1, .05); air((road ? 520 : 1150) * p, 260, .06, { vol: road ? .3 : .24, q: 1.1 }); voice(300 * p, 150, .07, { vol: .11 }); if (!road) voice(1500 * p, 1150 * p, .035, { type: 'triangle', vol: .022 }); },
+    wait() { voice(1050, 1050, .05, { type: 'triangle', vol: .05 }); voice(790, 790, .07, { type: 'triangle', vol: .05, at: .11 }); }, // tick, tock
+    bump() { voice(410, 190, .12, { type: 'triangle', vol: .2 }); air(700, 250, .07, { vol: .22 }); quack(.05, .035, 1.25); },
+    push(kind, n, pan) { // n: how many pushes so far
+      if (kind === 'stroller') { air(900, 1500, .17, { vol: .05, up: .05, pan }); box_(TUNE[n % TUNE.length], .02); }
+      else if (kind === 'bin') { air(420, 620, .24, { vol: .42, up: .04, pan, q: 2 }); voice(165, 120, .2, { type: 'triangle', vol: .16, pan }); for (let i = 0; i < 3; i++) voice(vary(420, .1), 300, .03, { type: 'square', cut: 1400, vol: .035, at: .03 + i * .06, pan }); }
+      else { air(2300, 1500, .2, { vol: .09, up: .03, pan, q: 3 }); voice(690, 640, .1, { type: 'triangle', vol: .05, pan }); voice(1730, 1700, .16, { vol: .018, pan, at: .02 }); } },
+    back() { voice(420, 760, .1, { type: 'triangle', vol: .07 }); air(1200, 3200, .1, { vol: .04, up: .05 }); }, tap() { voice(880, 660, .05, { type: 'triangle', vol: .09 }); air(2600, 1800, .02, { vol: .08 }); },
+    // traffic moves one place: you hear only the closest car, from its side of the screen
+    car(d, pan) { if (a.currentTime - lastCar < .12) return; lastCar = a.currentTime; const v = near(1.25 - d * .3, 0, 1) ** 1.5; if (v < .04) return; voice(vary(92, .06), 128, .24, { type: 'sawtooth', cut: 640, vol: .085 * v, up: .07, pan, echo: .1 }); air(420, 640, .24, { vol: .085 * v, up: .08, pan }); },
+    // right past your nose; when it happens step after step, the later ones are softer
+    whoosh(p0, p1) { const t = a.currentTime; if (t - lastPass < 2.2) loud *= .4; lastPass = t; air(620, 2100, .16, { vol: .3, up: .1, pan: p0, pan1: (p0 + p1) / 2 }); air(1900, 380, .34, { vol: .3, at: .12, up: .03, pan: (p0 + p1) / 2, pan1: p1 }); voice(185, 118, .4, { type: 'sawtooth', cut: 720, vol: .07, up: .12, pan: p1 }); },
+    // you stand where the next car goes: it honks once, and your heart is all you hear
+    warn(pan) { beep(0, pan, .1); beep(.17, pan, .1, .15); }, heart() { for (const [t, v] of [[0, 1], [.19, .7]]) { voice(190, 80, .15, { vol: .24 * v, at: t, echo: 0 }); voice(560, 300, .07, { type: 'triangle', vol: .17 * v, at: t, echo: 0 }); air(900, 400, .05, { vol: .3 * v, at: t, echo: 0 }); } },
+    crash(pan) { beep(0, pan, .3, .55); air(1500, 160, .4, { vol: .55, at: .16, type: 'lowpass' }); voice(170, 45, .35, { vol: .4, at: .16 }); quack(.3, .2, 1.1); quack(.52, .13, .9); for (let i = 0; i < 4; i++) voice(vary(2600, .3), 1700, .09, { vol: .025, at: .3 + i * .07 }); },
+    lose() { box_(67, 0, .09); box_(63, .22, .09, 1.4); },
+    door() { voice(330, 520, .34, { type: 'sawtooth', cut: 1500, q: 7, band: true, vol: .05, up: .1, wob: 18, wobHz: 17 }); air(900, 300, .09, { vol: .2, at: .34 }); }, chime() { box_(79, 0, .1); box_(76, .2, .1); box_(72, .4, .1, 1.6); },
+    hello() { voice(520, 760, .13, { type: 'triangle', vol: .08, up: .02, wob: 12, wobHz: 11, echo: .3 }); voice(800, 560, .24, { type: 'triangle', vol: .08, at: .15, up: .02, wob: 14, wobHz: 11, echo: .3 }); },
+    giggle(at = 0) { for (let i = 0; i < 4; i++) voice(1080 + i * 60, 1420 + i * 40, .07, { type: 'triangle', vol: .045, at: at + i * .105, up: .015, echo: .3 }); },
+    // the whole tune. A better walk gets a fuller band: 1 star the music box, 2 with bass, 3 with a second voice and bells
+    win(stars) { for (const [n, t, l] of HOMECOMING) box_(n, t * HOME_BEAT, .14, .7 + l * .3); if (stars > 1) for (const [n, t] of HOME_BASS) { voice(hz(n), hz(n), .5, { type: 'triangle', vol: .13, at: t * HOME_BEAT, up: .012 }); voice(hz(n + 12), hz(n + 12), .3, { vol: .05, at: t * HOME_BEAT }); }
+      if (stars > 2) { for (const [n, t] of HOME_HIGH) box_(n, t * HOME_BEAT + .008, .06); [84, 88, 91, 96].forEach((n, i) => box_(n, (12.5 + i * .5) * HOME_BEAT, .05, 1.5)); } },
+    star(i, on) { if (on) { box_([72, 76, 79][i], 0, .16, 1.3); box_([84, 88, 91][i], .05, .07, 1.2); air(5200, 7800, .16, { vol: .035, up: .03 }); } else voice(240, 200, .06, { type: 'triangle', vol: .05 }); },
+    paper() { for (let i = 0; i < 2; i++) { voice(320, 90, .09, { type: 'triangle', vol: .22, at: i * .12 }); air(2400, 700, .16, { vol: .22, at: i * .12 }); } },
+    // what the place sounds like when nothing happens: a far road, now and then a sparrow or a scooter; rain; cicadas; the sea
+    place(id) { if (bed === id) return; bed = id; nextBird = nextFar = 0; if (id && !beds[id]) { const g = beds[id] = a.createGain(); g.gain.value = 0; g.connect(main); const lay = (type, f, q, vol, lfo, depth) => { const s = a.createBufferSource(), b = a.createBiquadFilter(), v = a.createGain(); s.buffer = hiss; s.loop = true; b.type = type; b.frequency.value = f; b.Q.value = q; v.gain.value = vol; s.connect(b).connect(v).connect(g); s.start(a.currentTime, Math.random()); if (lfo) { const l = a.createOscillator(), m = a.createGain(); l.frequency.value = lfo; m.gain.value = depth; l.connect(m).connect(v.gain); l.start(); } };
+        if (id === 'sea') { lay('lowpass', 620, .3, .075, .11, .055); lay('bandpass', 2600, .4, .012, .11, .011); } else { lay('bandpass', 330, .5, id === 'comic' ? .022 : .04, .07, .012); if (id === 'night') { lay('bandpass', 2600, .3, .05, .13, .008); lay('highpass', 6000, .3, .012); } if (id === 'sunny') { lay('bandpass', 5100, 9, .03, 19, .02); lay('bandpass', 4300, 11, .02, .21, .014); } } }
+      for (const k in beds) beds[k].gain.setTargetAtTime(k === id ? 1 : 0, a.currentTime, .5); },
+    tick() { const t = a.currentTime; if (bed !== 'street' && bed !== 'sunny') return; if (!nextBird) { nextBird = t + 2 + Math.random() * 3; nextFar = t + 9 + Math.random() * 8; }
+      if (t > nextBird) { nextBird = t + 5 + Math.random() * 9; const p = Math.random() * 1.4 - .7, n = 2 + Math.floor(Math.random() * 3), f = vary(3300, .12); for (let i = 0; i < n; i++) voice(f * vary(1, .06), f * 1.28, .055, { vol: .016, at: i * .13, up: .012, pan: p, echo: .6 }); }
+      if (t > nextFar) { nextFar = t + 16 + Math.random() * 18; const d = Math.random() < .5 ? 1 : -1; voice(118, 92, 2.6, { type: 'sawtooth', cut: 520, vol: .022, up: 1.1, pan: d * .7, echo: .5, wob: 3, wobHz: 23 }); } },
+    mute(on) { main.gain.setTargetAtTime(on ? 0 : 1, a.currentTime, .03); },
+  };
+  // how loud each one is, set by measuring them (see docs/HANDOFF.md): small things you do are soft but clear on a phone
+  const LOUD = { step: 5, wait: 3.6, bump: 3.6, push: 3, back: 5, tap: 6, car: 2.8, whoosh: 2.8, warn: 4, heart: 1.8, crash: 1.4, lose: 1.6, door: 4, chime: 1.4, hello: 3.2, giggle: 4.5, win: 1.4, star: 1.5, paper: 2.4, box: 1.6 };
+  for (const k in LOUD) { const f = S[k]; S[k] = (...x) => { loud = k === 'push' ? { stroller: 1.6, bin: 3.4 }[x[0]] || 7 : LOUD[k]; f(...x); loud = 1; }; }
+  return S;
+}
 
-// rain on the roof, for the look that has rain
-let rainGain = null;
-function rain(on) { const a = ac; if (!a) return; if (!rainGain) { const n = a.sampleRate * 2, buf = a.createBuffer(1, n, a.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; const s = a.createBufferSource(), f = a.createBiquadFilter(); s.buffer = buf; s.loop = true; f.type = 'bandpass'; f.frequency.value = 2600; f.Q.value = .3; rainGain = a.createGain(); rainGain.gain.value = 0; s.connect(f).connect(rainGain).connect(a.destination); s.start(); } rainGain.gain.setTargetAtTime(on && !muted ? .022 : 0, a.currentTime, .4); }
+const MUTE = 'mlqs-mute'; let ac = null, live = null, muted = false; try { muted = localStorage.getItem(MUTE) === '1'; } catch (e) {}
+function audio() { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); live = makeSound(ac); if (muted) live.main.gain.value = 0; } catch (e) { ac = live = null; } } if (ac && ac.state !== 'running' && !document.hidden) ac.resume().catch(() => {}); return live; }
+// a sound is a method of the engine; before the first tap, muted or without Web Audio nothing happens
+const SFX = new Proxy({}, { get: (_, n) => (...a) => { if (live && !muted && ac.state === 'running') live[n](...a); } });
+const setMute = m => { muted = m; audio(); if (live) live.mute(m); try { localStorage.setItem(MUTE, m ? '1' : '0'); } catch (e) {} };
+const place = () => { if (live) live.place(title ? 'sea' : LOOK.id); };
+const buzz = p => { if (navigator.vibrate) try { navigator.vibrate(p); } catch (e) {} };
+document.addEventListener('visibilitychange', () => { if (ac) document.hidden ? ac.suspend() : ac.resume().catch(() => {}); });
+addEventListener('pointerup', () => { if (ac) audio(); }); // phones pause the sound after a call or a locked screen; the next touch brings it back
+const panOf = (x, z) => { const w = stage.clientWidth; return clamp((toScreen(x, .3, z)[0] / w - .5) * 1.5, -.85, .85); };
 
 // ===================== the bent street =====================
 // The game lives on a flat grid. Only when drawing, every point is wrapped onto a ball whose top (uC) sits where the camera
@@ -1341,7 +1402,9 @@ vec3 ground(vec3 c, float e, vec3 n, vec3 nb, vec3 p, vec3 v, float sh){
   // the goal is the only green front in the street
   home(k, metro) { const g = '#3f8f5c', g2 = '#2f6f47';
     if (metro) { k.add(box(1.5, .1, 1.05, .02), g, 0, 1.45, -.5, { e: M_PAINT }).add(box(1.3, 1.36, .06), '#cfc9b8', 0, .72, -.95, { e: M_TILE }); for (const s of [-1, 1]) k.add(cyl(.045, .05, 1.44, 10), '#b9b6aa', s * .62, .72, -.06, { e: M_STEEL }).add(box(.05, .5, .8), '#a9b3ac', s * .62, .4, -.52, { e: M_PAINT }); for (let i = 0; i < 4; i++) k.add(box(1.1, .05, .16), '#8d8778', 0, SW + .02 - i * .03, -.25 - i * .16, { e: M_WALL }); k.add(box(1.36, .34, .07, .01), g2, 0, 1.6, -.02); addSign(goalSign(true, 1.24, .3), k.M, 0, 1.6, .03); return; }
-    k.add(box(1.0, 1.2, 1.1), '#cfc3a9', 0, .6, -1.0, { e: M_TILE }).add(box(.98, SW + .012, .5), '#a8a08d', 0, (SW + .012) / 2, -.25, { e: M_WALL }).add(box(1.1, .03, .8), g, 0, 1.12, -.28, { rx: .24, e: M_TIN }).add(box(1.04, .06, 1.1), '#b3ab98', 0, 1.22, -1.0, { e: M_WALL }); for (const s of [-1, 1]) k.add(box(.26, .8, .03), g2, s * .135, SW + .42, -.44, { e: M_PAINT }).add(box(.2, .3, .02), '#e9d7a4', s * .135, SW + .56, -.42, { e: .25 }).add(cyl(.018, .018, 1.0, 6), '#9b978a', s * .5, .55, -.03); k.add(box(.76, .46, .035), '#2a4f38', 0, 1.36, -.02, { rx: -.62, e: M_WOOD }); paper(k, 'home', .72, .41, 0, 1.375, .0, { rx: -.62 }); for (const [x, s] of [[-.36, 1], [.38, 5]]) plant(k, x, SW, -.3, 1.3, s); for (const a of [-.05, .05]) k.add(ball(.032, 7), '#5a4a3e', .3 + a, SW + .03, -.12, { sz: 1.9, sy: .7 }); },
+    k.add(box(1.0, 1.2, 1.1), '#cfc3a9', 0, .6, -1.0, { e: M_TILE }).add(box(.98, SW + .012, .5), '#a8a08d', 0, (SW + .012) / 2, -.25, { e: M_WALL }).add(box(1.1, .03, .8), g, 0, 1.12, -.28, { rx: .24, e: M_TIN }).add(box(1.04, .06, 1.1), '#b3ab98', 0, 1.22, -1.0, { e: M_WALL }); for (const s of [-1, 1]) k.add(cyl(.018, .018, 1.0, 6), '#9b978a', s * .5, .55, -.03); k.add(box(.54, .82, .006), '#ffdf9a', 0, SW + .42, -.447, { e: .55 }).add(box(.05, .86, .06), g2, .29, SW + .43, -.43, { e: M_PAINT }).add(box(.05, .86, .06), g2, -.29, SW + .43, -.43, { e: M_PAINT }); k.add(box(.76, .46, .035), '#2a4f38', 0, 1.36, -.02, { rx: -.62, e: M_WOOD }); paper(k, 'home', .72, .41, 0, 1.375, .0, { rx: -.62 }); for (const [x, s] of [[-.36, 1], [.38, 5]]) plant(k, x, SW, -.3, 1.3, s); for (const a of [-.05, .05]) k.add(ball(.032, 7), '#5a4a3e', .3 + a, SW + .03, -.12, { sz: 1.9, sy: .7 }); },
+  // two green leaves that open outwards; x = 0 is the hinge
+  doors: (k, s) => k.add(box(.262, .8, .03), '#2f6f47', -s * .133, SW + .42, 0, { e: M_PAINT }).add(box(.18, .3, .012), '#e9d7a4', -s * .133, SW + .56, .014, { e: .25 }).add(ball(.018, 8), '#d9c79a', -s * .23, SW + .38, .03),
   scooter: streetScooter, player: streetPlayer, carShape: streetCar, sheet: paintPaper,
   // a concrete pole with too many cables, and on some corners the orange mirror
   lamp(k, x, y, z, s) { const X = x + s * -.02, m = Math.abs(z - this.mirrorAt) < .6 && s === cam.side; if (!m && hash(Math.round(z), s + 7) < .45) return; if (m) { k.add(cyl(.028, .035, 1.7, 8), '#8d8a7c', X, y + .85, z).add(ring(.17, .025, 18, 6), '#b8683a', X, y + 1.72, z, { ry: -s * .9 - Math.PI / 2 }).add(cyl(.165, .165, .015, 18), '#a9b6b6', X, y + 1.72, z, { rx: Math.PI / 2, ry: 0, e: M_STEEL }); } else k.add(cyl(.03, .05, 2.2, 8), '#99958a', X, y + 1.1, z).add(tube('arm' + s, [[0, 0, 0], [s * .15, .16, 0], [s * .45, .2, 0]], .02, 8, 5), '#99958a', X, y + 2.15, z).add(box(.26, .04, .1, .015), '#c9c5b6', X + s * .5, y + 2.34, z); },
@@ -1405,7 +1468,21 @@ function toScreen(x, y, z) { const p = wrap(x, y, z).project(camera); return [(p
 // ===================== the town =====================
 const rot = side => side < 0 ? Math.PI / 2 : -Math.PI / 2;   // fronts face the middle of the street
 function bush(k, x, y, z, s = 1, seed = 0) { const c = LOOK.c; for (let i = 0; i < 4; i++) k.add(ball(.19, 9), c.leaf[i % c.leaf.length], x + (hash(seed, i) - .5) * .5, y + .1 + hash(seed, i + 9) * .08, z + (hash(seed, i + 5) - .5) * .5, { sx: s, sy: s, sz: s }); }
-function homeFront(k, metro) { if (LOOK.home) return LOOK.home(k, metro);
+let welcome = null, homeM = null; // who waits behind the green door
+function makeWelcome() {
+  welcome = null; if (!homeM) return; const metro = L.goal === '捷運', g = new THREE.Group(); homeM.decompose(g.position, g.quaternion, g.scale); world.add(g); const side = Math.sign(wx(goalAt.y)) || 1, o = welcome = { g, doors: [], gran: null, x: side * .64, look: 0 }; if (metro) return;
+  if (LOOK.doors) for (const s of [-1, 1]) { const d = new THREE.Group(); d.position.set(s * .268, 0, -.42); g.add(d); LOOK.doors(new Kit(), s).mesh(SOLID, d); o.doors.push(d); }
+  o.look = (cam.door ? cam.yw - rot(side) : cam.yw); o.look = Math.atan2(Math.sin(o.look), Math.cos(o.look));
+  const G = o.gran = { g: new THREE.Group(), body: new THREE.Group() }, SK = '#f6c7a2', B = '#7c9a83', H = '#dcd8d0', D = '#2a201c'; G.g.add(G.body); g.add(G.g); G.g.scale.setScalar(1.12); G.g.visible = false;
+  const k = new Kit().add(turned('gskirt', [[0, .1], [.17, .1], [.19, .13], [.175, .3], [.15, .42], [0, .44]], 22), '#6d5a4c').add(turned('gtop', [[0, .3], [.195, .3], [.2, .33], [.185, .45], [.12, .56], [.06, .6], [0, .6]], 22), B).add(geo('apron', () => new THREE.CylinderGeometry(.16, .202, .34, 14, 1, true, -.75, 1.5)), '#f3e8d0', 0, .3, .006).add(box(.1, .07, .012, .004), '#e2d2b0', 0, .27, .196, { rx: -.12 });
+  for (let i = 0; i < 16; i++) { const a = i * 2.4, y = .35 + (i * .37 % 1) * .17, q = lerp(.2, .135, clamp((y - .33) / .2, 0, 1)); if (Math.cos(a) > .72 && y < .46) continue; k.add(ball(.016, 6), i % 3 ? '#f6efe0' : '#e9b7a6', Math.sin(a) * q, y, Math.cos(a) * q, { sy: .8 }); }
+  for (const s of [-1, 1]) k.add(cyl(.035, .035, .12, 8), SK, s * .07, .07, 0).add(ball(.055, 10), '#9a6a4f', s * .07, .035, .03, { sy: .6, sz: 1.35 });
+  k.add(ball(.2, 24), SK, 0, .76, .01, { sy: .94 }).add(geo('gperm', () => new THREE.SphereGeometry(.215, 24, 14, 0, 6.284, 0, 1.55)), H, 0, .78, -.03, { rx: -.42 }); for (let i = 0; i < 15; i++) { const a = i / 15 * 6.283, f = Math.cos(a); k.add(ball(.062, 10), H, Math.sin(a) * .185, .83 + f * .055, Math.cos(a) * .165 - .025); } k.add(ball(.085, 14), H, 0, .99, -.07); // a fresh perm and a bun
+  for (const s of [-1, 1]) k.add(geo('gsmile', () => new THREE.TorusGeometry(.03, .0085, 6, 12, Math.PI)), D, s * .075, .755, .192, { ry: s * .34 }).add(geo('glass', () => new THREE.TorusGeometry(.052, .0065, 6, 18)), '#8a5b3c', s * .075, .762, .2, { ry: s * .3 }).add(ball(.032, 10), '#f0957e', s * .12, .7, .158, { sy: .7, sz: .4, ry: s * .7 });
+  k.add(box(.05, .008, .008, .003), '#8a5b3c', 0, .77, .215).add(geo('glaugh', () => new THREE.SphereGeometry(.04, 14, 8, 0, 6.284, Math.PI / 2, Math.PI / 2)), '#8d3226', 0, .7, .183, { sz: .4 }).mesh(SOLID, G.body);
+  G.arms = [-1, 1].map(s => { const p = new THREE.Group(); p.position.set(s * .15, .53, 0); G.body.add(p); new Kit().add(turned('gsleeve', [[0, -.2], [.042, -.2], [.05, -.18], [.045, -.05], [0, .03]], 12), B).add(ball(.04, 10), SK, 0, -.225, 0).mesh(SOLID, p); return p; });
+}
+function homeFront(k, metro) { homeM = k.M.clone(); if (LOOK.home) return LOOK.home(k, metro);
   const c = LOOK.c, g = '#19c877', w = metro ? 1.5 : 1.06;
   if (metro) { k.add(box(1.5, .16, 1, .05), g, 0, 1.42, -.5, { e: .4 }).add(box(1.3, 1.3, .08), c.wall[0], 0, .7, -.8); for (const s of [-1, 1]) k.add(box(.12, 1.4, .9, .03), c.trim, s * .64, .7, -.5); k.add(pane(1.14, 1.2), '#ffe9b0', 0, .66, -.74, { e: .8 }); addSign(goalSign(true, 1.2, .32), k.M, 0, 1.68, -.08); k.add(box(1.28, .4, .08, .03), g, 0, 1.68, -.13); }
   else { k.add(box(1.06, 1.5, 1.2, .06), c.home, 0, .75, -.62).add(box(1.3, .12, .9, .03), g, 0, 1.62, -.2, { rx: .5 }).add(box(1.3, .12, .9, .03), g, 0, 1.62, -.95, { rx: -.5 }); k.add(box(.7, 1.06, .06, .03), c.trim, 0, .53, 0).add(box(.54, .92, .04), '#ffdf98', 0, .47, .03, { e: 1.5 }).add(box(.03, .92, .05), c.trim, 0, .47, .04); for (const s of [-1, 1]) k.add(box(.2, .3, .04), '#ffdf98', s * .4, .85, 0, { e: 1.1 }); addSign(goalSign(false, .5, .24), k.M, 0, 1.22, .06); }
@@ -1562,7 +1639,7 @@ function blockers(x, y, lift, hit) {
   const a = wrap(wx(y), floorY(x, y) + lift, wz(x)), b = camera.position, p = V3();
   for (let i = 1; i <= 90; i++) { p.lerpVectors(a, b, i / 90 * .45); const [X, Y, Z] = unwrap(p); if (Y > 5.2) return; const gx = Math.round(-Z * dir + cx), gy = rowOf(X); if (gy < 0 || rowKind[gy] !== 'wall' || (gx === x && gy === y)) continue; if (kindAt(gx, gy) === '#') hit(gx, gy, Y); }
 }
-function setLook(id) { LOOK = LOOKS.find(l => l.id === id) || LOOKS[0]; look3 = LOOK.id; stage.classList.remove(...LOOKS.map(l => l.id)); stage.classList.add(LOOK.id); paintSigns(); rain(LOOK.id === 'night' && ready && !title); }
+function setLook(id) { LOOK = LOOKS.find(l => l.id === id) || LOOKS[0]; look3 = LOOK.id; stage.classList.remove(...LOOKS.map(l => l.id)); stage.classList.add(LOOK.id); paintSigns(); if (ready) place(); }
 function build() { // everything that depends on the look; the game itself (S, hist) is not touched
   if (scene) scene.traverse(o => { if (o.isMesh) { o.geometry.dispose(); if (o.material !== depthMat) o.material.dispose(); if (o.isInstancedMesh) o.dispose(); } });
   scene = new THREE.Scene(); world = new THREE.Group(); scene.add(world); carGeo.clear(); geos.clear(); cars = new Map(); signalMeshes = []; parts.length = 0; LOOK.cones = [];
@@ -1571,14 +1648,14 @@ function build() { // everything that depends on the look; the game itself (S, h
   fit(); planHeights(); buildStreet(); paintIsle();
   decals = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1, 4, 4).rotateX(-Math.PI / 2), DECAL, 160); decals.setColorAt(0, new THREE.Color()); decals.frustumCulled = false; decals.renderOrder = 2; world.add(decals);
   bitsMesh = new THREE.InstancedMesh(tint(box(1, 1, 1).clone(), '#ffffff', 0), SOLID, 140); bitsMesh.setColorAt(0, new THREE.Color()); bitsMesh.count = 0; bitsMesh.frustumCulled = false; world.add(bitsMesh);
-  player = makePlayer(); movers = S.push.map(p => makeMover(p.k)); faceMovers(); planCars(false); planMarks(); sprayFor = null;
+  player = makePlayer(); makeWelcome(); movers = S.push.map(p => makeMover(p.k)); faceMovers(); planCars(false); planMarks(); sprayFor = null;
 }
 function loadLevel(i, silent) {
   idx = i; DEF = LEVELS[i]; L = parseLevel(DEF); L.period = 840; PAR = DEF.par; W = L.w; H = L.h; cx = (W - 1) / 2; classify();
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (T(x, y) === 'G') goalAt = { x, y };
   // face the way home, or if home is right across the road, the long way down the street
   dir = Math.abs(goalAt.x - L.start.x) > 1 ? Math.sign(goalAt.x - L.start.x) : L.start.x > cx ? -1 : 1;
-  S = keyCars(initState(L)); hist = []; anim = null; fx = null; build();
+  stage.classList.remove('won'); S = keyCars(initState(L)); hist = []; anim = null; fx = null; build();
   const [s, t] = camGoal(S.p); cam.s = s; cam.t = t; cam.win = 0; { const sd = Math.sign(wx(goalAt.y)) || 1; cam.door = rowKind[goalAt.y] === 'wall'; cam.yw = cam.door ? -sd * 1.0 : -sd * .35; } hud(); $('pin').textContent = L.goal; $('shout').hidden = true;
   if (!silent) { dive(); intro(); }
 }
@@ -1637,24 +1714,28 @@ function pinAt(i) { const p = V3(PIN[i].x, heightAt(PIN[i].x, PIN[i].y), PIN[i].
 let sprayFor = null;
 function act(d) {
   if (!$('overlay').hidden || S.status !== 'play') return; audio(); const now = performance.now(); if (anim) settle();
-  const n = step(L, S, d); if (!n) { fx = { kind: 'bump', t0: now, d }; SFX.bump(); return; }
+  const n = step(L, S, d); if (!n) { fx = { kind: 'bump', t0: now, d }; SFX.bump(); buzz(12); return; }
   keyCars(n); hist.push(S); const from = S; S = n; fx = null;
   const pushed = n.push.map((p, i) => p.x !== from.push[i].x || p.y !== from.push[i].y ? i : -1).filter(i => i >= 0);
   pushed.forEach(i => { if (n.push[i].k === 'stroller') movers[i].face = angOf(d); });
   anim = { from, t0: now, dur: pushed.length ? 250 : 210, pushed, d }; planCars(true); planMarks();
-  if (pushed.length) { SFX.push(); const p = S.push[pushed[0]], v = vec(d); puff('dust', wx(p.y) - v[0] * .45, floorY(p.x, p.y) + .06, wz(p.x) - v[1] * .45, 5); if (hist.length % 3 === 1) word('嘿咻！', wx(p.y), 1.2, wz(p.x)); } else d ? SFX.step() : SFX.wait();
+  if (pushed.length) { SFX.step(isRoad(S.p.x, S.p.y)); for (const i of pushed) SFX.push(S.push[i].k, pushCount(i), panOf(wx(S.push[i].y), wz(S.push[i].x))); buzz(8); const p = S.push[pushed[0]], v = vec(d); puff('dust', wx(p.y) - v[0] * .45, floorY(p.x, p.y) + .06, wz(p.x) - v[1] * .45, 5); if (hist.length % 3 === 1) word('嘿咻！', wx(p.y), 1.2, wz(p.x)); } else d ? SFX.step(isRoad(S.p.x, S.p.y)) : SFX.wait();
+  { let q = 9, at = null; for (const v of cars.values()) if (v.to > v.from) { const [x, y] = lanePos(L.lanes[v.lane], v.to), o = Math.hypot(wx(y) - wx(S.p.y), wz(x) - wz(S.p.x)); if (o < q) { q = o; at = [wx(y), wz(x)]; } } if (at) SFX.car(q, panOf(...at)); }
   // a car rushes past right beside you
-  for (const v of cars.values()) { const lane = L.lanes[v.lane]; for (let i = v.from; i < v.to; i++) { const [x, y] = lanePos(lane, i + .5); if (Math.abs(y - S.p.y) === 1 && Math.abs(x - S.p.x) <= .6 && isRoad(S.p.x, y)) { SFX.whoosh(); player.scare = now + 90; shake = CALM ? 0 : Math.max(shake, .05); word('咻—', wx(y), .9, wz(x)); puff('spray', wx(lerp(y, S.p.y, .5)), .1, wz(S.p.x), 7); } } }
-  if (S.status === 'crash') { fx = { kind: 'crash', t0: now + anim.dur * .7, who: S.msg === 'stroller' ? 'stroller' : 'player' }; SFX.horn(); } else if (S.status === 'win') fx = { kind: 'win', t0: now + anim.dur };
-  if (S.status !== 'play') { const at = S; setTimeout(() => { if (S === at) ending(); }, S.status === 'win' ? 2500 : 1400); }
+  for (const v of cars.values()) { const lane = L.lanes[v.lane]; for (let i = v.from; i < v.to; i++) { const [x, y] = lanePos(lane, i + .5); if (Math.abs(y - S.p.y) === 1 && Math.abs(x - S.p.x) <= .6 && isRoad(S.p.x, y)) { { const a = lanePos(lane, v.from), b = lanePos(lane, v.to), pa = panOf(wx(a[1]), wz(a[0])), pb = panOf(wx(b[1]), wz(b[0])); SFX.whoosh(pa, pb); } player.scare = now + 90; shake = CALM ? 0 : Math.max(shake, .05); word('咻—', wx(y), .9, wz(x)); puff('spray', wx(lerp(y, S.p.y, .5)), .1, wz(S.p.x), 7); } } }
+  if (S.status === 'crash') { fx = { kind: 'crash', t0: now + anim.dur * .7, who: S.msg === 'stroller' ? 'stroller' : 'player' }; SFX.crash(panOf(wx(S.p.y), wz(S.p.x))); } else if (S.status === 'win') fx = { kind: 'win', t0: now + anim.dur };
+  if (S.status !== 'play') { const at = S; setTimeout(() => { if (S === at) ending(); }, S.status === 'win' ? 2900 : 1500); }
   $('hint').hidden = true; hud();
 }
+// how often this thing has been pushed on the way here: the pram's music box plays that note, also after an undo
+function pushCount(i) { let n = 0; for (let j = 1; j <= hist.length; j++) { const a = hist[j - 1].push[i], b = (hist[j] || S).push[i]; if (a.x !== b.x || a.y !== b.y) n++; } return Math.max(0, n - 1); }
 function settle() { anim = null; for (const v of cars.values()) v.from = v.to; }
-function jump(s, h) { S = s; hist = h; anim = null; fx = null; $('shout').hidden = true; planCars(false); planMarks(); faceMovers(); close(); hud(); }
-const undo = () => { if (hist.length) jump(hist[hist.length - 1], hist.slice(0, -1)); };
+function jump(s, h) { stage.classList.remove('won'); S = s; hist = h; anim = null; fx = null; $('shout').hidden = true; planCars(false); planMarks(); faceMovers(); close(); hud(); }
+const undo = () => { if (hist.length) { SFX.back(); jump(hist[hist.length - 1], hist.slice(0, -1)); } };
 const reset = () => jump(keyCars(initState(L)), []);
 
 // ===================== HUD and sheets =====================
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('button'); if (b && !b.classList.contains('wait') && !b.classList.contains('undo')) { audio(); SFX.tap(); } });
 function hud() {
   $('steps').innerHTML = `<b>${S.steps}</b>步・最少 ${PAR}`; $('b-undo').disabled = !hist.length;
   const lt = lightAt(L, S.tick), g = lt.v === 'g', el = $('signal'); el.hidden = !L.light;
@@ -1665,32 +1746,34 @@ const card = $('card');
 function sheet(html, on = {}) { card.innerHTML = html; $('overlay').hidden = false; for (const id in on) $(id).onclick = on[id]; card.scrollTop = 0; }
 function close() { $('overlay').hidden = true; }
 const looksRow = () => `<div class="looks">${LOOKS.map(l => `<button data-look="${l.id}" aria-pressed="${l.id === LOOK.id}">${l.name}<small>${l.tag}</small></button>`).join('')}</div>`;
-function bindLooks(after) { card.querySelectorAll('[data-look]').forEach(b => b.onclick = () => { if (b.dataset.look !== LOOK.id) { audio(); setLook(b.dataset.look); build(); hud(); } after(); }); }
+function bindLooks(after) { card.querySelectorAll('[data-look]').forEach(b => b.onclick = () => { if (b.dataset.look !== LOOK.id) { audio(); setLook(b.dataset.look); build(); hud(); place(); } after(); }); }
 function chooser() {
   title = true; stage.classList.add('title'); $('hint').hidden = true;
-  sheet(`<p>四種畫面，玩法一樣。點地圖選關卡。</p>${looksRow()}<div class="row"><button class="primary" id="play">從${PLACES[idx].name}出發</button></div>`, { play: () => { audio(); title = false; stage.classList.remove('title'); rain(LOOK.id === 'night'); dive(); intro(); } }); bindLooks(chooser);
+  sheet(`<p>四種畫面，玩法一樣。點地圖選關卡。</p>${looksRow()}<div class="row"><button class="primary" id="play">從${PLACES[idx].name}出發</button></div>`, { play: () => { audio(); title = false; stage.classList.remove('title'); place(); dive(); intro(); } }); bindLooks(chooser);
 }
 let taught = false;
 const KEYS = '<div class="key"><span><i style="background:var(--you)"></i>你</span><span><i style="background:var(--push)"></i>推得動</span><span><i style="background:var(--red)"></i>會撞到</span><span><i style="background:var(--goal)"></i>終點</span></div>';
 function intro() {
   title = false; stage.classList.remove('title');
   sheet(`<h2><small>第 ${idx + 1} 關・${PLACES[idx].name}</small>${DEF.name}</h2><p>${DEF.intro}</p>${!taught ? '<p>你走一步，車子才走一步。</p>' + KEYS : ''}
-    <div class="row"><button class="primary" id="go">出發</button></div>`, { go: () => { audio(); rain(LOOK.id === 'night'); close(); if (!taught) { taught = true; $('hint').hidden = false; } } });
+    <div class="row"><button class="primary" id="go">出發</button></div>`, { go: () => { audio(); place(); close(); if (!taught) { taught = true; $('hint').hidden = false; } } });
 }
 const starsOf = (d, n) => n <= d.par + 2 ? 3 : n <= d.par + 10 ? 2 : 1, starRow = n => '★'.repeat(n) + '<i>' + '★'.repeat(3 - n) + '</i>';
 function menu() {
   if (!$('overlay').hidden && S.status !== 'play') return;
   sheet(`<h2><small>第 ${idx + 1} 關</small>${DEF.name}</h2>${KEYS}<details><summary>看提示</summary>${DEF.tip.replace('紅框', '紅色')}</details>
     <div class="levels">${LEVELS.map((d, i) => `<button data-i="${i}" aria-current="${i === idx}" aria-label="第 ${i + 1} 關 ${d.name}">${i + 1}<small>${best[d.id] ? '★'.repeat(starsOf(d, best[d.id])) : ''}</small></button>`).join('')}</div>${looksRow()}
-    <div class="row"><button id="again">重來</button><button id="mute">${muted ? '開聲音' : '關聲音'}</button><button class="primary" id="back">繼續走</button></div>`, { again: reset, back: close, mute: () => { muted = !muted; rain(LOOK.id === 'night'); $('mute').textContent = muted ? '開聲音' : '關聲音'; } });
+    <div class="row"><button id="again">重來</button><button id="mute">${muted ? '開聲音' : '關聲音'}</button><button class="primary" id="back">繼續走</button></div>`, { again: reset, back: close, mute: () => { setMute(!muted); $('mute').textContent = muted ? '開聲音' : '關聲音'; } });
   card.querySelectorAll('.levels button').forEach(b => b.onclick = () => loadLevel(+b.dataset.i)); bindLooks(menu);
 }
 function ending() {
+  if (S.status === 'win' && !$('overlay').hidden) return;
   $('shout').hidden = true;
-  if (S.status === 'win') { const st = starsOf(DEF, S.steps), more = idx < LEVELS.length - 1;
-    if (!best[DEF.id] || S.steps < best[DEF.id]) { best[DEF.id] = S.steps; try { localStorage.setItem(KEY, JSON.stringify(best)); } catch (e) {} }
-    sheet(`<div class="stars" aria-label="${st} 顆星">${starRow(st)}</div><h2>平安到${L.goal}！</h2><p>用了 ${S.steps} 步，最少可以 ${PAR} 步。</p><div class="row"><button id="again">再走一次</button>${more ? '<button class="primary" id="next">下一關</button>' : ''}</div>`, more ? { again: reset, next: () => loadLevel(idx + 1) } : { again: reset });
-  } else sheet(`<h2>差一點！</h2><p>${FAIL[S.msg] || FAIL.car}</p><div class="row"><button id="again">重來</button><button class="primary" id="back">退回上一步</button></div>`, { again: reset, back: undo });
+  if (S.status === 'win') { const st = starsOf(DEF, S.steps), more = idx < LEVELS.length - 1, old = best[DEF.id], left = S.steps - PAR;
+    if (!old || S.steps < old) { best[DEF.id] = S.steps; try { localStorage.setItem(KEY, JSON.stringify(best)); } catch (e) {} }
+    sheet(`<div class="stars" aria-label="${st} 顆星">${[0, 1, 2].map(i => i < st ? `<b style="animation-delay:${.25 + i * .26}s">★</b>` : '<i>★</i>').join('')}</div><h2>平安到${L.goal}！${old && S.steps < old ? `<span class="best">比上次少 ${old - S.steps} 步</span>` : ''}</h2><p>用了 ${S.steps} 步，最少可以 ${PAR} 步。${left <= 0 ? '最短走法！' : left <= 2 ? `只差 ${left} 步！` : ''}</p><div class="row"><button id="again">再走一次</button>${more ? '<button class="primary" id="next">下一關</button>' : ''}</div>`, more ? { again: reset, next: () => loadLevel(idx + 1) } : { again: reset });
+    const at = S; for (let i = 0; i < st; i++) setTimeout(() => { if (S === at) { SFX.star(i, true); buzz(14); if (i === 2) puff('paper', wx(goalAt.y) * .9, 1.2, wz(goalAt.x), 46); } }, 330 + i * 260);
+  } else { SFX.lose(); sheet(`<h2>差一點！</h2><p>${FAIL[S.msg] || FAIL.car}</p><div class="row"><button id="again">重來</button><button class="primary" id="back">退回上一步</button></div>`, { again: reset, back: undo }); }
 }
 // comic sound words
 const words = [...document.querySelectorAll('.word')]; let wordN = 0;
@@ -1725,6 +1808,16 @@ function acting({ won, risk, moved, k, pushing, hitT, now, dt, pt, bored }) {
   if (jump) p.g.position.y += Math.sin(sc * Math.PI) * .2;
   p.happy.visible = glad; p.eyes.visible = p.mouth.visible = !glad; const wide = 1 + fear * .3; p.eyes.scale.x = 1 + fear * .1; p.eyes.scale.y = pushing ? .3 : fear > .3 ? wide : p.eyes.scale.y; if (fear > .3) p.mouth.scale.set(1.15, 1.7, 1); else if (pushing) p.mouth.scale.set(1.7, .4, 1);
 }
+// the homecoming: the door swings open, grandma hurries out, looks into the pram and waves; party poppers; the tune plays out
+function homecoming(w) {
+  const f = fx, st = starsOf(DEF, S.steps), once = (n, at, go) => { if (w >= at && !f[n]) { f[n] = true; go(); } }, hx = wx(goalAt.y), hz_ = wz(goalAt.x), metro = L.goal === '捷運';
+  once('a', 0, () => { stage.classList.add('won'); if (metro) SFX.chime(); else SFX.door(); buzz([20, 60, 30]); });
+  once('b', .3, () => SFX.win(st)); once('c', .55, () => { shout('到' + L.goal + '了！', true); SFX.paper(); for (const s of [-.55, .55]) puff('paper', hx * .92 + (cam.door ? 0 : s), .5, hz_ + (cam.door ? s : 0), 14 + st * 10); }); once('d', .95, () => { if (welcome && welcome.gran) SFX.hello(); }); once('e', 1.75, () => { if (movers.some(v => v.baby)) SFX.giggle(); });
+  if (!welcome) return; welcome.g.visible = true; const o = smooth(clamp((w - .1) / .4, 0, 1)); welcome.doors.forEach((d, i) => { d.rotation.y = (i ? 1 : -1) * o * 1.95; });
+  const G = welcome.gran; if (!G) return; const a = clamp((w - .35) / .3, 0, 1), b = smooth(clamp((w - .6) / .5, 0, 1)), walk = w > .35 && w < 1.1, wave = w > 1.05, bend = smooth(clamp((w - 2.1) / .4, 0, 1)); G.g.visible = w > .35;
+  G.g.position.set(welcome.x * b, SW, lerp(-.8, -.2, a) + b * .84); G.g.rotation.y = lerp(0, welcome.look, b) - bend * welcome.x * 1.3; G.g.position.y += walk ? Math.abs(Math.sin(w * 15)) * .06 : wave ? Math.abs(Math.sin(w * 7)) * .035 * (1 - bend) : 0; G.body.rotation.set(bend * .22, 0, walk ? Math.sin(w * 15) * .08 : 0);
+  G.arms.forEach((m, i) => { const s = i ? 1 : -1; m.rotation.z = lerp(s * .3, i === (welcome.x > 0 ? 1 : 0) ? s * (2.45 + Math.sin(w * 13) * .35) : s * (1.1 + Math.sin(w * 6) * .1), wave ? smooth(clamp((w - 1.05) / .2, 0, 1)) * (1 - bend * .6) : 0); m.rotation.x = -.5 * bend; m.scale.y = wave ? 1.3 : 1; });
+}
 function frame(now) {
   requestAnimationFrame(frame); if (!ready) return;
   const raw = (now - last) / 1000, dt = Math.min(.05, raw), tt = now / 1000; last = now; dn = 0;
@@ -1748,16 +1841,19 @@ function frame(now) {
     if (won < 0 && rest > (player.happy ? .06 : .35) && !bored) { let near = 5; for (const v of cars.values()) { const x = v.g.position.x - X, z = v.g.position.z - Z, q = Math.hypot(x, z); if (q < near) { near = q; hx = turn(0, Math.atan2(x, z) - player.face, 1); } } hx = clamp(hx, -1.1, 1.1); }
     if (hitT < 0) { player.face = turn(player.face, a, 1 - Math.exp(-dt * (bored ? 4 : 18))); player.look = lerp(player.look || 0, hx, 1 - Math.exp(-dt * 7)); player.head.rotation.y = player.look; } }
   if (fx && fx.kind === 'bump') { const a = (now - fx.t0) / 200; if (a < 1) { const v = vec(fx.d), o = Math.sin(a * Math.PI) * .13; X += v[0] * o; Z += v[1] * o; player.face = turn(player.face, angOf(fx.d), .4); } else fx = null; }
-  const fly = (x, y, z) => { if (!fx.go) { const c = [...cars.values()].map(v => ({ v, p: lanePos(L.lanes[v.lane], v.to) })).find(o => Math.abs(o.p[0] - vic.x) + Math.abs(o.p[1] - vic.y) < 1.1); fx.go = c ? laneDir(L.lanes[c.v.lane], c.v.to) : [0, 1]; shake = CALM ? 0 : .35; SFX.crash(); shout('叭！'); puff('star', x, .6, z, 14); if (navigator.vibrate) try { navigator.vibrate(120); } catch (e) {} }
+  const fly = (x, y, z) => { if (!fx.go) { const c = [...cars.values()].map(v => ({ v, p: lanePos(L.lanes[v.lane], v.to) })).find(o => Math.abs(o.p[0] - vic.x) + Math.abs(o.p[1] - vic.y) < 1.1); fx.go = c ? laneDir(L.lanes[c.v.lane], c.v.to) : [0, 1]; shake = CALM ? 0 : .35; shout('叭！'); puff('star', x, .6, z, 14); buzz(120); }
     const t = Math.min(hitT, .62); return [x + fx.go[0] * 1.5 * t, Math.max(.05, y + 4.2 * t - 7 * t * t), z + fx.go[1] * 1.5 * t, t]; };
   if (hitT > 0 && fx.who === 'player') { let t; [X, Y, Z, t] = fly(X, Y, Z); rz = t * 2.4; player.face += dt * (t < .62 ? 14 : 0); }
-  if (won > 0) { { const a = smooth(clamp(won * 3, 0, 1)); if (cam.door) Z -= .5 * a; else if (movers.some(v => v.baby)) { X -= (Math.sign(wx(goalAt.y)) || 1) * .72 * a; Z -= .3 * a; } } Y += Math.abs(Math.sin(won * 7)) * .24 * Math.max(.25, 1 - won / 2.4); if (!fx.party) { fx.party = true; SFX.win(); shout('到' + L.goal + '了！', true); puff('paper', wx(goalAt.y) * .9, 1, wz(goalAt.x), 70); } }
+  if (won > 0) { { const a = smooth(clamp(won * 3, 0, 1)); if (cam.door) Z -= .3 * a; else if (movers.some(v => v.baby)) { X -= (Math.sign(wx(goalAt.y)) || 1) * .72 * a; Z -= .3 * a; } } Y += Math.abs(Math.sin(won * 7)) * .24 * Math.max(.25, 1 - won / 2.4); homecoming(won); }
+  else if (welcome) welcome.g.visible = false;
   if (S.status !== 'crash') mark(5, X, base + .025, Z, 0, .95, 1.12); if (LOOK.blob) mark(7, X, base + .02, Z, 0, .8, .8);
   if (pushed.length) rx = Math.sin(Math.PI * k) * .3; U.uHero.value.set(X, Y + .5, Z);
   player.g.position.set(X, Y, Z); player.g.rotation.set(-LEAN, player.face, 0); player.body.rotation.set(rx, 0, rz); player.body.scale.set(1 / Math.sqrt(sq), sq, 1 / Math.sqrt(sq));
   const sw = moved ? Math.sin(k * Math.PI * 2) * .8 : 0; player.legs[0].rotation.x = sw; player.legs[1].rotation.x = -sw; player.arms.forEach((a, i) => { a.rotation.x = won > 0 ? 0 : pushed.length ? -1.4 : (i ? sw : -sw); a.rotation.z = won > 0 ? (i ? -1 : 1) * (2.1 + Math.sin(tt * 14) * .35) : i ? -.35 : .35; });
   player.eyes.scale.y = pt % 3.4 < .12 ? .15 : 1;
   const risk = !anim && S.status === 'play' && (danger.get(S.p.x + ',' + S.p.y) === 1 || S.push.some(p => p.k === 'stroller' && danger.get(p.x + ',' + p.y) === 1)); player.mouth.scale.set(risk ? .9 : 1.2, risk ? 1.3 : .45, 1);
+  if (risk && hitT < 0) { if (!player.risky) { player.risky = now; player.beat = now + 260; let q = 9, at = [X, Z]; for (const v of cars.values()) { const o = Math.hypot(v.g.position.x - X, v.g.position.z - Z); if (o < q) { q = o; at = [v.g.position.x, v.g.position.z]; } } SFX.warn(panOf(...at)); } if (now > player.beat && now - player.risky < 9000) { player.beat = now + 820; SFX.heart(); } } else player.risky = 0;
+  SFX.tick();
   if (player.happy) acting({ won, risk: risk && hitT < 0, moved, k, pushing: pushed.length > 0 && k < 1, hitT, now, dt, pt, bored: rest > 4.5 });
   // what you push
   S.push.forEach((p, i) => { const v = movers[i], f = from.push[i], on = pushed.includes(i), b = on ? back(k) : 1, a0 = floorY(f.x, f.y), a1 = floorY(p.x, p.y); let x = lerp(wx(f.y), wx(p.y), b), z = lerp(wz(f.x), wz(p.x), b), y = lerp(a0, a1, clamp(k * 1.3, 0, 1)), roll = 0, tip = on ? Math.sin(k * Math.PI * 3) * (1 - k) * .13 : 0, spin = 0; if (LOOK.blob) mark(7, x, y + .015, z, 0, .8, .95);
@@ -1777,11 +1873,13 @@ function frame(now) {
   if (isle) poseIsle(smooth(a / .42), tt);
   const f = isle ? 1 : 1 - smooth(clamp((a - .46) / .54, 0, 1)); U.uGrow.value = a >= 1 ? 99 : Math.max(0, (a - .43) * 15); U.uR.value = LOOK.R * (1 + 9 * f * f);
   const w = cam.win; let js = 0, jt = 0; if (shake > 0) { js = (Math.random() - .5) * shake; jt = (Math.random() - .5) * shake; shake = Math.max(0, shake - dt); }
-  poseCamera(lerp(cam.s, -wz(goalAt.x) - (cam.door ? .1 : .5), w) + js, lerp(cam.t, wx(goalAt.y) * (cam.door ? .8 : .82), w) + jt, cam.D * 3.4 ** f * (1 - w * .52), lerp(lerp(cam.pitch, .52, w), 1.12, f), -.35 * w, f * .5 + cam.yw * w + cam.turn * (1 - w), 0); U.uFog.value = isle ? 1 : 1 - f; U.uFocus.value = isle ? 0 : camera.position.distanceTo(look); U.uHy.value = lerp(cam.hy, 1.2, clamp(f * 4, 0, 1)) - w * .0;
+  // at home the camera looks at the middle of the family: you, the pram and grandma
+  if (won > 0) { const g = welcome && welcome.gran ? welcome.g.localToWorld(ps1.set(welcome.x, 0, .64)) : ps1.set(wx(goalAt.y), 0, wz(goalAt.x)); cam.fx = (X + g.x) / 2; cam.fz = (Z + g.z) / 2; }
+  poseCamera(lerp(cam.s, -(cam.fz ?? 0), w) + js, lerp(cam.t, cam.fx ?? 0, w) + jt, cam.D * 3.4 ** f * (1 - w * .6), lerp(lerp(cam.pitch, .52, w), 1.12, f), -.62 * w, f * .5 + cam.yw * w + cam.turn * (1 - w), 0); U.uFog.value = isle ? 1 : 1 - f; U.uFocus.value = isle ? 0 : camera.position.distanceTo(look); U.uHy.value = lerp(cam.hy, 1.2, clamp(f * 4, 0, 1)) - w * .0;
   if (anim && k >= 1) settle(); // the step is over: from here on you stand still, look around and can be afraid
   // labels that live on the page but follow the scene
   const calm = S.status === 'play' && a > .9, fresh = calm && hist.length < 2, bob = Math.sin(tt * 3) * 3; tag($('pin'), calm, wx(goalAt.y), .5, wz(goalAt.x), bob);
-  tag($('t-you'), fresh && !risk, X, Y + (player.happy ? 2.1 : 1.7), Z, bob); tag($('say'), risk && calm, X, Y + (player.happy ? 2.1 : 1.7), Z);
+  tag($('t-you'), fresh && !risk, X, Y + (player.happy ? 2.1 : 1.7), Z, bob); { const G = won > 1 && won < 2.8 && welcome && welcome.gran ? welcome.gran.g : null; if (G) { G.getWorldPosition(ps1); tag($('t-gran'), true, ps1.x, 1.42, ps1.z); } else tag($('t-gran'), false); } tag($('say'), risk && calm, X, Y + (player.happy ? 2.1 : 1.7), Z);
   let tp1 = null; if (fresh) tp1 = S.push.find(p => p.k === 'stroller') || [...S.push].sort((a, b) => Math.hypot(a.x - S.p.x, a.y - S.p.y) - Math.hypot(b.x - S.p.x, b.y - S.p.y))[0]; if (tp1) { const te = $('t-push'), s = tp1.k === 'stroller' ? '推我回家' : '推得動'; if (te.textContent !== s) te.textContent = s; tag(te, Math.hypot(toScreen(wx(tp1.y), .6, wz(tp1.x))[0] - toScreen(wx(goalAt.y), 0, wz(goalAt.x))[0], (toScreen(0, .6, wz(tp1.x))[1] - toScreen(0, 0, wz(goalAt.x))[1]) * 1.6) > 78, wx(tp1.y), floorY(tp1.x, tp1.y) + 1.1, wz(tp1.x), -bob); } else tag($('t-push'), false);
   for (const o of words) if (o.at) { const a = (now - o.t0) / 700; if (a > 1) { o.style.opacity = 0; o.at = null; } else { const [px, py] = toScreen(o.at[0], o.at[1] + a * .4, o.at[2]); o.style.opacity = a > .7 ? (1 - a) / .3 : 1; o.style.transform = `translate(${px}px, ${py}px) translate(-50%, -50%) rotate(${o.rot}deg) scale(${back(clamp(a * 5, 0, 1))})`; } }
   const sh = $('shout'); if (!sh.hidden) { const a = (now - sh.t0) / 220; sh.style.setProperty('--s', a < 1 ? back(clamp(a, 0, 1)) : 1); }
@@ -1798,8 +1896,8 @@ document.addEventListener('keydown', e => { const k = e.key.toLowerCase();
   if (k in DIRKEY) { e.preventDefault(); act(way(DIRKEY[k])); } else if (k === ' ' || k === '.') { e.preventDefault(); act(null); } else if (k === 'z' || k === 'backspace') undo(); else if (k === 'r') reset(); });
 let sw = null; const cv = renderer.domElement;
 // on the title, tap a city
-cv.addEventListener('click', e => { if (!title) return; const b = cv.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top, i = PIN.map((_, i) => { const [a, c] = pinAt(i); return [Math.hypot(a - x, c - y), i]; }).sort((a, b) => a[0] - b[0])[0]; if (i[0] < 44 && i[1] !== idx) { audio(); SFX.step(); loadLevel(i[1], true); chooser(); } });
-cv.addEventListener('pointerdown', e => { if (title) return; sw = { x: e.clientX, y: e.clientY }; });
+cv.addEventListener('click', e => { if (!title) return; const b = cv.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top, i = PIN.map((_, i) => { const [a, c] = pinAt(i); return [Math.hypot(a - x, c - y), i]; }).sort((a, b) => a[0] - b[0])[0]; if (i[0] < 44 && i[1] !== idx) { audio(); place(); SFX.box(i[1]); loadLevel(i[1], true); chooser(); } });
+cv.addEventListener('pointerdown', e => { if (title) return; if (S.status === 'win' && fx && performance.now() - fx.t0 > 700) { ending(); return; } sw = { x: e.clientX, y: e.clientY }; });
 cv.addEventListener('pointermove', e => { if (!sw) return; const dx = e.clientX - sw.x, dy = e.clientY - sw.y; if (Math.max(Math.abs(dx), Math.abs(dy)) < 26) return; sw = null; act(screenToDir(dx, dy)); });
 for (const n of ['pointerup', 'pointercancel']) cv.addEventListener(n, () => { sw = null; });
 $('b-wait').onclick = () => act(null); $('b-undo').onclick = undo; $('b-menu').onclick = menu;
@@ -1814,6 +1912,8 @@ try { await Promise.race([Promise.all([document.fonts.load('900 64px "Noto Sans 
 await loadIsle();
 setLook(Q.get('look')); loadLevel(Math.max(0, LEVELS.findIndex(l => l.id === +(Q.get('level') || 0))), true); chooser();
 ready = true; $('loading').remove(); requestAnimationFrame(frame);
-window.game = { state: () => S, act, undo, reset, load: id => loadLevel(LEVELS.findIndex(l => l.id === id)), setLook: id => { setLook(id); build(); hud(); }, hero: () => toScreen(player.g.position.x, player.g.position.y + .5, player.g.position.z), looks: LOOKS.map(l => l.id), look: () => LOOK, screenToDir, occlusion, offscreen, skip: () => { cam.t0 = -9e9; }, at: ms => { cam.fly = 1; cam.t0 = performance.now() - ms; }, pin: i => pinAt(i), info: () => ({ ...renderer.info.render, quality }) };
+// for the tools: play one sound into a file-like buffer, without speakers
+async function listen(calls, secs) { const o = new OfflineAudioContext(2, Math.round(44100 * secs), 44100), s = makeSound(o); for (const [n, ...a] of calls) s[n](...a); const b = await o.startRendering(); return [Array.from(b.getChannelData(0)), Array.from(b.getChannelData(1))]; }
+window.game = { listen, heard: () => ({ state: ac && ac.state, muted }), state: () => S, act, undo, reset, load: id => loadLevel(LEVELS.findIndex(l => l.id === id)), setLook: id => { setLook(id); build(); hud(); }, hero: () => toScreen(player.g.position.x, player.g.position.y + .5, player.g.position.z), looks: LOOKS.map(l => l.id), look: () => LOOK, screenToDir, occlusion, offscreen, skip: () => { cam.t0 = -9e9; }, at: ms => { cam.fly = 1; cam.t0 = performance.now() - ms; }, pin: i => pinAt(i), info: () => ({ ...renderer.info.render, quality }) };
 document.body.dataset.ready = '1';
 </script>

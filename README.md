@@ -43,6 +43,7 @@ game/
   template.html  畫面與操作（2D 版）
   template3d.html 3D 版（three.js），玩原型關卡，手機直立為主：引擎、鏡頭、角色、操作
   looks3d.js      3D 版的三種畫面（夜雨、晴天、漫畫）：顏色、房子、光線、天空、後製
+  sound.js        3D 版的聲音：即時合成的音效、嬰兒車音樂盒、環境聲
   look-street.js  3D 版的「巷口」畫面：店家、車、主角、材質、招牌字、鏡頭
   island.js       開場那座島的地形資料（由 tools/make-island.py 產生，不要手動改它）
   build.js       解出每一關的最少步數，把規則、關卡和畫面合成 index.html 和 clay3d.html
