@@ -7,6 +7,15 @@ namespace RoadLife.App
     // Short sounds made in code; there are no audio files yet.
     public class Sound : MonoBehaviour
     {
+        public static bool Testing { get; private set; }
+        // tests run without a sound: the Tour always, the simulator when it is started with ROAD_MUTE=1
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void Quiet()
+        {
+            string on(string n) => System.Environment.GetEnvironmentVariable(n);
+            Testing = !string.IsNullOrEmpty(on("ROAD_MUTE")) || !string.IsNullOrEmpty(on("ROAD_TOUR")); if (!Testing) return; AudioListener.volume = 0; Debug.Log("SOUND_OFF for a test");
+        }
+
         const int Rate = 44100;
         static readonly int[] Tune = { 67, 72, 74, 76, 79, 76, 74, 72, 69, 72, 76, 74, 71, 74, 72, 67 }; // the pram's lullaby, one note a push
         AudioSource src; readonly Dictionary<string, AudioClip> clips = new Dictionary<string, AudioClip>();

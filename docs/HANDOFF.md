@@ -314,10 +314,18 @@
 - **Unity 產品原型（2026 年 12 月 24 日）**：使用者要求「先產出整個產品的原型，不用一直想關卡，走通之後再一關一關想」，所以沒有先做單一關卡的精緻版。
   - 走通的流程：第一次打開 → 三個教學 → 今天的關卡 → 過關結算 → 所有關卡 → 碰到上鎖關卡 → 模擬付費 → 解鎖後繼續玩。15 關都玩得到過關。
   - 暫定規則（都在 `Library.cs`，等使用者決定）：12 關照日期輪流當每日關卡，最近三天免費；214～216 當付費專屬；教學永遠免費。付費是假的，價格留空；設定頁有「跳到明天」等測試按鈕，正式版要拿掉。
-  - 畫面是暫代的：模型全部用簡單形狀在程式裡拼（`Models.cs`），固定鏡頭看整個棋盤。沿用「黃＝你、藍＝推得動、紅＝會撞到、綠＝終點」。遠處開來的車跟規則用同一份車流劇本。正式美術以「巷口」為方向，優先花在主角和小朋友。
+  - 固定鏡頭看整個棋盤（美術見下一段）。沿用「黃＝你、藍＝推得動、紅＝會撞到、綠＝終點」。遠處開來的車跟規則用同一份車流劇本。
   - 改了 App 要跑 `npm run unity:tour` 並看截圖：它用真的點擊和滑動走完整個流程，按鈕被擋住、格子被蓋住或任何錯誤都會失敗。
-  - iPhone 模擬器（iPhone 17，iOS 26.2）跑得起來：Unity 選單「Road Life/Export for the iPhone simulator」輸出到 `unity/Build/Simulator`，再用 Xcode 編譯。已知問題：iPhone 上的逗號會用到簡體字型的位置（偏左下），內建字型改不掉，等正式美術時放進自己的繁體字型解決。
-  - 還沒做：真手機測試、正式美術和動畫、背景環境聲、分享圖（現在只複製文字）、真的付費、伺服器送每日關卡。字型用手機內建的中文字型。App 識別碼暫定 `com.waitinghir.roadsurvival`，上架前可以改。
+  - iPhone 模擬器（iPhone 17，iOS 26.2）跑得起來：Unity 選單「Road Life/Export for the iPhone simulator」輸出到 `unity/Build/Simulator`，再用 Xcode 編譯。
+  - 還沒做：真手機測試（含速度）、背景環境聲、分享圖（現在只複製文字）、真的付費、伺服器送每日關卡。App 識別碼暫定 `com.waitinghir.roadsurvival`，上架前可以改。
+- **Unity 美術第一輪：「巷口」搬進 Unity（2026 年 12 月 25 日）**：使用者試玩原型後說「下一步開始做美術」。
+  - 模型不在 Unity 重畫，而是從網頁版匯出：`node game/tools/unity-models.js`，再用瀏覽器打開它印出的網址，會寫出 `unity/Assets/Resources/Art/models.bytes` 和 `paper.png`（招牌字）。要改造型就改 `game/look-street.js`，`npm run build` 後重新匯出。
+  - 磁磚、鐵皮、柏油、紅磚的質感和光線在 `Art/Street.shader`、`Art.hlsl`（從網頁版的 GLSL 移植），地面標記在 `Marks.shader`。材質、陰影和暗角設定由 `ProjectTools.BuildScene` 產生，不要手動改。
+  - 街景擺放在 `Street.cs`：家所在那一側是高的店面，另一側放矮房子；店面空位、家門和巷口前面一定放矮房子，不能擋住格子（`unity:tour` 會檢查）。一條街一隻貓。
+  - 角色動作在 `Actors.cs`：走路、推、看車、害怕、眨眼、牽繩、過關歡呼，阿嬤開門迎接。過關時鏡頭會靠近家門。
+  - 字型是自己的繁體字型（`Resources/Fonts`，Noto Sans CJK TC，SIL OFL 授權），用 `game/tools/subset-font.py` 縮成約 5,800 字；用到罕見字要重新產生。
+  - 快速看畫面：`ROAD_LOOK=203,212 npm run unity:tour` 只拍指定的關卡。
+  - 測試要靜音（使用者覺得吵）：`unity:tour` 自動靜音；模擬器用 `SIMCTL_CHILD_ROAD_MUTE=1 xcrun simctl launch <裝置> com.waitinghir.roadsurvival` 啟動，同時會記錄流暢度（iPhone 17 模擬器約每秒 55～60 格，真手機還沒量）。
 - **參考案例「前有三寶」**（sanbao.kogfu.com，使用者 2026 年 12 月 24 日分享，覺得「看起來很不錯」）：網頁 3D 機車鑽車縫，即時反應類。貼文發出 3 小時約 7.7 萬次瀏覽，帳號只有 115 位粉絲；遊戲首頁顯示累計約 3.2 萬局。
   - 可以學的：一眼就懂、大家都遇過的情境、12 種三寶圖鑑（收集）、差點撞到會加分、排行榜、打開連結就能玩。
   - 不學的：即時反應玩法（我們是想清楚再走）、寫實風格。只參考做法，不用它的素材或程式。

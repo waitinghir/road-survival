@@ -10,10 +10,10 @@ namespace RoadLife.App
     public static class Ui
     {
         public static readonly Color Paper = Models.Hex("faf4e8"), Ink = Models.Hex("33302e"), Soft = Models.Hex("766e65"), Line = Models.Hex("e4d9c6"), Main = Models.Hex("33302e"), Plain = Models.Hex("ece2d0"), Star = Models.Hex("eeb021");
-        static Font font;
+        static Font font, heavy;
         static readonly Dictionary<string, Sprite> icons = new Dictionary<string, Sprite>();
-        // the phone's own Chinese font for now. On an iPhone, Unity picks the Simplified one, which puts commas in the corner: ship our own font with the final art
-        static Font F => font ? font : font = Font.CreateDynamicFontFromOSFont(new[] { "PingFang TC", "PingFangTC-Regular", "Heiti TC", "STHeiti" }, 32);
+        // our own Traditional Chinese font (game/tools/subset-font.py): with the phone's fonts, Unity picks the Simplified one, which puts commas in the corner
+        static Font F(bool bold) => bold ? heavy ? heavy : heavy = Resources.Load<Font>("Fonts/Bold") : font ? font : font = Resources.Load<Font>("Fonts/Medium");
 
         // white shapes with soft edges; x and y run from -1 to 1
         static Sprite Draw(string key, int n, Func<float, float, bool> inside, Vector4 border = default)
@@ -102,7 +102,7 @@ namespace RoadLife.App
         public static Text Label(Transform p, string s, float size, Color c, bool bold = false, TextAnchor at = TextAnchor.MiddleLeft)
         {
             var t = Rect(p, "text").gameObject.AddComponent<Text>();
-            t.font = F; t.text = s; t.fontSize = Mathf.RoundToInt(size); t.color = c; t.fontStyle = bold ? FontStyle.Bold : FontStyle.Normal; t.alignment = at; t.lineSpacing = 1.12f;
+            t.font = F(bold); t.text = s; t.fontSize = Mathf.RoundToInt(size); t.color = c; t.alignment = at; t.lineSpacing = .92f;
             t.raycastTarget = false; t.horizontalOverflow = HorizontalWrapMode.Wrap; t.verticalOverflow = VerticalWrapMode.Overflow; t.gameObject.AddComponent<LineBreaks>(); return t;
         }
 

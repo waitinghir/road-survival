@@ -59,11 +59,14 @@ namespace RoadLife.App
             Ui.Flow(r, true, 11, new RectOffset(22, 22, 22, 26 + Mathf.RoundToInt(Mathf.Max(SafeArea.y * 844, 16))));
             r.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize; return r;
         }
-        Transform Sheet()
+        // glad: the street stays bright and the buttons above it go away
+        Transform Sheet(bool glad = false)
         {
-            Close(); sheet = Ui.Rect(page, "sheet").Fill(); Ui.Panel(sheet, "dim", new Color(.13f, .11f, .1f, .42f)).rectTransform.Fill(); return Card(sheet);
+            Close(); if (glad) foreach (var i in page.GetComponentsInChildren<Image>()) if (i.name == "steps" || i.name == "menu" || i.name == "light") { i.gameObject.SetActive(false); hid.Add(i.gameObject); }
+            sheet = Ui.Rect(page, "sheet").Fill(); Ui.Panel(sheet, "dim", new Color(.13f, .11f, .1f, glad ? 0 : .42f)).rectTransform.Fill(); return Card(sheet);
         }
-        void Close() { if (sheet) Destroy(sheet.gameObject); sheet = null; }
+        readonly List<GameObject> hid = new List<GameObject>();
+        void Close() { if (sheet) Destroy(sheet.gameObject); sheet = null; foreach (var g in hid) if (g) g.SetActive(true); hid.Clear(); }
         void Begin(LevelData d) { Def = d; level = new Level(d); State = Rules.Begin(level); past.Clear(); ended = false; endTime = 0; Board.Load(level, State); }
         void Frame(float bottom, float top, bool glide = false) { frame = new Vector2(bottom, top); aspect = Cam.aspect; Board.Frame(Cam, bottom, top, !glide); }
 
@@ -114,6 +117,7 @@ namespace RoadLife.App
             Ui.Button(c, "go", "出發", () => { Close(); Frame(.17f, .81f, true); }, true, 56);
         }
 
+        int frames; float since; // how smooth it runs, only written down in tests
         public void Act(Move m)
         {
             if (Page != "play" || sheet || State.Status != Status.Play) return;
@@ -124,7 +128,7 @@ namespace RoadLife.App
         }
         void Undo() { if (past.Count == 0) return; Sound.Back(); var s = past[past.Count - 1]; past.RemoveAt(past.Count - 1); Return(s); }
         void Again() { past.Clear(); Return(Rules.Begin(level)); }
-        void Return(GameState s) { State = s; ended = false; endTime = 0; Close(); Board.Snap(s); Hud(); }
+        void Return(GameState s) { State = s; ended = false; endTime = 0; Close(); if (Page == "play") Frame(.17f, Library.IsTutorial(Def) ? .72f : .81f, true); Board.Snap(s); Hud(); }
 
         // why you can't go there, when it isn't obvious
         void Why(Move m)
@@ -163,14 +167,14 @@ namespace RoadLife.App
         }
         void Learned()
         {
-            var next = Library.After(Def); var c = Sheet(); toastBox.gameObject.SetActive(false); Ui.Label(c, next != null ? "學會了！" : "可以上路了！", 26, Ui.Ink, true);
+            Board.FrameHome(Cam, .36f, .84f); var next = Library.After(Def); var c = Sheet(true); toastBox.gameObject.SetActive(false); Ui.Label(c, next != null ? "學會了！" : "可以上路了！", 26, Ui.Ink, true);
             Ui.Label(c, next != null ? $"下一個：{next.name}" : "每天會有一個新關卡，最近三天的都能免費玩。", 16, Ui.Soft); if (next != null) { Ui.Button(c, "next", "繼續", () => Play(next), true, 56); return; }
             Save.Data.taught = true; Save.Write(); Ui.Button(c, "next", "玩今天的關卡", () => Play(Library.DaysAgo(0)), true, 56); Ui.Button(c, "home", "回首頁", Home);
         }
         void Won()
         {
             int n = State.Steps, st = Rules.Stars(Def, n), old = Save.Data.Record(Def.id, n), left = n - Def.par; Save.Write(); var next = Library.After(Def); bool all = Save.Data.premium;
-            var c = Sheet(); Ui.Stars(c, st, 46); Ui.Label(c, $"平安到{Def.goal}！", 26, Ui.Ink, true, TextAnchor.MiddleCenter);
+            Board.FrameHome(Cam, .5f, .88f); var c = Sheet(true); Ui.Stars(c, st, 46); Ui.Label(c, $"平安到{Def.goal}！", 26, Ui.Ink, true, TextAnchor.MiddleCenter);
             string s = $"用了 {n} 步，最少可以 {Def.par} 步。" + (left <= 0 ? "最短走法！" : left <= 2 ? $"只差 {left} 步！" : "") + (old > n ? $"\n比上次少 {old - n} 步" : ""); Ui.Label(c, s, 16, Ui.Ink, false, TextAnchor.MiddleCenter);
             if (!string.IsNullOrEmpty(Def.fact)) { var f = Ui.Panel(c, "fact", Ui.Plain, 14, false).transform; Ui.Flow(f, true, 0, new RectOffset(14, 14, 11, 12)); Ui.Label(f, Def.fact, 14, Ui.Soft); }
             if (next != null) Ui.Button(c, "next", "下一關：" + next.name, () => Play(next), true, 56); else Ui.Button(c, "more", all ? "選關卡" : "看更多關卡", List, true, 56);
@@ -261,6 +265,7 @@ namespace RoadLife.App
         }
         void LateUpdate()
         {
+            if (Sound.Testing) { frames++; if (Time.unscaledTime - since > 5) { Debug.Log($"FPS {frames / (Time.unscaledTime - since):0}"); since = Time.unscaledTime; frames = 0; } }
             if (Mathf.Abs(Cam.aspect - aspect) > .001f) Frame(frame.x, frame.y); // the window changed shape
             Board.MoveCamera(Cam); if (!goalBox) return;
             var v = Cam.WorldToViewportPoint(Board.GoalTop); var size = ((RectTransform)canvas.transform).rect.size; var r = goalBox.rectTransform; float w = r.sizeDelta.x / 2 + 8;

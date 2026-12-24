@@ -39,6 +39,17 @@ namespace RoadLife.App
             foreach (var l in File.ReadAllLines("Tests~/obj/solutions.txt")) { var p = l.Split('|'); way[int.Parse(p[0])] = p[1]; }
             yield return null; Size(1170, 2532); yield return Beat(.3f);
 
+            // ROAD_LOOK=212,303: only pictures of these levels, for working on the look
+            var look = Environment.GetEnvironmentVariable("ROAD_LOOK"); if (!string.IsNullOrEmpty(look))
+            {
+                Save.Data.premium = true; foreach (int id in look.Split(',').Select(int.Parse))
+                {
+                    var d = Library.Daily.Concat(Library.Premium).First(l => l.id == id); at = "look at " + id; A.Play(d); yield return Beat(.2f); yield return Tap("go"); yield return Beat(1); yield return Shot("look-" + id); var full = way[id]; way[id] = full.Substring(0, full.Length / 2); yield return Solve(true, false); yield return Shot("look-" + id + "-half");
+                    way[id] = full.Substring(full.Length / 2); yield return Solve(true); yield return Shot("look-" + id + "-home"); way[id] = full;
+                }
+                Stop(null); yield break;
+            }
+
             at = "first start"; Must(A.Page == "home", "no home page"); Debug.Log("FONTS " + string.Join(", ", Font.GetOSInstalledFontNames().Where(f => f.Contains("TC") || f.Contains("PingFang") || f.Contains("Hei")))); yield return Shot("home-first"); yield return Tap("learn");
             for (int i = 0; i < 3; i++) { at = "lesson " + (i + 1); yield return Beat(.3f); if (i == 0) yield return Shot("lesson-1"); yield return Solve(i > 0); yield return Shot("lesson-" + (i + 1) + "-done"); yield return Tap("next"); }
 
@@ -92,14 +103,14 @@ namespace RoadLife.App
 
         // the swipe that means this move, found by asking the board
         static Vector2 SwipeFor(Move m) => new[] { Vector2.up, Vector2.down, Vector2.left, Vector2.right }.First(v => A.Board.FromSwipe(v) == m);
-        IEnumerator Solve(bool allSwiped)
+        IEnumerator Solve(bool allSwiped, bool toEnd = true)
         {
             foreach (char c in way[A.Def.id])
             {
                 int n = A.State.Steps; if (c == '.') yield return Tap("wait"); else yield return Swipe(SwipeFor(c == 'U' ? Move.Up : c == 'D' ? Move.Down : c == 'L' ? Move.Left : Move.Right));
                 Must(A.State.Steps == n + 1, $"move {n + 1} ({c}) did nothing"); Covered(); yield return Beat(Board.StepTime * .6f);
             }
-            Must(A.State.Status == Status.Win, "the solution doesn't win"); yield return Beat(2);
+            if (!toEnd) yield break; Must(A.State.Status == Status.Win, "the solution doesn't win"); yield return Beat(2);
         }
         // stand in the road until something comes
         IEnumerator GetHit()
@@ -116,7 +127,7 @@ namespace RoadLife.App
         // you, and every cell you could step to, must be on screen and clear of the buttons
         void Covered()
         {
-            var L = A.Board.L; if (A.State.Status != Status.Play) return;
+            var L = A.Board.L; if (A.State.Status != Status.Play) return; var behind = A.Board.Hidden(); Must(behind.Count == 0, "cells behind a house: " + string.Join(" ", behind));
             foreach (var m in new[] { Move.Wait, Move.Up, Move.Down, Move.Left, Move.Right })
             {
                 var s = Rules.Step(L, A.State, m); if (s == null) continue; var e = new PointerEventData(EventSystem.current) { position = A.Cam.WorldToScreenPoint(A.Board.At(s.Player.X, s.Player.Y, .1f)) }; var top = Under(e);

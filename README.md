@@ -66,8 +66,9 @@ unity/           正式 APP 用的 Unity 專案（產品原型：首頁、教學
   Assets/Scripts/Core/   遊戲規則的 C# 版，跟 game/core.js 一致
   Assets/Resources/levels.json  關卡資料，由 npm run build 產生（不要手動改它）
   Assets/Resources/tutorial.json  三個新手教學關（手寫，格式跟 levels.json 一樣）
-  Assets/Scripts/App/    畫面和流程：App（頁面）、Board（3D 棋盤和動畫）、Models（暫代的模型）、Library（每日關卡、誰能玩、存檔）、Ui、Sound
+  Assets/Scripts/App/    畫面和流程：App（頁面）、Board（3D 棋盤和動畫）、Models（讀取模型）、Street（街景擺放）、Actors（角色動作）、Library（每日關卡、誰能玩、存檔）、Ui、Sound
   Assets/Scripts/App/Tour.cs  `npm run unity:tour`：讓 App 自己從第一次打開玩到最後一關，並沿路截圖（要先關掉 Unity）
+  Assets/Resources/Art/  「巷口」的模型、招牌字和材質；模型由 `game/tools/unity-models.js` 從網頁版匯出
   Assets/Editor/ProjectTools.cs  Unity 選單「Road Life」：重建起始場景、輸出 iPhone 專案
   Tests~/        `npm run unity:test`：同樣的走法在兩個版本各走一遍，每一步都要一樣（需要 .NET 8）
 art/
