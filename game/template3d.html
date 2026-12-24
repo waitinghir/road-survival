@@ -675,6 +675,8 @@ function frame(now) {
   const sw = moved ? Math.sin(k * Math.PI * 2) * .8 : 0; player.legs[0].rotation.x = sw; player.legs[1].rotation.x = -sw; player.arms.forEach((a, i) => { a.rotation.x = won > 0 ? 0 : pushed.length ? -1.4 : (i ? sw : -sw); a.rotation.z = won > 0 ? (i ? -1 : 1) * (2.1 + Math.sin(tt * 14) * .35) : i ? -.35 : .35; });
   player.eyes.scale.y = pt % 3.4 < .12 ? .15 : 1;
   const risk = !anim && S.status === 'play' && (danger.get(S.p.x + ',' + S.p.y) === 1 || S.push.some(p => p.k === 'stroller' && danger.get(p.x + ',' + p.y) === 1)); player.mouth.scale.set(risk ? .9 : 1.2, risk ? 1.3 : .45, 1);
+  if (player.happy) { const glad = won > 0; // chin up when you face the camera, which looks down on you; level when you walk away
+    player.head.rotation.x = -.38 * smooth(clamp((Math.cos(player.face + (player.look || 0) - cam.turn - cam.yw * cam.win) + .5) / 1.3, 0, 1)) * (1 - .55 * cam.win); player.happy.visible = glad; player.eyes.visible = player.mouth.visible = !glad; if (risk) player.eyes.scale.set(1.0, 1.22, 1); else player.eyes.scale.x = 1; if (moved) player.body.rotation.z += Math.sin(k * Math.PI * 2) * .09; }
   // what you push
   S.push.forEach((p, i) => { const v = movers[i], f = from.push[i], on = pushed.includes(i), b = on ? back(k) : 1, a0 = floorY(f.x, f.y), a1 = floorY(p.x, p.y); let x = lerp(wx(f.y), wx(p.y), b), z = lerp(wz(f.x), wz(p.x), b), y = lerp(a0, a1, clamp(k * 1.3, 0, 1)), roll = 0, tip = on ? Math.sin(k * Math.PI * 3) * (1 - k) * .13 : 0, spin = 0; if (LOOK.blob) mark(7, x, y + .015, z, 0, .8, .95);
     const next = !anim && Math.abs(p.x - S.p.x) + Math.abs(p.y - S.p.y) === 1; v.hop = lerp(v.hop || 0, next ? 1 : 0, .15); y += Math.abs(Math.sin(pt * 5)) * .045 * v.hop;
@@ -696,7 +698,7 @@ function frame(now) {
   poseCamera(lerp(cam.s, -wz(goalAt.x) - (cam.door ? .1 : .5), w) + js, lerp(cam.t, wx(goalAt.y) * (cam.door ? .8 : .82), w) + jt, cam.D * 3.4 ** f * (1 - w * .52), lerp(lerp(cam.pitch, .52, w), 1.12, f), -.35 * w, f * .5 + cam.yw * w + cam.turn * (1 - w), 0); U.uFog.value = isle ? 1 : 1 - f; U.uFocus.value = isle ? 0 : camera.position.distanceTo(look); U.uHy.value = lerp(cam.hy, 1.2, clamp(f * 4, 0, 1)) - w * .0;
   // labels that live on the page but follow the scene
   const calm = S.status === 'play' && a > .9, fresh = calm && hist.length < 2, bob = Math.sin(tt * 3) * 3; tag($('pin'), calm, wx(goalAt.y), .5, wz(goalAt.x), bob);
-  tag($('t-you'), fresh && !risk, X, Y + 1.7, Z, bob); tag($('say'), risk && calm, X, Y + 1.7, Z);
+  tag($('t-you'), fresh && !risk, X, Y + (player.happy ? 2.1 : 1.7), Z, bob); tag($('say'), risk && calm, X, Y + (player.happy ? 2.1 : 1.7), Z);
   let tp1 = null; if (fresh) tp1 = S.push.find(p => p.k === 'stroller') || [...S.push].sort((a, b) => Math.hypot(a.x - S.p.x, a.y - S.p.y) - Math.hypot(b.x - S.p.x, b.y - S.p.y))[0]; if (tp1) { const te = $('t-push'), s = tp1.k === 'stroller' ? '推我回家' : '推得動'; if (te.textContent !== s) te.textContent = s; tag(te, Math.hypot(toScreen(wx(tp1.y), .6, wz(tp1.x))[0] - toScreen(wx(goalAt.y), 0, wz(goalAt.x))[0], (toScreen(0, .6, wz(tp1.x))[1] - toScreen(0, 0, wz(goalAt.x))[1]) * 1.6) > 78, wx(tp1.y), floorY(tp1.x, tp1.y) + 1.1, wz(tp1.x), -bob); } else tag($('t-push'), false);
   for (const o of words) if (o.at) { const a = (now - o.t0) / 700; if (a > 1) { o.style.opacity = 0; o.at = null; } else { const [px, py] = toScreen(o.at[0], o.at[1] + a * .4, o.at[2]); o.style.opacity = a > .7 ? (1 - a) / .3 : 1; o.style.transform = `translate(${px}px, ${py}px) translate(-50%, -50%) rotate(${o.rot}deg) scale(${back(clamp(a * 5, 0, 1))})`; } }
   const sh = $('shout'); if (!sh.hidden) { const a = (now - sh.t0) / 220; sh.style.setProperty('--s', a < 1 ? back(clamp(a, 0, 1)) : 1); }
@@ -729,6 +731,6 @@ try { await Promise.race([Promise.all([document.fonts.load('900 64px "Noto Sans 
 await loadIsle();
 setLook(Q.get('look')); loadLevel(Math.max(0, LEVELS.findIndex(l => l.id === +(Q.get('level') || 0))), true); chooser();
 ready = true; $('loading').remove(); requestAnimationFrame(frame);
-window.game = { state: () => S, act, undo, reset, load: id => loadLevel(LEVELS.findIndex(l => l.id === id)), setLook: id => { setLook(id); build(); hud(); }, looks: LOOKS.map(l => l.id), look: () => LOOK, screenToDir, occlusion, offscreen, skip: () => { cam.t0 = -9e9; }, at: ms => { cam.fly = 1; cam.t0 = performance.now() - ms; }, pin: i => pinAt(i), info: () => ({ ...renderer.info.render, quality }) };
+window.game = { state: () => S, act, undo, reset, load: id => loadLevel(LEVELS.findIndex(l => l.id === id)), setLook: id => { setLook(id); build(); hud(); }, hero: () => toScreen(player.g.position.x, player.g.position.y + .5, player.g.position.z), looks: LOOKS.map(l => l.id), look: () => LOOK, screenToDir, occlusion, offscreen, skip: () => { cam.t0 = -9e9; }, at: ms => { cam.fly = 1; cam.t0 = performance.now() - ms; }, pin: i => pinAt(i), info: () => ({ ...renderer.info.render, quality }) };
 document.body.dataset.ready = '1';
 </script>
