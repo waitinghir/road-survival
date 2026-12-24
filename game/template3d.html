@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Huninn&family=Noto+Sans+TC:wght@500;900&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Huninn&family=Iansui&family=Noto+Sans+TC:wght@500;900&family=WDXL+Lubrifont+TC&display=swap">
 <style>
 /* One game, three looks (game/looks3d.js). In every look colour means the same thing:
    yellow = you, blue = can be pushed, red = will hit you, green = where you are going. Nothing else uses them loudly. */
@@ -12,6 +12,10 @@
 #screen.night { --panel: #171a33; --ink: #f3f4ff; --soft: #a3a9d6; --alt: #2a2f55; }
 #screen.comic { --ink: #14142b; --soft: #55557a; --alt: #e4f1ff; --main: #ffd91f; --mainink: #14142b; --edge: 0 0 0 3px #14142b; --r: 10px; --font: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif; }
 #screen.comic, #screen.comic button { font-weight: 900; }
+/* the street corner: paper, ink and a rubber stamp. No capsules */
+#screen.street { --panel: #f3ecdc; --ink: #2f2a24; --soft: #80766a; --main: #f4b90a; --mainink: #2f2a24; --alt: #e4dac5; --push: #2f78c4; --red: #c9301c; --goal: #35835a; --r: 6px; --font: "Iansui", "Noto Sans TC", "PingFang TC", system-ui, sans-serif; }
+#screen.street .logo, #screen.street .shout, #screen.street h2 { font-family: "WDXL Lubrifont TC", "Noto Sans TC", sans-serif; font-weight: 400; }
+#screen.street .logo { font-size: 62px; text-shadow: none; color: #f6efdf; } #screen.street h2 { font-size: 34px; } #screen.street .tag { border-radius: 5px; }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; }
@@ -52,7 +56,7 @@ button:focus-visible { outline: 3px solid var(--push); outline-offset: 3px; }
 .stars { font-size: 40px; line-height: 1.1; letter-spacing: 6px; color: var(--you); } .stars i { font-style: normal; opacity: .25; }
 .row { display: flex; gap: 10px; margin-top: 14px; } .row button { flex: 1; height: 56px; border-radius: var(--r); font-size: 18px; background: var(--alt); box-shadow: var(--edge); padding: 0 6px; }
 .row button.primary { flex: 1.7; background: var(--main); color: var(--mainink); }
-.looks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; } .looks button { height: 64px; border-radius: var(--r); background: var(--alt); font-size: 17px; line-height: 1.25; padding: 0; } .looks small { display: block; font-size: 12px; opacity: .75; }
+.looks { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; } .looks button { height: 64px; border-radius: var(--r); background: var(--alt); font-size: 17px; line-height: 1.25; padding: 0; } .looks small { display: block; font-size: 12px; opacity: .75; }
 .looks button[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--main); }
 .levels { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin: 12px 0 14px; } .levels button { aspect-ratio: 1.15; border-radius: min(var(--r), 18px); background: var(--alt); font-size: 20px; line-height: 1.1; padding: 0; }
 .levels button[aria-current="true"] { background: var(--main); color: var(--mainink); } .levels small { display: block; font-size: 11px; min-height: 12px; }
@@ -128,7 +132,7 @@ let LOOK, scene, world;
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), look = V3();
 const NOTEX = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); NOTEX.needsUpdate = true;
 const U = { uC: { value: look }, uR: { value: 17 }, uGrow: { value: 99 }, uTime: { value: 0 }, uHero: { value: V3() }, uSun: { value: V3(-.5, .8, .35).normalize() }, uFog: { value: 1 }, uFlip: { value: 1 }, uRes: { value: new THREE.Vector2(1, 1) }, uDpr: { value: 1 },
-  uShadow: { value: NOTEX }, uShadowM: { value: new THREE.Matrix4() }, uRefl: { value: NOTEX }, uSpill: { value: NOTEX }, uBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uBeam: { value: Array.from({ length: 10 }, () => new THREE.Vector4(999, 999, 0, 1)) }, uHy: { value: .77 }, uHit: { value: 0 }, uVeil: { value: 0 } };
+  uShadow: { value: NOTEX }, uShadowM: { value: new THREE.Matrix4() }, uRefl: { value: NOTEX }, uSpill: { value: NOTEX }, uBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uBeam: { value: Array.from({ length: 10 }, () => new THREE.Vector4(999, 999, 0, 1)) }, uHy: { value: .77 }, uHit: { value: 0 }, uVeil: { value: 0 }, uFocus: { value: 0 } };
 function wrap(x, y, z, c = look) { const R = U.uR.value, qx = x - c.x, qz = z - c.z, d = Math.max(Math.hypot(qx, qz), 1e-4), a = d / R, r = R + y; return V3(c.x + qx / d * r * Math.sin(a), r * Math.cos(a) - R, c.z + qz / d * r * Math.sin(a)); }
 function unwrap(p, c = look) { const R = U.uR.value, x = p.x - c.x, y = p.y + R, z = p.z - c.z, r = Math.hypot(x, y, z), a = Math.acos(clamp(y / r, -1, 1)), h = Math.max(Math.hypot(x, z), 1e-6); return [c.x + x / h * a * R, r - R, c.z + z / h * a * R]; }
 
@@ -182,11 +186,12 @@ float shadow(vec3 p, vec3 n){
 let defs = {};
 function material(frag, o = {}) { const { uniforms = {}, defines = {}, ...rest } = o; return new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: HEAD + SHADOW + LOOK.glsl + frag, uniforms: { ...U, uOut: { value: 0 }, ...uniforms }, defines: { ...defs, ...defines }, vertexColors: !defines.NOCOL, ...rest }); }
 const MAIN = f => `void main(){ vec3 n=normalize(vN), nb=normalize(vNB), v=normalize(cameraPosition-vB); gl_FragColor=vec4(${f}(vC,vE,n,nb,vP,v,shadow(vP,n)),1.); }`;
-let SOLID, GROUND, SIGN, HULL, DECAL, SHAFT;
+let SOLID, GROUND, SIGN, PRINT, HULL, DECAL, SHAFT;
 function makeMaterials() {
   defs = LOOK.shadows ? { SHADOWS: 1, SOFT: (LOOK.soft || .0011).toFixed(5), SOFTJ: (LOOK.jitter ?? 6.28).toFixed(2) } : {};
   SOLID = material(MAIN('shade')); GROUND = material(MAIN('ground'));
   SIGN = material(`uniform sampler2D map; void main(){ vec3 n=normalize(vN), v=normalize(cameraPosition-vB); vec3 c=texture2D(map,vUv).rgb; gl_FragColor=vec4(shade(c,${LOOK.signGlow.toFixed(2)},n,normalize(vNB),vP,v,1.),1.); }`, { defines: { NOCOL: 1 }, uniforms: { map: { value: signTex } } });
+  if (LOOK.sheet) PRINT = material(`uniform sampler2D map; void main(){ vec3 n=normalize(vN), v=normalize(cameraPosition-vB); vec4 t=texture2D(map,vUv); if(t.a<.05) discard; gl_FragColor=vec4(shade(t.rgb,0.,n,normalize(vNB),vP,v,shadow(vP,n)),t.a); }`, { defines: { NOCOL: 1 }, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, uniforms: { map: { value: paperTex } } });
   HULL = (c, w) => material(`uniform vec3 uCol; void main(){ gl_FragColor=vec4(uCol,1.); }`, { side: THREE.BackSide, uniforms: { uCol: { value: new THREE.Color(c).multiplyScalar(LOOK.hullGlow || 1) }, uOut: { value: w } } });
   // everything painted on the ground: 1 where a car will be next, 2 the step after, 3 you can step here, 4 pushing goes that way, 5 you, 6 the goal, 7 contact shadow
   DECAL = material(`uniform vec3 cR,cR2,cStep,cPush,cYou,cGoal; float bx(vec2 q,vec2 b,float r){ vec2 d=abs(q)-b+r; return length(max(d,0.))+min(max(d.x,d.y),0.)-r; }
@@ -269,7 +274,7 @@ class Kit {
   bake() { const g = mergeGeometries(this.parts); this.parts.forEach(p => p.dispose()); this.parts = []; return g; }
   mesh(material = SOLID, parent = world, solid = true) { if (!this.parts.length) return null; const m = new THREE.Mesh(this.bake(), material); if (solid) m.layers.enable(1); m.frustumCulled = false; parent.add(m); return m; }
 }
-function outline(group, c, w) { const m = HULL(c, w), list = []; group.traverse(o => { if (o.isMesh) list.push(o); }); for (const o of list) { const h = new THREE.Mesh(o.geometry, m); h.frustumCulled = false; o.add(h); } }
+function outline(group, c, w) { if (!c) return; const m = HULL(c, w), list = []; group.traverse(o => { if (o.isMesh) list.push(o); }); for (const o of list) { const h = new THREE.Mesh(o.geometry, m); h.frustumCulled = false; o.add(h); } }
 // signs: one painted sheet
 const VS = ['超商', '咖啡', '拉麵', '藥局', '影城', '網咖', '牙醫', '火鍋', '書店', '飲料', '旅館', '洗衣', '宵夜', '便當', '花店', '早餐'];
 let signTex, signParts = [];
@@ -309,7 +314,7 @@ const floorY = (x, y) => isRoad(x, y) ? 0 : kindAt(x, y) === '^' ? SW + 0.2 : SW
 const AHEAD = 24, BEHIND = 13, LEAN = .3;
 
 // ===================== camera =====================
-const cam = { yw: 0, door: false, s: 0, t: 0, D: 18, far: 100, pitch: 0.7, off: 2, fly: 0, win: 0, yaw: 0 };
+const cam = { side: 1, turn: 0, yw: 0, door: false, s: 0, t: 0, D: 18, far: 100, pitch: 0.7, off: 2, fly: 0, win: 0, yaw: 0 };
 function fit() {
   U.uR.value = LOOK.R;
   const w = stage.clientWidth, h = stage.clientHeight, a = w / h, pr = Math.min(devicePixelRatio || 1, 2, Math.sqrt((SMALL ? 1.7e6 : 2.6e6) / (w * h))) * quality;
@@ -317,7 +322,7 @@ function fit() {
   camera.aspect = a; camera.updateProjectionMatrix();
   // the ground you can walk on spans the screen where you stand
   const need = clamp(span + (H < 6 ? -.15 : .45), 5.2, 8.6), tan = Math.tan(camera.fov * Math.PI / 360);
-  cam.D = clamp(need / (2 * tan * a), 14, 26); cam.pitch = lerp(0.76, 0.88, clamp((span - 7) / 2, 0, 1)); cam.far = LOOK.R / Math.sin(Math.atan(tan * Math.min(a, 1))) * 1.13;
+  cam.D = clamp(need / (2 * tan * a), 14, 26) * (1 + (LOOK.yaw || 0) * 1.1); cam.pitch = lerp(0.76, 0.88, clamp((span - 7) / 2, 0, 1)) + (LOOK.tilt || 0); cam.far = LOOK.R / Math.sin(Math.atan(tan * Math.min(a, 1))) * 1.13;
   // slide the picture so the horizon sits a quarter of the way down, then roll the ball so that the nearest cell you
   // can reach is just above the buttons: the street gets everything in between
   camera.clearViewOffset(); poseCamera(0, 0, cam.D, cam.pitch); const lift = Math.max(0, horizon() - 0.225) * h; cam.lift = lift; if (lift) camera.setViewOffset(w, h, 0, lift, w, h);
@@ -326,25 +331,25 @@ function fit() {
 }
 // how far down the screen (0..1) the ball's edge meets the sky
 function horizon() { let y = 1; for (let d = 6; d < 40; d += .5) y = Math.min(y, toScreen(0, 0, -d)[1] / stage.clientHeight); return y; }
-function camGoal(p) { return [-wz(p.x) * 0.55 + cam.off, wx(p.y) * (span > 8 ? .2 : .1)]; }
-function poseCamera(s, t, D, pitch, sink = 0, yaw = 0, roll = 0) { look.set(t, 0, -s); const c = Math.cos(pitch) * D; camera.position.set(t + Math.sin(yaw) * c, Math.sin(pitch) * D - sink, -s + Math.cos(yaw) * c); camera.up.set(Math.sin(roll), Math.cos(roll), 0); camera.lookAt(t, -sink, -s); camera.updateMatrixWorld(); }
+function camGoal(p) { return [-wz(p.x) * 0.55 + cam.off, wx(p.y) * ((span > 8 ? .2 : .1) + (LOOK.yaw ? .28 : 0))]; }
+function poseCamera(s, t, D, pitch, sink = 0, yaw = cam.turn, roll = 0) { look.set(t, 0, -s); const c = Math.cos(pitch) * D; camera.position.set(t + Math.sin(yaw) * c, Math.sin(pitch) * D - sink, -s + Math.cos(yaw) * c); camera.up.set(Math.sin(roll), Math.cos(roll), 0); camera.lookAt(t, -sink, -s); camera.updateMatrixWorld(); }
 function toScreen(x, y, z) { const p = wrap(x, y, z).project(camera); return [(p.x + 1) / 2 * stage.clientWidth, (1 - p.y) / 2 * stage.clientHeight]; }
 
 // ===================== the town =====================
 const rot = side => side < 0 ? Math.PI / 2 : -Math.PI / 2;   // fronts face the middle of the street
 function bush(k, x, y, z, s = 1, seed = 0) { const c = LOOK.c; for (let i = 0; i < 4; i++) k.add(ball(.19, 9), c.leaf[i % c.leaf.length], x + (hash(seed, i) - .5) * .5, y + .1 + hash(seed, i + 9) * .08, z + (hash(seed, i + 5) - .5) * .5, { sx: s, sy: s, sz: s }); }
-function homeFront(k, metro) {
+function homeFront(k, metro) { if (LOOK.home) return LOOK.home(k, metro);
   const c = LOOK.c, g = '#19c877', w = metro ? 1.5 : 1.06;
   if (metro) { k.add(box(1.5, .16, 1, .05), g, 0, 1.42, -.5, { e: .4 }).add(box(1.3, 1.3, .08), c.wall[0], 0, .7, -.8); for (const s of [-1, 1]) k.add(box(.12, 1.4, .9, .03), c.trim, s * .64, .7, -.5); k.add(pane(1.14, 1.2), '#ffe9b0', 0, .66, -.74, { e: .8 }); addSign(goalSign(true, 1.2, .32), k.M, 0, 1.68, -.08); k.add(box(1.28, .4, .08, .03), g, 0, 1.68, -.13); }
   else { k.add(box(1.06, 1.5, 1.2, .06), c.home, 0, .75, -.62).add(box(1.3, .12, .9, .03), g, 0, 1.62, -.2, { rx: .5 }).add(box(1.3, .12, .9, .03), g, 0, 1.62, -.95, { rx: -.5 }); k.add(box(.7, 1.06, .06, .03), c.trim, 0, .53, 0).add(box(.54, .92, .04), '#ffdf98', 0, .47, .03, { e: 1.5 }).add(box(.03, .92, .05), c.trim, 0, .47, .04); for (const s of [-1, 1]) k.add(box(.2, .3, .04), '#ffdf98', s * .4, .85, 0, { e: 1.1 }); addSign(goalSign(false, .5, .24), k.M, 0, 1.22, .06); }
   if (LOOK.spill) shine(k.M, 0, 0, .9, 2.6, '#ffc36b', .9);
 }
-function scooterInto(k, x, y, z, seed, ry) { const c = pick(LOOK.c.scoot, hash(Math.floor(seed * 9), 3)), d = LOOK.c.dark; k.at(x, y, z, ry ?? Math.PI / 2 + .24 * (hash(x * 7, z * 3) - .5) * 2, 1.12);
+function scooterInto(k, x, y, z, seed, ry) { if (LOOK.scooter) return LOOK.scooter(k, x, y, z, seed, ry); const c = pick(LOOK.c.scoot, hash(Math.floor(seed * 9), 3)), d = LOOK.c.dark; k.at(x, y, z, ry ?? Math.PI / 2 + .24 * (hash(x * 7, z * 3) - .5) * 2, 1.12);
   k.add(box(.27, .2, .4, .08), c, 0, .27, -.17).add(box(.17, .07, .36, .03), d, 0, .39, -.14).add(box(.25, .05, .3), c, 0, .14, .1).add(box(.3, .36, .09, .04), c, 0, .34, .27, { rx: -.2 }).add(box(.44, .05, .05), d, 0, .56, .23).add(ball(.06, 8), '#ffffff', 0, .46, .33).add(box(.12, .06, .03), '#ffffff', 0, .3, -.38);
   for (const s of [-1, 1]) k.add(box(.09, .06, .02), '#ffffff', s * .22, .66, .22).add(box(.02, .1, .02), d, s * .2, .6, .22);
   for (const w of [-.27, .32]) k.add(cyl(.115, .115, .09, 12), d, 0, .115, w, { rz: Math.PI / 2 }); k.at(0, 0, 0); }
 function buildStreet() {
-  const c = LOOK.c, k = new Kit(), kFar = new Kit(), floor = new Kit(), rd = LOOK.round; signParts = []; spill = [];
+  const c = LOOK.c, k = new Kit(), kFar = new Kit(), floor = new Kit(), rd = LOOK.round, lots = []; signParts = []; spill = []; if (LOOK.sheet) paperParts = [];
   const x0 = dir > 0 ? -BEHIND : W - 1 + BEHIND, n = W + AHEAD + BEHIND, end = wz(dir > 0 ? W - 1 : 0), zv = end - 8.5, HW = 1.5;
   // the street is one of many: it crosses other streets, and more run beside it
   const cross = [end - 5, end - 18, wz(dir > 0 ? 0 : W - 1) + 6], ave = [1, 2].flatMap(i => [-1, 1].map(s => s * (span / 2 + 7.5 + (i - 1) * 10)));
@@ -358,10 +363,10 @@ function buildStreet() {
         if (edge && inside) for (let e = 1; e < 6; e++) floor.add(box(1.002, .1, 1.002), c.road, X + side * e, -.05, Z, { e: 1 });
         continue; }
       if (rowKind[y] === 'median') { floor.add(box(.5, SW, 1), c.bed, X, SW / 2, Z, { e: .3 }); if (t !== '.' && ((x + y) & 1)) bush(k, X, SW, Z, .62, seed); continue; }
-      const house = (X0, far) => { const kk = far ? kFar : k, h = rowKind[y] === 'hedge' ? LOOK.tall(x, y) : wallH(x, y), o = { seed, h, side, far, near: inside && rowKind[y] === 'wall' }; if (under) return; kk.at(X0, 0, Z, rot(side)); h < LOOK.min ? LOOK.low(kk, o) : LOOK.house(kk, o); kk.at(0, 0, 0); };
+      const house = (X0, far) => { const kk = far ? kFar : k, h = rowKind[y] === 'hedge' ? LOOK.tall(x, y) : wallH(x, y), o = { seed, h, side, far, near: inside && rowKind[y] === 'wall' }; if (under) return; if (LOOK.blocks) { lots.push({ ...o, kk, X0, Z }); return; } kk.at(X0, 0, Z, rot(side)); h < LOOK.min ? LOOK.low(kk, o) : LOOK.house(kk, o); kk.at(0, 0, 0); };
       if (rowKind[y] === 'hedge') { floor.add(box(1.6, SW, 1), c.walk[0], X + side * .5, SW / 2, Z, { e: .4 }); k.add(box(.46, .16, .98, rd), c.bed, X, SW + .07, Z); bush(k, X, SW + .1, Z, .62, seed); house(X + side * 1.3, far || inside); continue; }
       if (rowKind[y] === 'wall') {
-        if (t === 'P' || t === 'G') { floor.add(box(1, SW, 1), c.walkBase, X, SW / 2, Z, { e: .4 }); if (t === 'P') { floor.add(box(.86, .02, .86), c.nook, X, SW + .005, Z, { e: .2 }); } k.at(X + side * .5, 0, Z, rot(side)); if (t === 'G') homeFront(k, false); else LOOK.house(k, { seed, h: LOOK.min + .4, side, far: false, near: true, nook: true }); k.at(0, 0, 0); }
+        if (t === 'P' || t === 'G') { floor.add(box(1, SW, 1), c.walkBase, X, SW / 2, Z, { e: .4 }); if (t === 'P') { floor.add(box(.86, .02, .86), c.nook, X, SW + .005, Z, { e: .2 }); } k.at(X + side * .5, 0, Z, rot(side)); if (t === 'G') homeFront(k, false); else if (LOOK.nook) LOOK.nook(k, side, X, Z); else LOOK.house(k, { seed, h: LOOK.min + .4, side, far: false, near: true, nook: true }); k.at(0, 0, 0); }
         else house(X - side * .5, far); continue; }
       floor.add(box(1, SW - .02, 1), c.walkBase, X, (SW - .02) / 2, Z, { e: .4 });
       if (far) floor.add(box(1, .05, 1), c.walk[0], X, SW - .02, Z, { e: .4 }); else for (const a of [-1, 1]) for (const b of [-1, 1]) floor.add(box(.488, .05, .488), pick(c.walk, hash(x * 2 + a, y * 2 + b)), X + a * .25, SW - .025, Z + b * .25, { e: .4 });
@@ -373,6 +378,7 @@ function buildStreet() {
       if (!inside && y + 1 < H && (isRoad(x, y + 1) || (y && isRoad(x, y - 1))) && ((x % 4) + 4) % 4 === 1 && LOOK.lamp) { const lx = X + (isRoad(x, y + 1) ? dir : -dir) * .34; LOOK.lamp(k, lx, SW, Z, isRoad(x, y + 1) ? dir : -dir); }
     }
   }
+  if (LOOK.blocks) LOOK.blocks(lots); if (LOOK.extras) LOOK.extras(k, { span, cross, end, begin: wz(dir > 0 ? 0 : W - 1), roads: rowKind.map((q, y) => ({ q, x: wx(y) })).filter(o => o.q === 'road') });
   // the other streets
   for (const z of cross) for (let X = -40; X <= 40; X++) { const out = Math.abs(X) > span / 2 + .2; if (out) { floor.add(box(1.002, .1, HW * 2), c.road, X, -.05, z, { e: 1 }); if (!ave.some(x => Math.abs(X - x) < 1.6)) for (const s of [-1, 1]) floor.add(box(1.002, SW, .7), c.walk[0], X, SW / 2, z + s * (HW + .35), { e: .4 }); if (X & 1) floor.add(box(.6, .012, .07), c.line, X, .005, z, { e: 1 }); } }
   for (const x of ave) for (let Z = -42; Z <= 34; Z++) if (!cross.some(z => Math.abs(Z - z) < HW + .5)) { floor.add(box(2.2, .1, 1.002), c.road, x, -.05, Z, { e: 1 }); for (const s of [-1, 1]) floor.add(box(.6, SW, 1.002), c.walk[0], x + s * 1.4, SW / 2, Z, { e: .4 }); if (Z & 1) floor.add(box(.07, .012, .6), c.line, x, .005, Z, { e: 1 }); }
@@ -393,6 +399,7 @@ function buildStreet() {
   LOOK.fill(E, spots, { span, zv, end });
   floor.mesh(GROUND, world, false).userData.floor = true; k.mesh(); const fm = kFar.mesh(); if (fm && !LOOK.mirror) fm.layers.disable(1);
   if (signParts.length) { const m = new THREE.Mesh(mergeGeometries(signParts), SIGN); m.frustumCulled = false; if (LOOK.mirror) m.layers.enable(1); world.add(m); }
+  if (LOOK.sheet && paperParts.length) { const m = new THREE.Mesh(mergeGeometries(paperParts), PRINT); m.frustumCulled = false; m.renderOrder = 1; world.add(m); }
   const bg = new THREE.CylinderGeometry(.5, .5, 3.4, 28, 6, true); beam = new THREE.Mesh(bg, SHAFT(LOOK.beam[0], LOOK.beam[1])); beam.scale.y = -1; beam.position.set(wx(goalAt.y), 1.7 + SW, wz(goalAt.x)); beam.frustumCulled = false; beam.renderOrder = 5; world.add(beam);
   if (LOOK.spill) paintSpill();
 }
@@ -404,7 +411,7 @@ function paintSpill() { const N = 512, sx = 44, sz = 56, x0 = -sx / 2, z0 = -34;
 
 // ===================== characters =====================  (all face +z)
 // you: a small person in a yellow duck raincoat. The bill and the eyes are on top, so you read from above and from behind
-function makePlayer() {
+function makePlayer() { if (LOOK.player) return LOOK.player();
   const g = new THREE.Group(), body = new THREE.Group(); g.add(body); world.add(g); g.scale.setScalar(1.16); const [Y, Y2] = LOOK.you || ['#ffc81f', '#f5ad00'], O = '#ff7a1a', D = '#2a2233';
   new Kit().add(cyl(.12, .25, .36, 18), Y, 0, .37, 0).add(cyl(.252, .262, .05, 18), Y2, 0, .2, 0).add(ball(.09, 10), Y2, 0, .3, -.24, { sz: 1.2, sy: .8 }).add(ball(.02, 6), '#ffffff', 0, .44, .16).add(ball(.02, 6), '#ffffff', 0, .34, .2).mesh(SOLID, body);
   const head = new THREE.Group(); head.position.y = .72; body.add(head);
@@ -419,7 +426,7 @@ function makePlayer() {
 }
 // everything you can push is blue and white with a bright outline, and bounces a little when you stand next to it
 function makeMover(kind) {
-  const g = new THREE.Group(), body = new THREE.Group(); g.add(body); world.add(g); const k = new Kit(), v = { g, body, kind, face: 0 }, B = '#2583ff', B2 = '#125fd0', Wh = '#ffffff', D = LOOK.c.dark;
+  const g = new THREE.Group(), body = new THREE.Group(); g.add(body); world.add(g); const k = new Kit(), v = { g, body, kind, face: 0 }, [B, B2, Wh] = LOOK.push || ['#2583ff', '#125fd0', '#ffffff'], D = LOOK.c.dark; if (LOOK.mover && LOOK.mover(v, k, kind)) { outline(g, LOOK.hullPush, .026); return v; }
   if (kind === 'stroller') { g.scale.setScalar(1.16);
     k.add(box(.42, .2, .58, .09), B, 0, .36, .02).add(box(.36, .1, .5, .05), Wh, 0, .46, .02).add(box(.34, .1, .3, .05), '#bfe0ff', 0, .5, .12);
     for (let i = 0; i < 6; i++) k.add(geo('hood' + i, () => new THREE.SphereGeometry(.27, 8, 10, Math.PI + i * Math.PI / 6, Math.PI / 6, 0, Math.PI / 2)), i % 2 ? Wh : B, 0, .46, -.02, { ry: Math.PI });
@@ -439,12 +446,12 @@ function makeMover(kind) {
 const carGeo = new Map();
 function makeCar(seed, kind, paint) {
   const c0 = LOOK.car, type = kind === 'moto' ? 'moto' : ['taxi', 'sedan', 'truck', 'mini'][seed % 4], c = paint || pick(c0.body, hash(seed, 5)), key = type + c;
-  if (!carGeo.has(key)) { const k = new Kit(), dark = c0.dark, glass = c0.glass, trim = c0.trim;
+  if (!carGeo.has(key)) { const k = new Kit(), dark = c0.dark, glass = c0.glass, trim = c0.trim; if (LOOK.carShape) LOOK.carShape(k, type, c); else {
     const wheels = (x, z, r) => { for (const a of [-x, x]) for (const b of z) k.add(cyl(r, r, .13, 16), dark, a, r, b, { rz: Math.PI / 2 }).add(cyl(r * .5, r * .5, .14, 10), trim, a, r, b, { rz: Math.PI / 2 }); };
     if (type === 'truck') { k.add(box(.76, .56, .36, .1), c, 0, .46, .3).add(box(.62, .24, .05, .03), glass, 0, .57, .47).add(box(.8, .72, .66, .05), trim, 0, .56, -.2).add(box(.82, .12, .67, .02), c, 0, .5, -.2); wheels(.34, [-.26, .3], .13); }
     else { const mini = type === 'mini', len = mini ? .82 : .96; k.add(box(.74, .3, len, .13), c, 0, .33, 0).add(box(.6, .3, len * .56, .12), c, 0, .56, -.03).add(box(.52, .2, len * .57, .06), glass, 0, .565, -.03).add(box(.61, .19, len * .4, .05), glass, 0, .565, -.03).add(box(.56, .06, len * .46, .03), c, 0, .7, -.03).add(box(.66, .09, .06, .03), trim, 0, .23, len / 2).add(box(.66, .09, .06, .03), trim, 0, .23, -len / 2); if (type === 'taxi') k.add(box(.24, .1, .13, .03), '#fff3c4', 0, .78, -.03, { e: c0.glow * .6 }); wheels(.34, [-len * .3, len * .3], .13); }
-    const front = type === 'truck' ? .49 : type === 'mini' ? .41 : .48, y = .36; for (const s of [-1, 1]) k.add(ball(.075, 10), '#fff6da', s * .24, y, front, { sz: .5, e: c0.glow * 1.6 }).add(box(.16, .07, .03), '#ff2a1a', s * .25, y + .02, -front, { e: c0.glow });
-    const holder = new THREE.Group(); holder.add(new THREE.Object3D()); k.mesh(SOLID, holder); if (LOOK.carExtra) LOOK.carExtra(E, holder, front); if (LOOK.hullCar) outline(holder, LOOK.hullCar, .03); carGeo.set(key, holder); }
+    const front = type === 'truck' ? .49 : type === 'mini' ? .41 : .48, y = .36; for (const s of [-1, 1]) k.add(ball(.075, 10), '#fff6da', s * .24, y, front, { sz: .5, e: c0.glow * 1.6 }).add(box(.16, .07, .03), '#ff2a1a', s * .25, y + .02, -front, { e: c0.glow }); }
+    const holder = new THREE.Group(); holder.add(new THREE.Object3D()); k.mesh(SOLID, holder); if (LOOK.carExtra) LOOK.carExtra(E, holder, type === 'truck' ? .49 : type === 'mini' ? .41 : .48); if (LOOK.hullCar) outline(holder, LOOK.hullCar, .03); carGeo.set(key, holder); }
   const g = new THREE.Group(); g.add(carGeo.get(key).clone()); world.add(g); return { g, ang: null };
 }
 
@@ -480,7 +487,7 @@ function classify() { rowKind = L.tiles.map(r => { const c = t => r.filter(x => 
 function planHeights() {
   const h = new Map(), get = (x, y) => h.get(x + ',' + y) ?? LOOK.tall(x, y);
   wallH = get; const spots = walkable().filter(([x, y]) => rowKind[y] === 'wall');
-  for (const [px, py] of walkable()) { const [s, t] = camGoal({ x: px, y: py }); poseCamera(s, t, cam.D, cam.pitch); for (const [x, y] of spots) for (const lift of [.05, .55]) blockers(x, y, lift, (bx, by, top) => { if (top < get(bx, by) + .12) h.set(bx + ',' + by, Math.max(.2, top - .5)); }); }
+  for (const [px, py] of walkable()) { const [s, t] = camGoal({ x: px, y: py }); poseCamera(s, t, cam.D, cam.pitch); for (const [x, y] of spots) for (const lift of [.05, .55]) blockers(x, y, lift, (bx, by, top) => { if (top < get(bx, by) + .12) h.set(bx + ',' + by, Math.max(LOOK.blocks ? .1 : .2, top - .5)); }); }
 }
 const walkable = () => { const o = []; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (!'#H'.includes(T(x, y))) o.push([x, y]); return o; };
 // walk along the line of sight from a cell to the camera, back in flat space, and report every wall cell it passes over
@@ -492,7 +499,7 @@ function setLook(id) { LOOK = LOOKS.find(l => l.id === id) || LOOKS[0]; look3 = 
 function build() { // everything that depends on the look; the game itself (S, hist) is not touched
   if (scene) scene.traverse(o => { if (o.isMesh) { o.geometry.dispose(); if (o.material !== depthMat) o.material.dispose(); if (o.isInstancedMesh) o.dispose(); } });
   scene = new THREE.Scene(); world = new THREE.Group(); scene.add(world); carGeo.clear(); geos.clear(); cars = new Map(); signalMeshes = []; parts.length = 0; LOOK.cones = [];
-  U.uSun.value.set(...LOOK.sun).normalize(); makeMaterials(); depthMat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: 'void main(){ gl_FragColor=vec4(1.); }', uniforms: { ...U, uOut: { value: 0 } }, defines: { FLAT: 1, NOCOL: 1 }, side: THREE.DoubleSide });
+  cam.side = Math.sign(wx(goalAt.y)) || 1; cam.turn = -cam.side * (LOOK.yaw || 0); U.uSun.value.set(...LOOK.sun); if (LOOK.yaw) U.uSun.value.x *= -cam.side; U.uSun.value.normalize(); if (LOOK.sheet) LOOK.sheet(); LOOK.mirrorAt = wz(dir > 0 ? W : -1) - 1; makeMaterials(); depthMat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: 'void main(){ gl_FragColor=vec4(1.); }', uniforms: { ...U, uOut: { value: 0 } }, defines: { FLAT: 1, NOCOL: 1 }, side: THREE.DoubleSide });
   sunCam.position.copy(U.uSun.value).multiplyScalar(30).add(V3(0, 0, -2)); sunCam.lookAt(0, 0, -2); sunCam.updateProjectionMatrix(); sunCam.updateMatrixWorld(); U.uShadowM.value.multiplyMatrices(sunCam.projectionMatrix, sunCam.matrixWorldInverse.copy(sunCam.matrixWorld).invert());
   fit(); planHeights(); buildStreet(); paintIsle();
   decals = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1, 4, 4).rotateX(-Math.PI / 2), DECAL, 160); decals.setColorAt(0, new THREE.Color()); decals.frustumCulled = false; decals.renderOrder = 2; world.add(decals);
@@ -592,7 +599,7 @@ const looksRow = () => `<div class="looks">${LOOKS.map(l => `<button data-look="
 function bindLooks(after) { card.querySelectorAll('[data-look]').forEach(b => b.onclick = () => { if (b.dataset.look !== LOOK.id) { audio(); setLook(b.dataset.look); build(); hud(); } after(); }); }
 function chooser() {
   title = true; stage.classList.add('title'); $('hint').hidden = true;
-  sheet(`<p>三種畫面，玩法一樣。點地圖選關卡。</p>${looksRow()}<div class="row"><button class="primary" id="play">從${PLACES[idx].name}出發</button></div>`, { play: () => { audio(); title = false; stage.classList.remove('title'); rain(LOOK.id === 'night'); dive(); intro(); } }); bindLooks(chooser);
+  sheet(`<p>四種畫面，玩法一樣。點地圖選關卡。</p>${looksRow()}<div class="row"><button class="primary" id="play">從${PLACES[idx].name}出發</button></div>`, { play: () => { audio(); title = false; stage.classList.remove('title'); rain(LOOK.id === 'night'); dive(); intro(); } }); bindLooks(chooser);
 }
 let taught = false;
 const KEYS = '<div class="key"><span><i style="background:var(--you)"></i>你</span><span><i style="background:var(--push)"></i>推得動</span><span><i style="background:var(--red)"></i>會撞到</span><span><i style="background:var(--goal)"></i>終點</span></div>';
@@ -622,7 +629,7 @@ function word(t, x, y, z) { if (!LOOK.words) return; const e = words[wordN++ % 3
 
 // ===================== particles =====================
 const parts = []; let bitsMesh = null;
-function puff(kind, x, y, z, n) { const cs = kind === 'paper' ? ['#ff5a45', '#ffd25a', '#35d58d', '#ff9fd0', '#ffffff', '#4aa3ff'] : kind === 'star' ? ['#ffd25a', '#ffffff', '#ff8a5c'] : LOOK.c.puff; for (let i = 0; i < n && parts.length < 138; i++) { const a = Math.random() * 6.28, sp = kind === 'dust' ? .7 : kind === 'spray' ? .5 + Math.random() : 1.4 + Math.random() * 1.6; parts.push({ kind, t: 0, p: [x, y, z], c: cs[i % cs.length], v: [Math.cos(a) * sp, kind === 'dust' ? .5 : kind === 'spray' ? 1 + Math.random() * 1.6 : 3 + Math.random() * 2.4, Math.sin(a) * sp], r: Math.random() * 9 }); } }
+function puff(kind, x, y, z, n) { const cs = kind === 'paper' ? LOOK.paper || ['#ff5a45', '#ffd25a', '#35d58d', '#ff9fd0', '#ffffff', '#4aa3ff'] : kind === 'star' ? ['#ffd25a', '#ffffff', '#ff8a5c'] : LOOK.c.puff; for (let i = 0; i < n && parts.length < 138; i++) { const a = Math.random() * 6.28, sp = kind === 'dust' ? .7 : kind === 'spray' ? .5 + Math.random() : 1.4 + Math.random() * 1.6; parts.push({ kind, t: 0, p: [x, y, z], c: cs[i % cs.length], v: [Math.cos(a) * sp, kind === 'dust' ? .5 : kind === 'spray' ? 1 + Math.random() * 1.6 : 3 + Math.random() * 2.4, Math.sin(a) * sp], r: Math.random() * 9 }); } }
 const sc1 = V3(), ps1 = V3();
 function tickParts(dt) { for (let i = parts.length - 1; i >= 0; i--) { const p = parts[i], life = p.life = { dust: .4, star: .8, spray: .6, paper: 2.8 }[p.kind]; p.t += dt; if (p.t > life) { parts.splice(i, 1); continue; } p.v[1] -= (p.kind === 'paper' ? (p.v[1] < -.8 ? 0 : 4) : p.kind === 'dust' ? 0 : 8) * dt; if (p.kind === 'paper') { p.v[0] *= .98; p.v[2] *= .98; } p.p[0] += p.v[0] * dt; p.p[1] = Math.max(.04, p.p[1] + p.v[1] * dt); p.p[2] += p.v[2] * dt; }
   parts.forEach((p, i) => { const s = clamp((p.life - p.t) / .2, .01, 1); m1.compose(ps1.set(...p.p), q1.setFromEuler(e1.set(p.r * p.t, p.r, p.r * p.t)), p.kind === 'paper' ? sc1.set(.1 * s, .015, .07 * s) : p.kind === 'spray' ? sc1.set(.035 * s, .09 * s, .035 * s) : sc1.setScalar(.09 * s)); bitsMesh.setMatrixAt(i, m1); bitsMesh.setColorAt(i, col.set(p.c)); });
@@ -686,7 +693,7 @@ function frame(now) {
   if (isle) poseIsle(smooth(a / .42), tt);
   const f = isle ? 1 : 1 - smooth(clamp((a - .46) / .54, 0, 1)); U.uGrow.value = a >= 1 ? 99 : Math.max(0, (a - .43) * 15); U.uR.value = LOOK.R * (1 + 9 * f * f);
   const w = cam.win; let js = 0, jt = 0; if (shake > 0) { js = (Math.random() - .5) * shake; jt = (Math.random() - .5) * shake; shake = Math.max(0, shake - dt); }
-  poseCamera(lerp(cam.s, -wz(goalAt.x) - (cam.door ? .1 : .5), w) + js, lerp(cam.t, wx(goalAt.y) * (cam.door ? .8 : .82), w) + jt, cam.D * 3.4 ** f * (1 - w * .52), lerp(lerp(cam.pitch, .52, w), 1.12, f), -.35 * w, f * .5 + cam.yw * w, 0); U.uFog.value = isle ? 1 : 1 - f; U.uHy.value = lerp(cam.hy, 1.2, clamp(f * 4, 0, 1)) - w * .0;
+  poseCamera(lerp(cam.s, -wz(goalAt.x) - (cam.door ? .1 : .5), w) + js, lerp(cam.t, wx(goalAt.y) * (cam.door ? .8 : .82), w) + jt, cam.D * 3.4 ** f * (1 - w * .52), lerp(lerp(cam.pitch, .52, w), 1.12, f), -.35 * w, f * .5 + cam.yw * w + cam.turn * (1 - w), 0); U.uFog.value = isle ? 1 : 1 - f; U.uFocus.value = isle ? 0 : camera.position.distanceTo(look); U.uHy.value = lerp(cam.hy, 1.2, clamp(f * 4, 0, 1)) - w * .0;
   // labels that live on the page but follow the scene
   const calm = S.status === 'play' && a > .9, fresh = calm && hist.length < 2, bob = Math.sin(tt * 3) * 3; tag($('pin'), calm, wx(goalAt.y), .5, wz(goalAt.x), bob);
   tag($('t-you'), fresh && !risk, X, Y + 1.7, Z, bob); tag($('say'), risk && calm, X, Y + 1.7, Z);
@@ -716,12 +723,12 @@ addEventListener('resize', () => { if (ready) fit(); });
 // for the tools: walkable cells hidden behind a house from where the camera stands, for every place you can be
 function occlusion() { U.uR.value = LOOK.R; const bad = new Set(); for (const [px, py] of walkable()) { const [s, t] = camGoal({ x: px, y: py }); poseCamera(s, t, cam.D, cam.pitch); for (const [x, y] of walkable()) blockers(x, y, .25, (bx, by, top) => { if (top < wallH(bx, by) - .05) bad.add(x + ',' + y); }); } return [...bad]; }
 // for the tools: from each place you can stand, how far the cells within two steps are from being on screen
-function offscreen() { U.uR.value = LOOK.R; const bad = new Set(), w = stage.clientWidth, h = stage.clientHeight; for (const [px, py] of walkable()) { const [s, t] = camGoal({ x: px, y: py }); poseCamera(s, t, cam.D, cam.pitch); for (const [x, y] of walkable()) if (Math.abs(x - px) + Math.abs(y - py) <= 2) { const [a, b] = toScreen(wx(y), floorY(x, y), wz(x)); if (a < 4 || a > w - 4 || b < 60 || b > h - 30) bad.add(`${px},${py}>${x},${y}`); } } return [...bad]; }
+function offscreen() { U.uR.value = LOOK.R; const bad = new Set(), w = stage.clientWidth, h = stage.clientHeight; for (const [px, py] of walkable()) { const [s, t] = camGoal({ x: px, y: py }); poseCamera(s, t, cam.D, cam.pitch); for (const [x, y] of walkable()) if (Math.abs(x - px) + Math.abs(y - py) <= 2) { const [a, b] = toScreen(wx(y), floorY(x, y), wz(x)); if (a < 4 || a > w - 4 || b < 60 || b > h - 30) bad.add(`${px},${py}>${x},${y} (${a | 0},${b | 0})`); } } return [...bad]; }
 
-try { await Promise.race([Promise.all([document.fonts.load('900 64px "Noto Sans TC"', '超商家捷運'), document.fonts.load('64px Huninn', '步')]), new Promise(r => setTimeout(r, 4000))]); } catch (e) {}
+try { await Promise.race([Promise.all([document.fonts.load('900 64px "Noto Sans TC"', '超商家捷運'), document.fonts.load('64px Huninn', '步'), document.fonts.load('64px "WDXL Lubrifont TC"', '阿霞麵店萬隆五金行機車飯湯百貨補胎油文具中藥房照相館馬路求生記'), document.fonts.load('64px Iansui', '乾麵餛飩湯滷蛋燙青菜今天沒有小租一樓店面尋貓叫牠不會來車庫前請勿停謝拜託')]), new Promise(r => setTimeout(r, 4000))]); } catch (e) {}
 await loadIsle();
 setLook(Q.get('look')); loadLevel(Math.max(0, LEVELS.findIndex(l => l.id === +(Q.get('level') || 0))), true); chooser();
 ready = true; $('loading').remove(); requestAnimationFrame(frame);
-window.game = { state: () => S, act, undo, reset, load: id => loadLevel(LEVELS.findIndex(l => l.id === id)), setLook: id => { setLook(id); build(); hud(); }, looks: LOOKS.map(l => l.id), screenToDir, occlusion, offscreen, skip: () => { cam.t0 = -9e9; }, at: ms => { cam.fly = 1; cam.t0 = performance.now() - ms; }, pin: i => pinAt(i), info: () => ({ ...renderer.info.render, quality }) };
+window.game = { state: () => S, act, undo, reset, load: id => loadLevel(LEVELS.findIndex(l => l.id === id)), setLook: id => { setLook(id); build(); hud(); }, looks: LOOKS.map(l => l.id), look: () => LOOK, screenToDir, occlusion, offscreen, skip: () => { cam.t0 = -9e9; }, at: ms => { cam.fly = 1; cam.t0 = performance.now() - ms; }, pin: i => pinAt(i), info: () => ({ ...renderer.info.render, quality }) };
 document.body.dataset.ready = '1';
 </script>
