@@ -40,6 +40,7 @@ function makeSound(a) { // a: an audio context, live or offline
       if (kind === 'stroller') { air(900, 1500, .17, { vol: .05, up: .05, pan }); box_(TUNE[n % TUNE.length], .02); }
       else if (kind === 'bin') { air(420, 620, .24, { vol: .42, up: .04, pan, q: 2 }); voice(165, 120, .2, { type: 'triangle', vol: .16, pan }); for (let i = 0; i < 3; i++) voice(vary(420, .1), 300, .03, { type: 'square', cut: 1400, vol: .035, at: .03 + i * .06, pan }); }
       else { air(2300, 1500, .2, { vol: .09, up: .03, pan, q: 3 }); voice(690, 640, .1, { type: 'triangle', vol: .05, pan }); voice(1730, 1700, .16, { vol: .018, pan, at: .02 }); } },
+    hum(n, k) { const f = hz(TUNE[n % TUNE.length] + 12); for (let i = 0; i < Math.min(k, 3); i++) voice(f * (.97 + i * .006), f * (1 + i * .006), .13, { type: 'triangle', vol: .05 / Math.sqrt(k), at: .05 + i * .035, up: .02, echo: .3 }); }, // the children hum the tune as they walk
     back() { voice(420, 760, .1, { type: 'triangle', vol: .07 }); air(1200, 3200, .1, { vol: .04, up: .05 }); }, tap() { voice(880, 660, .05, { type: 'triangle', vol: .09 }); air(2600, 1800, .02, { vol: .08 }); },
     // traffic moves one place: you hear only the closest car, from its side of the screen
     car(d, pan) { if (a.currentTime - lastCar < .12) return; lastCar = a.currentTime; const v = near(1.25 - d * .3, 0, 1) ** 1.5; if (v < .04) return; voice(vary(92, .06), 128, .24, { type: 'sawtooth', cut: 640, vol: .085 * v, up: .07, pan, echo: .1 }); air(420, 640, .24, { vol: .085 * v, up: .08, pan }); },
@@ -48,6 +49,7 @@ function makeSound(a) { // a: an audio context, live or offline
     // you stand where the next car goes: it honks once, and your heart is all you hear
     warn(pan) { beep(0, pan, .1); beep(.17, pan, .1, .15); }, heart() { for (const [t, v] of [[0, 1], [.19, .7]]) { voice(190, 80, .15, { vol: .24 * v, at: t, echo: 0 }); voice(560, 300, .07, { type: 'triangle', vol: .17 * v, at: t, echo: 0 }); air(900, 400, .05, { vol: .3 * v, at: t, echo: 0 }); } },
     crash(pan) { beep(0, pan, .3, .55); air(1500, 160, .4, { vol: .55, at: .16, type: 'lowpass' }); voice(170, 45, .35, { vol: .4, at: .16 }); quack(.3, .2, 1.1); quack(.52, .13, .9); for (let i = 0; i < 4; i++) voice(vary(2600, .3), 1700, .09, { vol: .025, at: .3 + i * .07 }); },
+    brake(pan) { beep(0, pan, .3, .55); air(3400, 1700, .42, { vol: .3, at: .06 }); voice(1950, 1420, .4, { type: 'sawtooth', vol: .05, at: .06 }); voice(1310, 1010, .4, { type: 'sawtooth', vol: .035, at: .08 }); quack(.5, .16, 1.15); }, // tyres, no thud
     lose() { box_(67, 0, .09); box_(63, .22, .09, 1.4); },
     door() { voice(330, 520, .34, { type: 'sawtooth', cut: 1500, q: 7, band: true, vol: .05, up: .1, wob: 18, wobHz: 17 }); air(900, 300, .09, { vol: .2, at: .34 }); }, chime() { box_(79, 0, .1); box_(76, .2, .1); box_(72, .4, .1, 1.6); },
     hello() { voice(520, 760, .13, { type: 'triangle', vol: .08, up: .02, wob: 12, wobHz: 11, echo: .3 }); voice(800, 560, .24, { type: 'triangle', vol: .08, at: .15, up: .02, wob: 14, wobHz: 11, echo: .3 }); },
@@ -67,7 +69,7 @@ function makeSound(a) { // a: an audio context, live or offline
     mute(on) { main.gain.setTargetAtTime(on ? 0 : 1, a.currentTime, .03); },
   };
   // how loud each one is, set by measuring them (see docs/HANDOFF.md): small things you do are soft but clear on a phone
-  const LOUD = { step: 5, wait: 3.6, bump: 3.6, push: 3, back: 5, tap: 6, car: 2.8, whoosh: 2.8, warn: 4, heart: 1.8, crash: 1.4, lose: 1.6, door: 4, chime: 1.4, hello: 3.2, giggle: 4.5, win: 1.4, star: 1.5, paper: 2.4, box: 1.6 };
+  const LOUD = { step: 5, wait: 3.6, bump: 3.6, push: 3, hum: 1.4, back: 5, tap: 6, car: 2.8, whoosh: 2.8, warn: 4, heart: 1.8, crash: 1.4, brake: 1.4, lose: 1.6, door: 4, chime: 1.4, hello: 3.2, giggle: 4.5, win: 1.4, star: 1.5, paper: 2.4, box: 1.6 };
   for (const k in LOUD) { const f = S[k]; S[k] = (...x) => { loud = k === 'push' ? { stroller: 1.6, bin: 3.4 }[x[0]] || 7 : LOUD[k]; f(...x); loud = 1; }; }
   return S;
 }

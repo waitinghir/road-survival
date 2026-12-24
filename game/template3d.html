@@ -284,7 +284,7 @@ const E = { get THREE() { return THREE; }, V3, U, hash, pick, clamp, lerp, box, 
 /*__LOOKS__*/
 
 // ===================== game state =====================
-const FAIL = { stroller: '嬰兒車被撞了。推下馬路前，先看紅色到哪裡。', car: '被撞了。紅色的地方，車子下一步就會到。' };
+const FAIL = { kid: '車子緊急煞住，差點撞到你們。整隊都要離開紅色的格子。', stroller: '嬰兒車被撞了。推下馬路前，先看紅色到哪裡。', car: '被撞了。紅色的地方，車子下一步就會到。' };
 const KEY = 'mlqs-clay-best-v2'; let best = {}; try { best = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) {}
 let DEF, L, PAR, S, idx = 0, hist = [], anim = null, fx = null, ready = false, title = false;
 let W, H, dir = 1, cx, wallH, rowKind, player, movers = [], cars = new Map(), goalAt, signalMeshes = [], train, beam, decals, look3 = null;
@@ -374,7 +374,7 @@ function buildStreet() {
       if (far) floor.add(box(1, .05, 1), c.walk[0], X, SW - .02, Z, { e: .4 }); else for (const a of [-1, 1]) for (const b of [-1, 1]) floor.add(box(.488, .05, .488), pick(c.walk, hash(x * 2 + a, y * 2 + b)), X + a * .25, SW - .025, Z + b * .25, { e: .4 });
       for (const d of [-1, 1]) if (y + d >= 0 && y + d < H && isRoad(x, y + d)) floor.add(box(.1, SW + .015, .985), c.kerb, X + dir * d * .46, SW / 2, Z, { e: .3 });
       if (t === '^') { k.add(box(1, .2, .66, rd), c.stepTop, X, SW + .1, Z); for (const s of [-1, 1]) k.add(box(1, .1, .17), c.step, X, SW + .05, Z + s * .41).add(box(1, .025, .05), c.line, X, SW + .205, Z + s * .3); }
-      if (t === '#') { k.add(box(.84, .24, .84, rd), c.bed, X, SW + .12, Z); bush(k, X, SW + .24, Z, 1.15, seed); }
+      if (t === '#' || t === 'H') { k.add(box(.84, .24, .84, rd), c.bed, X, SW + .12, Z); bush(k, X, SW + .24, Z, 1.15, seed); }
       if (t === 'G') { const zz = Z - .55; k.at(X, 0, zz); homeFront(k, L.goal === '捷運'); k.at(0, 0, 0); }
       if (!inside && !far && !under && hash(x, y * 3) > .72 && (dir > 0 ? x >= W + 1 || x < -2 : x < -2 || x > W + 1)) scooterInto(k, X, SW, Z, hash(x, y) * 6);
       if (!inside && y + 1 < H && (isRoad(x, y + 1) || (y && isRoad(x, y - 1))) && ((x % 4) + 4) % 4 === 1 && LOOK.lamp) { const lx = X + (isRoad(x, y + 1) ? dir : -dir) * .34; LOOK.lamp(k, lx, SW, Z, isRoad(x, y + 1) ? dir : -dir); }
@@ -411,10 +411,31 @@ function paintSpill() { const N = 512, sx = 44, sz = 56, x0 = -sx / 2, z0 = -34;
   const t = canvasTex(N, N, g => { g.fillStyle = '#000'; g.fillRect(0, 0, N, N); g.globalCompositeOperation = 'lighter'; for (const [x, z, r, c, i] of spill) { col.set(c); const X = (x - x0) / sx * N, Z = (z - z0) / sz * N; g.save(); g.translate(X, Z); g.scale(N / sx, N / sz); const l = g.createRadialGradient(0, 0, 0, 0, 0, r), rgb = a => `rgba(${col.r * 255 | 0},${col.g * 255 | 0},${col.b * 255 | 0},${a})`; l.addColorStop(0, rgb(.24 * i)); l.addColorStop(.35, rgb(.085 * i)); l.addColorStop(1, rgb(0)); g.fillStyle = l; g.fillRect(-r, -r, 2 * r, 2 * r); g.restore(); } });
   t.flipY = false; U.uSpill.value = t; }
 
+// ===================== the line of children (放學路隊): small ducklings behind you, all holding on to one rope =====================
+let kids = [], ropes = [];
+function satchel(o) { new Kit().add(box(.25, .24, .11, .045), '#b5673a', 0, .37, -.225, { rx: .12 }).add(box(.255, .1, .02, .01), '#96512b', 0, .43, -.285, { rx: .12 }).add(box(.05, .035, .015, .005), '#f1e2c2', 0, .385, -.295).mesh(SOLID, o.body); }
+function makeKids() { ropes = S.kids.map(() => new Kit().add(cyl(.022, .022, 1, 7), '#fff6dc', 0, 0, .5, { rx: Math.PI / 2 }).mesh(SOLID)); kids = S.kids.map(() => makePlayer(true)); kids.forEach(k => { k.at = [0, 0, 0]; }); }
+const FROM = V3(), TO = V3();
+function drawKids({ from, e, k, now, dt, tt, won, hitT, bored }) {
+  let px = player.g.position.x, py = player.g.position.y, pz = player.g.position.z; const near = won > 0 ? smooth(clamp(won * 2.5, 0, 1)) * .28 : 0;
+  kids.forEach((o, i) => { const a = from.kids[i], b = S.kids[i], go = anim && k < 1 && (a.x !== b.x || a.y !== b.y); let x = wx(lerp(a.y, b.y, e)), z = wz(lerp(a.x, b.x, e)), y = lerp(floorY(a.x, a.y), floorY(b.x, b.y), e), roll = 0;
+    x = lerp(x, px, near); z = lerp(z, pz, near); const scare = hitT > 0 && fx.who === 'kid', scared = scare || !anim && S.status === 'play' && danger.get(b.x + ',' + b.y) === 1;
+    if (go) { y += Math.abs(Math.sin(k * Math.PI * 2 + i)) * .07; roll = Math.sin(k * Math.PI * 2 + i * 1.7) * .14; } else if (won > 0) y += Math.abs(Math.sin(won * 8 + i * 1.3)) * .16 * Math.max(.3, 1 - won / 2.6); else y += Math.max(0, Math.sin(tt * 2.1 + i * 2)) * .012;
+    const q = won > 0 ? cam.yw : bored ? 0 : Math.atan2(px - x, pz - z); o.face = turn(o.face, q, 1 - Math.exp(-dt * 16));
+    if (scare && !CALM) y += Math.sin(clamp((hitT - i * .05) / .3, 0, 1) * Math.PI) * .3;
+    if (scared && !CALM) x += (Math.floor(now / 42) & 1 ? 1 : -1) * .012;
+    o.g.position.set(x, y, z); o.g.rotation.set(-LEAN * .5, o.face, 0); o.body.rotation.z = roll; o.fear = lerp(o.fear || 0, scared ? 1 : 0, 1 - Math.exp(-dt * 16));
+    const sw = go ? Math.sin(k * Math.PI * 4 + i) * .8 : 0; o.legs[0].rotation.x = sw; o.legs[1].rotation.x = -sw; o.arms.forEach((m, j) => { const s = j ? -1 : 1; m.rotation.x = won > 0 ? 0 : lerp(j ? -1.15 : -sw * .7, 0, o.fear); m.rotation.z = won > 0 ? s * (2.1 + Math.sin(tt * 14 + i) * .35) : lerp(s * .3, s * (1.8 + (CALM ? 0 : Math.sin(now / 38 + i) * .45)), o.fear); });
+    if (o.happy) { o.happy.visible = won > 0; o.eyes.visible = o.mouth.visible = won <= 0; o.head.rotation.x = -.38 * smooth(clamp((Math.cos(o.face - cam.turn - cam.yw * cam.win) + .5) / 1.3, 0, 1)); } o.eyes.scale.y = (tt + i * 1.1) % 3.4 < .12 ? .15 : 1 + o.fear * .3; o.mouth.scale.set(1 + o.fear * .15, .45 + o.fear * 1.2, 1);
+    // the rope runs from hand to hand
+    const m = ropes[i]; m.visible = won <= 0; if (m.visible) { FROM.set(x, y + .3, z); TO.set(px, py + (i ? .3 : .42), pz); m.position.copy(FROM); m.scale.set(1, 1, Math.max(.01, FROM.distanceTo(TO))); m.lookAt(TO); }
+    px = x; py = y; pz = z; });
+}
+
 // ===================== characters =====================  (all face +z)
 // you: a small person in a yellow duck raincoat. The bill and the eyes are on top, so you read from above and from behind
-function makePlayer() { if (LOOK.player) return LOOK.player();
-  const g = new THREE.Group(), body = new THREE.Group(); g.add(body); world.add(g); g.scale.setScalar(1.16); const [Y, Y2] = LOOK.you || ['#ffc81f', '#f5ad00'], O = '#ff7a1a', D = '#2a2233';
+function makePlayer(kid) { if (LOOK.player) return LOOK.player(kid);
+  const g = new THREE.Group(), body = new THREE.Group(); g.add(body); world.add(g); g.scale.setScalar(kid ? .74 : 1.16); const [Y, Y2] = kid ? ['#ffe58a', '#f3cd5c'] : LOOK.you || ['#ffc81f', '#f5ad00'], O = '#ff7a1a', D = '#2a2233';
   new Kit().add(cyl(.12, .25, .36, 18), Y, 0, .37, 0).add(cyl(.252, .262, .05, 18), Y2, 0, .2, 0).add(ball(.09, 10), Y2, 0, .3, -.24, { sz: 1.2, sy: .8 }).add(ball(.02, 6), '#ffffff', 0, .44, .16).add(ball(.02, 6), '#ffffff', 0, .34, .2).mesh(SOLID, body);
   const head = new THREE.Group(); head.position.y = .72; body.add(head);
   new Kit().add(ball(.25, 22), Y, 0, .03, -.02).add(ball(.2, 20), '#ffdcbf', 0, -.02, .085, { sy: .92 }).add(geo('bill', () => new THREE.SphereGeometry(.15, 18, 10)), O, 0, .17, .2, { sy: .3, sz: .95, rx: -.12 }).add(ball(.05, 8), Y, 0, .29, -.05).add(ball(.035, 8), Y, .02, .34, -.09)
@@ -424,7 +445,7 @@ function makePlayer() { if (LOOK.player) return LOOK.player();
   const mouth = new Kit().add(ball(.028, 10), '#a8402f', 0, 0, 0, { sz: .5 }).mesh(SOLID, head, false); mouth.position.set(0, -.1, .265);
   const limb = (x, y, c, end, len, r) => { const p = new THREE.Group(); p.position.set(x, y, 0); body.add(p); new Kit().add(cap(r, len, 8), c, 0, -len / 2 - .02, 0).add(ball(r * 1.25, 10), end, 0, -len - .06, end === O ? .025 : 0, { sz: end === O ? 1.35 : 1 }).mesh(SOLID, p); return p; };
   const o = { g, body, head, eyes, mouth, face: Math.PI, arms: [limb(.17, .5, Y, '#ffdcbf', .13, .055), limb(-.17, .5, Y, '#ffdcbf', .13, .055)], legs: [limb(.085, .24, D, O, .1, .045), limb(-.085, .24, D, O, .1, .045)] };
-  outline(g, LOOK.hullYou, .022); return o;
+  if (kid) satchel(o); outline(g, LOOK.hullYou, .022); return o;
 }
 // everything you can push is blue and white with a bright outline, and bounces a little when you stand next to it
 function makeMover(kind) {
@@ -467,7 +488,7 @@ function planCars(animate) {
   let g = cloneState(S); g.status = 'play';
   for (let k = 1; k <= 7; k++) { trafficTick(L, g, false); for (const c of g.cars) if (!c.key) { c.key = c.lane + '@' + (g.tick - 1); if (!want.has(c.key)) want.set(c.key, { lane: c.lane, i: -k * L.lanes[c.lane].speed }); } }
   for (const [key, v] of cars) if (!want.has(key) && animate) { const lane = L.lanes[v.lane], i = v.to + lane.speed; if (i > lane.cells.length - 1 && i < lane.cells.length + 13) want.set(key, { lane: v.lane, i }); }
-  for (const [key, w] of want) { let v = cars.get(key); if (!v) { v = makeCar(Math.floor(hash(key.length * 7 + parseInt(key.split('@')[1] || 0), w.lane + 2) * 97), L.lanes[w.lane].kind); v.to = w.i; v.lane = w.lane; cars.set(key, v); } v.from = animate && v.lane === w.lane ? v.to : w.i; v.to = w.i; v.lane = w.lane; }
+  for (const [key, w] of want) { let v = cars.get(key); if (!v) { v = makeCar(Math.floor(hash(key.length * 7 + parseInt(key.split('@')[1] || 0), w.lane + 2) * 97), L.lanes[w.lane].kind); v.to = w.i; v.lane = w.lane; cars.set(key, v); } v.from = animate && v.lane === w.lane ? v.to : w.i; v.stop = null; v.to = w.i; v.lane = w.lane; }
   for (const [key, v] of cars) if (!want.has(key)) { world.remove(v.g); cars.delete(key); }
 }
 // red is where a car will be when your next step ends; arrows show the turn after that. Around you: where you can step or push
@@ -506,7 +527,7 @@ function build() { // everything that depends on the look; the game itself (S, h
   fit(); planHeights(); buildStreet(); paintIsle();
   decals = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1, 4, 4).rotateX(-Math.PI / 2), DECAL, 160); decals.setColorAt(0, new THREE.Color()); decals.frustumCulled = false; decals.renderOrder = 2; world.add(decals);
   bitsMesh = new THREE.InstancedMesh(tint(box(1, 1, 1).clone(), '#ffffff', 0), SOLID, 140); bitsMesh.setColorAt(0, new THREE.Color()); bitsMesh.count = 0; bitsMesh.frustumCulled = false; world.add(bitsMesh);
-  player = makePlayer(); makeWelcome(); movers = S.push.map(p => makeMover(p.k)); faceMovers(); planCars(false); planMarks(); sprayFor = null;
+  player = makePlayer(); makeKids(); makeWelcome(); movers = S.push.map(p => makeMover(p.k)); faceMovers(); planCars(false); planMarks(); sprayFor = null;
 }
 function loadLevel(i, silent) {
   idx = i; DEF = LEVELS[i]; L = parseLevel(DEF); L.period = 840; PAR = DEF.par; W = L.w; H = L.h; cx = (W - 1) / 2; classify();
@@ -525,10 +546,10 @@ function faceMovers() { S.push.forEach((p, i) => { if (p.k !== 'stroller') { mov
 /*__ISLAND__*/
 // one stop for each level along the road round the island (x, y on the picture). No real place is named anywhere in the game:
 // arcades, scooters, water towers and temple squares are the hint, and that is as far as it goes
-const PLACES = [['車站前', 74, 112], ['廟口', 58, 150], ['舊市場', 90, 206], ['河堤', 104, 262], ['漁港', 150, 318], ['學校後門', 206, 326], ['岬角', 250, 290], ['溫泉口', 244, 212], ['海灣邊', 178, 152], ['山腳下', 188, 92]].map(([name, x, y]) => ({ name, x, y }));
+const PLACES = [['車站前', 74, 112], ['廟口', 58, 150], ['舊市場', 90, 206], ['河堤', 104, 262], ['漁港', 150, 318], ['學校後門', 206, 326], ['岬角', 250, 290], ['溫泉口', 244, 212], ['海灣邊', 178, 152], ['山腳下', 188, 92], ['燈塔下', 140, 40], ['茶園邊', 100, 64], ['湖邊', 112, 146], ['吊橋頭', 126, 226], ['果園裡', 188, 258]].map(([name, x, y]) => ({ name, x, y }));
 const SC = 36 / ISLAND.h, geoXZ = (x, y) => [(x - 153) * SC, (y - 186) * SC];
 const [IX0, IZ0] = geoXZ(0, 0), [IX1, IZ1] = geoXZ(ISLAND.w, ISLAND.h), HI = 2.6;
-const ROUTE = [[74, 112], [58, 150], [72, 184], [90, 206], [100, 232], [104, 262], [122, 292], [150, 318], [178, 330], [206, 326], [232, 312], [250, 290], [250, 250], [244, 212], [212, 184], [178, 152], [186, 122], [188, 92], [166, 56], [138, 42], [98, 62], [74, 112]].map(p => new THREE.Vector2(...geoXZ(...p)));
+const ROUTE = [[74, 112], [58, 150], [72, 184], [90, 206], [100, 232], [104, 262], [122, 292], [150, 318], [178, 330], [206, 326], [232, 312], [250, 290], [250, 250], [244, 212], [212, 184], [178, 152], [186, 122], [188, 92], [166, 56], [140, 40], [100, 64], [74, 112], [92, 130], [112, 146], [116, 184], [126, 226], [156, 246], [188, 258]].map(p => new THREE.Vector2(...geoXZ(...p)));
 const PIN = PLACES.map(p => new THREE.Vector3(...geoXZ(p.x, p.y), 0));
 const isleScene = new THREE.Scene(), isleCam = new THREE.PerspectiveCamera(30, 1, .1, 400); let isleTex = null, isleMesh, isleSea, isleSky, heightAt = () => 0;
 const ISLEV = HEAD + 'uniform vec4 uMap; varying vec2 vM; void main(){ vec4 p=modelMatrix*vec4(position,1.); vP=p.xyz; vC=vec3(1.); vN=vNB=vec3(0.,1.,0.); vE=vA=0.; vUv=uv; vM=(p.xz-uMap.xy)/uMap.zw; vB=vP; gl_Position=projectionMatrix*viewMatrix*p; }';
@@ -570,21 +591,27 @@ function pinAt(i) { const p = V3(PIN[i].x, heightAt(PIN[i].x, PIN[i].y), PIN[i].
 let sprayFor = null;
 function act(d) {
   if (!$('overlay').hidden || S.status !== 'play') return; audio(); const now = performance.now(); if (anim) settle();
-  const n = step(L, S, d); if (!n) { fx = { kind: 'bump', t0: now, d }; SFX.bump(); buzz(12); return; }
+  const n = step(L, S, d); if (!n) { fx = { kind: 'bump', t0: now, d }; SFX.bump(); buzz(12); why(d); return; }
   keyCars(n); hist.push(S); const from = S; S = n; fx = null;
   const pushed = n.push.map((p, i) => p.x !== from.push[i].x || p.y !== from.push[i].y ? i : -1).filter(i => i >= 0);
   pushed.forEach(i => { if (n.push[i].k === 'stroller') movers[i].face = angOf(d); });
   anim = { from, t0: now, dur: pushed.length ? 250 : 210, pushed, d }; planCars(true); planMarks();
   if (pushed.length) { SFX.step(isRoad(S.p.x, S.p.y)); for (const i of pushed) SFX.push(S.push[i].k, pushCount(i), panOf(wx(S.push[i].y), wz(S.push[i].x))); buzz(8); const p = S.push[pushed[0]], v = vec(d); puff('dust', wx(p.y) - v[0] * .45, floorY(p.x, p.y) + .06, wz(p.x) - v[1] * .45, 5); if (hist.length % 3 === 1) word('嘿咻！', wx(p.y), 1.2, wz(p.x)); } else d ? SFX.step(isRoad(S.p.x, S.p.y)) : SFX.wait();
+  if (d && S.kids.length) SFX.hum(S.steps - 1, S.kids.length);
   { let q = 9, at = null; for (const v of cars.values()) if (v.to > v.from) { const [x, y] = lanePos(L.lanes[v.lane], v.to), o = Math.hypot(wx(y) - wx(S.p.y), wz(x) - wz(S.p.x)); if (o < q) { q = o; at = [wx(y), wz(x)]; } } if (at) SFX.car(q, panOf(...at)); }
   // a car rushes past right beside you
   for (const v of cars.values()) { const lane = L.lanes[v.lane]; for (let i = v.from; i < v.to; i++) { const [x, y] = lanePos(lane, i + .5); if (Math.abs(y - S.p.y) === 1 && Math.abs(x - S.p.x) <= .6 && isRoad(S.p.x, y)) { { const a = lanePos(lane, v.from), b = lanePos(lane, v.to), pa = panOf(wx(a[1]), wz(a[0])), pb = panOf(wx(b[1]), wz(b[0])); SFX.whoosh(pa, pb); } player.scare = now + 90; shake = CALM ? 0 : Math.max(shake, .05); word('咻—', wx(y), .9, wz(x)); puff('spray', wx(lerp(y, S.p.y, .5)), .1, wz(S.p.x), 7); } } }
-  if (S.status === 'crash') { fx = { kind: 'crash', t0: now + anim.dur * .7, who: S.msg === 'stroller' ? 'stroller' : 'player' }; SFX.crash(panOf(wx(S.p.y), wz(S.p.x))); } else if (S.status === 'win') fx = { kind: 'win', t0: now + anim.dur };
+  if (S.status === 'crash') { if (S.kids.length && S.msg !== 'stroller') S.msg = 'kid'; fx = { kind: 'crash', t0: now + anim.dur * .7, who: S.msg === 'stroller' || S.msg === 'kid' ? S.msg : 'player' }; const pan = panOf(wx(S.p.y), wz(S.p.x)); if (S.msg === 'kid') { brake(); SFX.brake(pan); } else SFX.crash(pan); } else if (S.status === 'win') fx = { kind: 'win', t0: now + anim.dur };
   if (S.status !== 'play') { const at = S; setTimeout(() => { if (S === at) ending(); }, S.status === 'win' ? 2900 : 1500); }
   $('hint').hidden = true; hud();
 }
 // how often this thing has been pushed on the way here: the pram's music box plays that note, also after an undo
 function pushCount(i) { let n = 0; for (let j = 1; j <= hist.length; j++) { const a = hist[j - 1].push[i], b = (hist[j] || S).push[i]; if (a.x !== b.x || a.y !== b.y) n++; } return Math.max(0, n - 1); }
+// why you can't go there, when it isn't obvious
+function why(d) { if (!d || !S.kids.length) return; const [vx, vy] = DIRS[d], x = S.p.x + vx, y = S.p.y + vy, on = (a, b) => S.kids.some(q => q.x === a && q.y === b); const s = on(x, y) ? '不能踩到小朋友' : on(x + vx, y + vy) && S.push.some(p => p.x === x && p.y === y) ? '後面有小朋友' : T(x, y) === 'G' ? '等大家都離開馬路' : ''; if (!s) return; const h = $('hint'); h.textContent = s; h.hidden = false; clearTimeout(why.t); why.t = setTimeout(() => { h.hidden = true; }, 1500); }
+// nobody runs over a child here: the car stops just short of the line, and whoever is behind it stops too
+function brake() { for (const lane of L.lanes) { const at = lane.cells.map(([x, y], i) => [S.p, ...S.kids].some(q => q.x === x && q.y === y) ? i : -1).filter(i => i >= 0); let stop = null;
+  for (const v of [...cars.values()].filter(v => v.lane === lane.id).sort((a, b) => b.to - a.to)) { const c = at.filter(i => v.from <= i && i <= v.to).sort((a, b) => a - b)[0]; if (c != null) stop = c - .95; else if (stop != null) stop -= 1.2; if (stop != null && v.to > stop) v.stop = stop; } } }
 function settle() { anim = null; for (const v of cars.values()) v.from = v.to; }
 function jump(s, h) { stage.classList.remove('won'); S = s; hist = h; anim = null; fx = null; $('shout').hidden = true; planCars(false); planMarks(); faceMovers(); close(); hud(); }
 const undo = () => { if (hist.length) { SFX.back(); jump(hist[hist.length - 1], hist.slice(0, -1)); } };
@@ -668,7 +695,7 @@ function acting({ won, risk, moved, k, pushing, hitT, now, dt, pt, bored }) {
 function homecoming(w) {
   const f = fx, st = starsOf(DEF, S.steps), once = (n, at, go) => { if (w >= at && !f[n]) { f[n] = true; go(); } }, hx = wx(goalAt.y), hz_ = wz(goalAt.x), metro = L.goal === '捷運';
   once('a', 0, () => { stage.classList.add('won'); if (metro) SFX.chime(); else SFX.door(); buzz([20, 60, 30]); });
-  once('b', .3, () => SFX.win(st)); once('c', .55, () => { shout('到' + L.goal + '了！', true); SFX.paper(); for (const s of [-.55, .55]) puff('paper', hx * .92 + (cam.door ? 0 : s), .5, hz_ + (cam.door ? s : 0), 14 + st * 10); }); once('d', .95, () => { if (welcome && welcome.gran) SFX.hello(); }); once('e', 1.75, () => { if (movers.some(v => v.baby)) SFX.giggle(); });
+  once('b', .3, () => SFX.win(st)); once('c', .55, () => { shout('到' + L.goal + '了！', true); SFX.paper(); for (const s of [-.55, .55]) puff('paper', hx * .92 + (cam.door ? 0 : s), .5, hz_ + (cam.door ? s : 0), 14 + st * 10); }); once('d', .95, () => { if (welcome && welcome.gran) SFX.hello(); }); once('e', 1.75, () => { if (movers.some(v => v.baby) || kids.length) SFX.giggle(); });
   if (!welcome) return; welcome.g.visible = true; const o = smooth(clamp((w - .1) / .4, 0, 1)); welcome.doors.forEach((d, i) => { d.rotation.y = (i ? 1 : -1) * o * 1.95; });
   const G = welcome.gran; if (!G) return; const a = clamp((w - .35) / .3, 0, 1), b = smooth(clamp((w - .6) / .5, 0, 1)), walk = w > .35 && w < 1.1, wave = w > 1.05, bend = smooth(clamp((w - 2.1) / .4, 0, 1)); G.g.visible = w > .35;
   G.g.position.set(welcome.x * b, SW, lerp(-.8, -.2, a) + b * .84); G.g.rotation.y = lerp(0, welcome.look, b) - bend * welcome.x * 1.3; G.g.position.y += walk ? Math.abs(Math.sin(w * 15)) * .06 : wave ? Math.abs(Math.sin(w * 7)) * .035 * (1 - bend) : 0; G.body.rotation.set(bend * .22, 0, walk ? Math.sin(w * 15) * .08 : 0);
@@ -680,9 +707,9 @@ function frame(now) {
   // if the phone can't keep up, draw fewer pixels
   if (!Q.has('q') && cam.fly < .01 && raw < .25 && !document.hidden) { slow[0] += raw; if (++slow[1] >= 45) { if (slow[0] / slow[1] > .026 && quality > .5) { quality *= .82; fit(); } slow = [0, 0]; } }
   const k = anim ? clamp((now - anim.t0) / anim.dur, 0, 1) : 1, from = anim ? anim.from : S, pushed = anim ? anim.pushed : [], d = anim ? anim.d : null;
-  const hitT = fx && fx.kind === 'crash' ? (now - fx.t0) / 1000 : -1, vic = fx && fx.kind === 'crash' ? (fx.who === 'stroller' ? S.push.find(p => p.k === 'stroller') : S.p) : null;
+  const hitT = fx && fx.kind === 'crash' ? (now - fx.t0) / 1000 : -1, vic = fx && fx.kind === 'crash' ? (fx.who === 'stroller' ? S.push.find(p => p.k === 'stroller') : fx.who === 'kid' ? S.kids[fx.kid] : S.p) : null;
   // cars
-  const lit = []; for (const v of cars.values()) { const lane = L.lanes[v.lane], i = lerp(v.from, v.to, k) + (fx && fx.kind === 'win' ? Math.max(0, (now - fx.t0) / 1000) ** 2 * 5 : 0), [x, y] = lanePos(lane, i), [vx, vz] = laneDir(lane, i - (v.to > v.from ? .01 : 0));
+  const lit = []; for (const v of cars.values()) { const lane = L.lanes[v.lane], i = (v.stop == null ? lerp(v.from, v.to, k) : Math.min(v.stop, lerp(v.from, v.to, k))) + (fx && fx.kind === 'win' ? Math.max(0, (now - fx.t0) / 1000) ** 2 * 5 : 0), [x, y] = lanePos(lane, i), [vx, vz] = laneDir(lane, i - (v.to > v.from ? .01 : 0));
     let X = wx(y), Z = wz(x); if (vic && Math.abs(x - vic.x) + Math.abs(y - vic.y) < .5) { X -= vx * .5; Z -= vz * .5; }
     const a = Math.atan2(vx, vz); v.ang = v.ang == null ? a : turn(v.ang, a, 1 - Math.exp(-dt * 14)); v.g.position.set(X, Math.abs(Math.sin(tt * 9 + v.lane * 2 + X)) * .012, Z); v.g.rotation.set(anim && v.to > v.from ? -Math.sin(k * Math.PI * 2) * .035 : 0, v.ang, 0, 'YXZ'); lit.push([Math.hypot(X - look.x, Z - look.z + 1), X + vx * .5, Z + vz * .5, vx, vz]); if (LOOK.blob) mark(7, X, .012, Z, a, .95, 1.25); if (LOOK.carTick) LOOK.carTick(v, anim && v.to > v.from ? Math.sin(k * Math.PI) : 0); }
   if (LOOK.spill) { lit.sort((a, b) => a[0] - b[0]); U.uBeam.value.forEach((b, i) => lit[i] ? b.set(lit[i][1], lit[i][2], lit[i][3], lit[i][4]) : b.set(999, 999, 0, 1)); }
@@ -699,6 +726,7 @@ function frame(now) {
   if (fx && fx.kind === 'bump') { const a = (now - fx.t0) / 200; if (a < 1) { const v = vec(fx.d), o = Math.sin(a * Math.PI) * .13; X += v[0] * o; Z += v[1] * o; player.face = turn(player.face, angOf(fx.d), .4); } else fx = null; }
   const fly = (x, y, z) => { if (!fx.go) { const c = [...cars.values()].map(v => ({ v, p: lanePos(L.lanes[v.lane], v.to) })).find(o => Math.abs(o.p[0] - vic.x) + Math.abs(o.p[1] - vic.y) < 1.1); fx.go = c ? laneDir(L.lanes[c.v.lane], c.v.to) : [0, 1]; shake = CALM ? 0 : .35; shout('叭！'); puff('star', x, .6, z, 14); buzz(120); }
     const t = Math.min(hitT, .62); return [x + fx.go[0] * 1.5 * t, Math.max(.05, y + 4.2 * t - 7 * t * t), z + fx.go[1] * 1.5 * t, t]; };
+  if (hitT > 0 && fx.who === 'kid' && !fx.go) { fx.go = [0, 0]; shake = CALM ? 0 : .12; shout('叭！'); buzz(120); }
   if (hitT > 0 && fx.who === 'player') { let t; [X, Y, Z, t] = fly(X, Y, Z); rz = t * 2.4; player.face += dt * (t < .62 ? 14 : 0); }
   if (won > 0) { { const a = smooth(clamp(won * 3, 0, 1)); if (cam.door) Z -= .3 * a; else if (movers.some(v => v.baby)) { X -= (Math.sign(wx(goalAt.y)) || 1) * .72 * a; Z -= .3 * a; } } Y += Math.abs(Math.sin(won * 7)) * .24 * Math.max(.25, 1 - won / 2.4); homecoming(won); }
   else if (welcome) welcome.g.visible = false;
@@ -707,10 +735,10 @@ function frame(now) {
   player.g.position.set(X, Y, Z); player.g.rotation.set(-LEAN, player.face, 0); player.body.rotation.set(rx, 0, rz); player.body.scale.set(1 / Math.sqrt(sq), sq, 1 / Math.sqrt(sq));
   const sw = moved ? Math.sin(k * Math.PI * 2) * .8 : 0; player.legs[0].rotation.x = sw; player.legs[1].rotation.x = -sw; player.arms.forEach((a, i) => { a.rotation.x = won > 0 ? 0 : pushed.length ? -1.4 : (i ? sw : -sw); a.rotation.z = won > 0 ? (i ? -1 : 1) * (2.1 + Math.sin(tt * 14) * .35) : i ? -.35 : .35; });
   player.eyes.scale.y = pt % 3.4 < .12 ? .15 : 1;
-  const risk = !anim && S.status === 'play' && (danger.get(S.p.x + ',' + S.p.y) === 1 || S.push.some(p => p.k === 'stroller' && danger.get(p.x + ',' + p.y) === 1)); player.mouth.scale.set(risk ? .9 : 1.2, risk ? 1.3 : .45, 1);
+  const risk = !anim && S.status === 'play' && (danger.get(S.p.x + ',' + S.p.y) === 1 || S.push.some(p => p.k === 'stroller' && danger.get(p.x + ',' + p.y) === 1) || S.kids.some(q => danger.get(q.x + ',' + q.y) === 1)); player.mouth.scale.set(risk ? .9 : 1.2, risk ? 1.3 : .45, 1);
   if (risk && hitT < 0) { if (!player.risky) { player.risky = now; player.beat = now + 260; let q = 9, at = [X, Z]; for (const v of cars.values()) { const o = Math.hypot(v.g.position.x - X, v.g.position.z - Z); if (o < q) { q = o; at = [v.g.position.x, v.g.position.z]; } } SFX.warn(panOf(...at)); } if (now > player.beat && now - player.risky < 9000) { player.beat = now + 820; SFX.heart(); } } else player.risky = 0;
   SFX.tick();
-  if (player.happy) acting({ won, risk: risk && hitT < 0, moved, k, pushing: pushed.length > 0 && k < 1, hitT, now, dt, pt, bored: rest > 4.5 });
+  if (player.happy) acting({ won, risk: risk && hitT < 0 || hitT > 0 && fx.who === 'kid', moved, k, pushing: pushed.length > 0 && k < 1, hitT, now, dt, pt, bored: rest > 4.5 });
   // what you push
   S.push.forEach((p, i) => { const v = movers[i], f = from.push[i], on = pushed.includes(i), b = on ? back(k) : 1, a0 = floorY(f.x, f.y), a1 = floorY(p.x, p.y); let x = lerp(wx(f.y), wx(p.y), b), z = lerp(wz(f.x), wz(p.x), b), y = lerp(a0, a1, clamp(k * 1.3, 0, 1)), roll = 0, tip = on ? Math.sin(k * Math.PI * 3) * (1 - k) * .13 : 0, spin = 0; if (LOOK.blob) mark(7, x, y + .015, z, 0, .8, .95);
     const next = !anim && Math.abs(p.x - S.p.x) + Math.abs(p.y - S.p.y) === 1; v.hop = lerp(v.hop || 0, next ? 1 : 0, .15); y += Math.abs(Math.sin(pt * 5)) * .045 * v.hop;
@@ -732,6 +760,7 @@ function frame(now) {
   // at home the camera looks at the middle of the family: you, the pram and grandma
   if (won > 0) { const g = welcome && welcome.gran ? welcome.g.localToWorld(ps1.set(welcome.x, 0, .64)) : ps1.set(wx(goalAt.y), 0, wz(goalAt.x)); cam.fx = (X + g.x) / 2; cam.fz = (Z + g.z) / 2; }
   poseCamera(lerp(cam.s, -(cam.fz ?? 0), w) + js, lerp(cam.t, cam.fx ?? 0, w) + jt, cam.D * 3.4 ** f * (1 - w * .6), lerp(lerp(cam.pitch, .52, w), 1.12, f), -.62 * w, f * .5 + cam.yw * w + cam.turn * (1 - w), 0); U.uFog.value = isle ? 1 : 1 - f; U.uFocus.value = isle ? 0 : camera.position.distanceTo(look); U.uHy.value = lerp(cam.hy, 1.2, clamp(f * 4, 0, 1)) - w * .0;
+  drawKids({ from, e, k, now, dt, tt, won, hitT, bored: rest > 4.5 && S.status === 'play' });
   if (anim && k >= 1) settle(); // the step is over: from here on you stand still, look around and can be afraid
   // labels that live on the page but follow the scene
   const calm = S.status === 'play' && a > .9, fresh = calm && hist.length < 2, bob = Math.sin(tt * 3) * 3; tag($('pin'), calm, wx(goalAt.y), .5, wz(goalAt.x), bob);

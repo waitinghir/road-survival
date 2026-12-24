@@ -152,6 +152,7 @@ const FAIL = {
   oncoming: ['叭——！', '被對向直行的車撞了。'],
   redlight: ['嗶嗶！罰單', '燈號還沒轉綠就進了路口。'],
   stroller: ['叭——！', '嬰兒車在馬路上被車撞了。推下馬路前，先看清楚紅框。'],
+  kid: ['叭——！', '車子緊急煞住，差點撞到小朋友。整隊都要離開紅框。'],
   weave: ['叭——！', '機車從旁邊鑽出來了。前面的車一停住，後面的機車就會往旁邊的車道鑽。'],
   bus: ['公車開走了', '行人綠燈只有幾秒。在安全島等下一輪綠燈，公車早就開走了；要在綠燈一亮時一口氣走完。'],
   missed: ['公車開走了', '你要搭的公車沒等你。下一班要再等十五分鐘。'],
@@ -804,6 +805,7 @@ function frame(t) {
   let shx = 0;
   if (fx && fx.kind === 'bump' && t - fx.t0 < 160) { const d = DIRS[fx.dir] || [0, 0]; const a = Math.sin((t - fx.t0) / 160 * Math.PI) * .12; ppx += d[0] * a; ppy += d[1] * a; }
   if (fx && (fx.kind === 'crash' || fx.kind === 'ticket') && t - fx.t0 < 500) shx = Math.sin((t - fx.t0) / 30) * 4 * (1 - (t - fx.t0) / 500);
+  S.kids.forEach((q, i) => { const a = prev ? prev.kids[i] : q, kx = a.x + (q.x - a.x) * k, ky = a.y + (q.y - a.y) * k, f = i ? S.kids[i - 1] : S.p, dr = f.x < q.x ? 'left' : f.x > q.x ? 'right' : f.y < q.y ? 'up' : 'down'; items.push({ y: ky, fn: () => { ctx.save(); ctx.translate(px(kx) + CS / 2, py(ky) + CS); ctx.scale(.68, .68); drawPed(-CS / 2, -CS, dr, t); ctx.restore(); } }); });
   items.push({ y: ppy + .01, fn: () => { ctx.save(); ctx.translate(shx, 0); L.who === 'rider' ? drawRider(px(ppx), py(ppy), S.p.f, t) : drawPed(px(ppx), py(ppy), S.p.f, t); ctx.restore(); } });
 
   items.sort((a, b) => a.y - b.y).forEach(it => it.fn());

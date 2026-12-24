@@ -67,7 +67,10 @@ function parseLevel(def) {
   const laneCell = new Set();
   lanes.forEach(l => l.cells.forEach(([x, y]) => laneCell.add(x + ',' + y)));
   const doors = (def.doors || []).map(d => ({ ...d }));
-  return { ...def, w, h, tiles, start, push, parked, lanes, laneCell, flow, doors, zebra, stroller: push.some(p => p.k === 'stroller') };
+  // kids: [[x, y], ...] a line of children holding hands behind you, nearest first (放學路隊). Each one steps onto the cell
+  // the one in front just left. You can't walk or push anything onto them, and nobody goes in while one is still on the road
+  const kids = (def.kids || []).map(([x, y]) => ({ x, y }));
+  return { ...def, kids, w, h, tiles, start, push, parked, lanes, laneCell, flow, doors, zebra, stroller: push.some(p => p.k === 'stroller') };
 }
 
 function tileAt(L, x, y) { return (x < 0 || y < 0 || x >= L.w || y >= L.h) ? '#' : L.tiles[y][x]; }
@@ -99,6 +102,7 @@ function trafficTick(L, s, withPlayer) {
   const parkSet = new Set(L.parked.map(p => p.x + ',' + p.y));
   for (const d of L.doors) if (doorOpen(d, s.tick)) parkSet.add(d.x + ',' + d.y);
   const pAt = (x, y) => s.p.x === x && s.p.y === y;
+  const kidAt = (x, y) => withPlayer && s.kids.some(k => k.x === x && k.y === y);
   const hit = msg => { if (withPlayer && s.status === 'play') { s.status = 'crash'; s.msg = msg; } };
   s.swept = [];
   const maxSp = Math.max(1, ...L.lanes.map(l => l.speed));
@@ -130,6 +134,7 @@ function trafficTick(L, s, withPlayer) {
         if (occ.has(tk) || pushSet.has(tk) || parkSet.has(tk)) continue;
         if (pAt(tg[0], tg[1])) hit('weave');
         if (withPlayer && pram && pram.x === tg[0] && pram.y === tg[1] && s.status === 'play') { s.status = 'crash'; s.msg = 'stroller'; }
+        if (kidAt(tg[0], tg[1])) hit('kid');
         occ.delete(cur.join(',')); occ.add(tk); c.lane = o.id; c.i = j; moved.add(c.id);
         continue;
       }
@@ -142,16 +147,17 @@ function trafficTick(L, s, withPlayer) {
       if (L.who === 'rider' && pAt(n[0], n[1]) && s.p.f === dirOf(cur, n) && !s.p.cut && !(nT === 'W' && L.box && lt[L.box.axis] === 'g')) continue;
       if (pAt(n[0], n[1])) hit(nT === 'W' ? 'boxlate' : (JUNCTION.has(nT) && lane.msgJunction) || lane.msg);
       if (withPlayer && pram && pram.x === n[0] && pram.y === n[1] && s.status === 'play') { s.status = 'crash'; s.msg = 'stroller'; }
+      if (kidAt(n[0], n[1])) hit('kid');
       occ.delete(cur.join(',')); occ.add(nk); c.i++;
       if (c.i === lane.stopAt && c.w === undefined) c.w = lane.stopWait;
       // a long truck turning: its rear wheels cut across the inside corner (內輪差)
       const sw = lane.sweep && lane.sweep[c.i];
-      if (sw) for (const [x, y] of sw) { s.swept.push(x + ',' + y); if (pAt(x, y)) hit('truck'); }
+      if (sw) for (const [x, y] of sw) { s.swept.push(x + ',' + y); if (pAt(x, y)) hit('truck'); if (kidAt(x, y)) hit('kid'); }
     }
   } }
   s.cars = s.cars.filter(c => !c.gone);
   // doors that swing open now hit whoever is beside the car
-  for (const d of L.doors) if (!doorOpen(d, s.tick) && doorOpen(d, s.tick + 1)) { s.swept.push(d.x + ',' + d.y); if (pAt(d.x, d.y)) hit('door'); }
+  for (const d of L.doors) if (!doorOpen(d, s.tick) && doorOpen(d, s.tick + 1)) { s.swept.push(d.x + ',' + d.y); if (pAt(d.x, d.y)) hit('door'); if (kidAt(d.x, d.y)) hit('kid'); }
   for (const lane of L.lanes) {
     const v = spawnAt(lane, s.tick);
     if (v) {
@@ -163,6 +169,7 @@ function trafficTick(L, s, withPlayer) {
       if (!occ.has(k) && !follows) {
         s.cars.push({ lane: lane.id, i: 0, id: CAR_ID++, v }); occ.add(k);
         // a car driving in from off the map hits whoever stands at the edge
+        if (kidAt(lane.cells[0][0], lane.cells[0][1])) hit('kid');
         if (onPlayer && s.status === 'play') { s.status = 'crash'; s.msg = lane.msg; }
         if (withPlayer && pram && pram.x === lane.cells[0][0] && pram.y === lane.cells[0][1] && s.status === 'play') { s.status = 'crash'; s.msg = 'stroller'; }
       }
@@ -172,7 +179,7 @@ function trafficTick(L, s, withPlayer) {
 }
 
 function initState(L) {
-  const s = { p: { ...L.start, f: L.facing || 'up' }, push: L.push.map(p => ({ ...p })), cars: [], tick: 0, status: 'play', msg: '', steps: 0, tickets: 0 };
+  const s = { p: { ...L.start, f: L.facing || 'up' }, push: L.push.map(p => ({ ...p })), kids: L.kids.map(k => ({ ...k })), cars: [], tick: 0, status: 'play', msg: '', steps: 0, tickets: 0 };
   // warmAway: traffic warms up as if you weren't there yet (so a bus can already be ahead of you); a vehicle that
   // happens to sit on your start cell at the end is dropped
   if (L.warmAway) s.p = { x: -99, y: -99, f: s.p.f };
@@ -182,7 +189,7 @@ function initState(L) {
 }
 
 function cloneState(s) {
-  return { p: { ...s.p }, push: s.push.map(p => ({ ...p })), cars: s.cars.map(c => ({ ...c })), tick: s.tick, status: s.status, msg: s.msg, steps: s.steps, tickets: s.tickets || 0 };
+  return { p: { ...s.p }, push: s.push.map(p => ({ ...p })), kids: s.kids.map(k => ({ ...k })), cars: s.cars.map(c => ({ ...c })), tick: s.tick, status: s.status, msg: s.msg, steps: s.steps, tickets: s.tickets || 0 };
 }
 
 // returns new state, or null if the move is blocked (no turn spent)
@@ -203,6 +210,9 @@ function step(L, s0, dir) {
     if (rider && (nx < 0 || ny < 0 || nx >= L.w || ny >= L.h)) { s.status = 'lost'; s.msg = 'overshoot'; s.steps++; return s; }
     if (!ok.has(t)) return null;
     if (L.parked.some(p => p.x === nx && p.y === ny)) return null;
+    if (s.kids.some(k => k.x === nx && k.y === ny)) return null;
+    // nobody goes in at the door while a child is still on the road (after this move the line stands where you and all but the last stood)
+    if (s.kids.length && !L.stroller && t === 'G' && [s.p, ...s.kids.slice(0, -1)].some(k => L.laneCell.has(k.x + ',' + k.y))) return null;
     if (L.doors.some(d => d.x === nx && d.y === ny && doorOpen(d, s.tick))) return null;
     const carHere = s.cars.some(c => { const [cx, cy] = carCell(L, c); return cx === nx && cy === ny; });
     if (carHere) return null;
@@ -211,7 +221,7 @@ function step(L, s0, dir) {
       const bx = nx + dx, by = ny + dy, bt = tileAt(L, bx, by);
       if (s.push[pi].k === 'stroller') { if (!STROLLER_OK.has(bt) || tileAt(L, nx, ny) === '^') return null; }
       else if (!PUSH_OK.has(bt) || L.laneCell.has(bx + ',' + by)) return null;
-      if (s.push.some(p => p.x === bx && p.y === by)) return null;
+      if (s.push.some(p => p.x === bx && p.y === by) || s.kids.some(k => k.x === bx && k.y === by)) return null;
       if (L.parked.some(p => p.x === bx && p.y === by)) return null;
       if (L.doors.some(d => d.x === bx && d.y === by && doorOpen(d, s.tick))) return null;
       if (s.cars.some(c => { const [cx, cy] = carCell(L, c); return cx === bx && cy === by; })) return null;
@@ -235,6 +245,7 @@ function step(L, s0, dir) {
     // riding up onto the sidewalk to get round a jam, or crossing the road away from the zebra
     if (rider && L.sidewalkTicket && t === '.' && fromT !== '.') ticket('sidewalk');
     if (!rider && L.jaywalk && t === 'r' && fromT !== 'r') ticket('jaywalk');
+    for (let i = s.kids.length - 1; i >= 0; i--) { const a = i ? s.kids[i - 1] : s.p; s.kids[i] = { x: a.x, y: a.y }; }
     s.p.x = nx; s.p.y = ny; s.p.f = dir; s.p.cut = false;
     // a rider changing lanes straightens up right away: they now face the way the lane flows,
     // but for this one turn they have cut in, so whoever was right behind can't stop in time
@@ -313,7 +324,7 @@ function dangerTimeline(L, s, n) {
 
 function stateKey(L, s) {
   return s.p.x + ',' + s.p.y + ',' + (L.who === 'rider' ? s.p.f + (s.p.cut ? '*' : '') : '') + '|' +
-    s.push.map(p => p.k[0] + p.x + ',' + p.y).sort().join(';') + '|' +
+    s.kids.map(k => k.x + ',' + k.y).join(';') + '|' + s.push.map(p => p.k[0] + p.x + ',' + p.y).sort().join(';') + '|' +
     s.cars.map(c => c.lane + ':' + c.i + (c.v === '1' ? '' : c.v) + (c.w ? '@' + c.w : '')).sort().join(';') + '|' + (s.tick % (L.period || 840));
 }
 

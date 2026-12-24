@@ -152,7 +152,10 @@ function parseLevel(def) {
   const laneCell = new Set();
   lanes.forEach(l => l.cells.forEach(([x, y]) => laneCell.add(x + ',' + y)));
   const doors = (def.doors || []).map(d => ({ ...d }));
-  return { ...def, w, h, tiles, start, push, parked, lanes, laneCell, flow, doors, zebra, stroller: push.some(p => p.k === 'stroller') };
+  // kids: [[x, y], ...] a line of children holding hands behind you, nearest first (放學路隊). Each one steps onto the cell
+  // the one in front just left. You can't walk or push anything onto them, and nobody goes in while one is still on the road
+  const kids = (def.kids || []).map(([x, y]) => ({ x, y }));
+  return { ...def, kids, w, h, tiles, start, push, parked, lanes, laneCell, flow, doors, zebra, stroller: push.some(p => p.k === 'stroller') };
 }
 
 function tileAt(L, x, y) { return (x < 0 || y < 0 || x >= L.w || y >= L.h) ? '#' : L.tiles[y][x]; }
@@ -184,6 +187,7 @@ function trafficTick(L, s, withPlayer) {
   const parkSet = new Set(L.parked.map(p => p.x + ',' + p.y));
   for (const d of L.doors) if (doorOpen(d, s.tick)) parkSet.add(d.x + ',' + d.y);
   const pAt = (x, y) => s.p.x === x && s.p.y === y;
+  const kidAt = (x, y) => withPlayer && s.kids.some(k => k.x === x && k.y === y);
   const hit = msg => { if (withPlayer && s.status === 'play') { s.status = 'crash'; s.msg = msg; } };
   s.swept = [];
   const maxSp = Math.max(1, ...L.lanes.map(l => l.speed));
@@ -215,6 +219,7 @@ function trafficTick(L, s, withPlayer) {
         if (occ.has(tk) || pushSet.has(tk) || parkSet.has(tk)) continue;
         if (pAt(tg[0], tg[1])) hit('weave');
         if (withPlayer && pram && pram.x === tg[0] && pram.y === tg[1] && s.status === 'play') { s.status = 'crash'; s.msg = 'stroller'; }
+        if (kidAt(tg[0], tg[1])) hit('kid');
         occ.delete(cur.join(',')); occ.add(tk); c.lane = o.id; c.i = j; moved.add(c.id);
         continue;
       }
@@ -227,16 +232,17 @@ function trafficTick(L, s, withPlayer) {
       if (L.who === 'rider' && pAt(n[0], n[1]) && s.p.f === dirOf(cur, n) && !s.p.cut && !(nT === 'W' && L.box && lt[L.box.axis] === 'g')) continue;
       if (pAt(n[0], n[1])) hit(nT === 'W' ? 'boxlate' : (JUNCTION.has(nT) && lane.msgJunction) || lane.msg);
       if (withPlayer && pram && pram.x === n[0] && pram.y === n[1] && s.status === 'play') { s.status = 'crash'; s.msg = 'stroller'; }
+      if (kidAt(n[0], n[1])) hit('kid');
       occ.delete(cur.join(',')); occ.add(nk); c.i++;
       if (c.i === lane.stopAt && c.w === undefined) c.w = lane.stopWait;
       // a long truck turning: its rear wheels cut across the inside corner (內輪差)
       const sw = lane.sweep && lane.sweep[c.i];
-      if (sw) for (const [x, y] of sw) { s.swept.push(x + ',' + y); if (pAt(x, y)) hit('truck'); }
+      if (sw) for (const [x, y] of sw) { s.swept.push(x + ',' + y); if (pAt(x, y)) hit('truck'); if (kidAt(x, y)) hit('kid'); }
     }
   } }
   s.cars = s.cars.filter(c => !c.gone);
   // doors that swing open now hit whoever is beside the car
-  for (const d of L.doors) if (!doorOpen(d, s.tick) && doorOpen(d, s.tick + 1)) { s.swept.push(d.x + ',' + d.y); if (pAt(d.x, d.y)) hit('door'); }
+  for (const d of L.doors) if (!doorOpen(d, s.tick) && doorOpen(d, s.tick + 1)) { s.swept.push(d.x + ',' + d.y); if (pAt(d.x, d.y)) hit('door'); if (kidAt(d.x, d.y)) hit('kid'); }
   for (const lane of L.lanes) {
     const v = spawnAt(lane, s.tick);
     if (v) {
@@ -248,6 +254,7 @@ function trafficTick(L, s, withPlayer) {
       if (!occ.has(k) && !follows) {
         s.cars.push({ lane: lane.id, i: 0, id: CAR_ID++, v }); occ.add(k);
         // a car driving in from off the map hits whoever stands at the edge
+        if (kidAt(lane.cells[0][0], lane.cells[0][1])) hit('kid');
         if (onPlayer && s.status === 'play') { s.status = 'crash'; s.msg = lane.msg; }
         if (withPlayer && pram && pram.x === lane.cells[0][0] && pram.y === lane.cells[0][1] && s.status === 'play') { s.status = 'crash'; s.msg = 'stroller'; }
       }
@@ -257,7 +264,7 @@ function trafficTick(L, s, withPlayer) {
 }
 
 function initState(L) {
-  const s = { p: { ...L.start, f: L.facing || 'up' }, push: L.push.map(p => ({ ...p })), cars: [], tick: 0, status: 'play', msg: '', steps: 0, tickets: 0 };
+  const s = { p: { ...L.start, f: L.facing || 'up' }, push: L.push.map(p => ({ ...p })), kids: L.kids.map(k => ({ ...k })), cars: [], tick: 0, status: 'play', msg: '', steps: 0, tickets: 0 };
   // warmAway: traffic warms up as if you weren't there yet (so a bus can already be ahead of you); a vehicle that
   // happens to sit on your start cell at the end is dropped
   if (L.warmAway) s.p = { x: -99, y: -99, f: s.p.f };
@@ -267,7 +274,7 @@ function initState(L) {
 }
 
 function cloneState(s) {
-  return { p: { ...s.p }, push: s.push.map(p => ({ ...p })), cars: s.cars.map(c => ({ ...c })), tick: s.tick, status: s.status, msg: s.msg, steps: s.steps, tickets: s.tickets || 0 };
+  return { p: { ...s.p }, push: s.push.map(p => ({ ...p })), kids: s.kids.map(k => ({ ...k })), cars: s.cars.map(c => ({ ...c })), tick: s.tick, status: s.status, msg: s.msg, steps: s.steps, tickets: s.tickets || 0 };
 }
 
 // returns new state, or null if the move is blocked (no turn spent)
@@ -288,6 +295,9 @@ function step(L, s0, dir) {
     if (rider && (nx < 0 || ny < 0 || nx >= L.w || ny >= L.h)) { s.status = 'lost'; s.msg = 'overshoot'; s.steps++; return s; }
     if (!ok.has(t)) return null;
     if (L.parked.some(p => p.x === nx && p.y === ny)) return null;
+    if (s.kids.some(k => k.x === nx && k.y === ny)) return null;
+    // nobody goes in at the door while a child is still on the road (after this move the line stands where you and all but the last stood)
+    if (s.kids.length && !L.stroller && t === 'G' && [s.p, ...s.kids.slice(0, -1)].some(k => L.laneCell.has(k.x + ',' + k.y))) return null;
     if (L.doors.some(d => d.x === nx && d.y === ny && doorOpen(d, s.tick))) return null;
     const carHere = s.cars.some(c => { const [cx, cy] = carCell(L, c); return cx === nx && cy === ny; });
     if (carHere) return null;
@@ -296,7 +306,7 @@ function step(L, s0, dir) {
       const bx = nx + dx, by = ny + dy, bt = tileAt(L, bx, by);
       if (s.push[pi].k === 'stroller') { if (!STROLLER_OK.has(bt) || tileAt(L, nx, ny) === '^') return null; }
       else if (!PUSH_OK.has(bt) || L.laneCell.has(bx + ',' + by)) return null;
-      if (s.push.some(p => p.x === bx && p.y === by)) return null;
+      if (s.push.some(p => p.x === bx && p.y === by) || s.kids.some(k => k.x === bx && k.y === by)) return null;
       if (L.parked.some(p => p.x === bx && p.y === by)) return null;
       if (L.doors.some(d => d.x === bx && d.y === by && doorOpen(d, s.tick))) return null;
       if (s.cars.some(c => { const [cx, cy] = carCell(L, c); return cx === bx && cy === by; })) return null;
@@ -320,6 +330,7 @@ function step(L, s0, dir) {
     // riding up onto the sidewalk to get round a jam, or crossing the road away from the zebra
     if (rider && L.sidewalkTicket && t === '.' && fromT !== '.') ticket('sidewalk');
     if (!rider && L.jaywalk && t === 'r' && fromT !== 'r') ticket('jaywalk');
+    for (let i = s.kids.length - 1; i >= 0; i--) { const a = i ? s.kids[i - 1] : s.p; s.kids[i] = { x: a.x, y: a.y }; }
     s.p.x = nx; s.p.y = ny; s.p.f = dir; s.p.cut = false;
     // a rider changing lanes straightens up right away: they now face the way the lane flows,
     // but for this one turn they have cut in, so whoever was right behind can't stop in time
@@ -398,7 +409,7 @@ function dangerTimeline(L, s, n) {
 
 function stateKey(L, s) {
   return s.p.x + ',' + s.p.y + ',' + (L.who === 'rider' ? s.p.f + (s.p.cut ? '*' : '') : '') + '|' +
-    s.push.map(p => p.k[0] + p.x + ',' + p.y).sort().join(';') + '|' +
+    s.kids.map(k => k.x + ',' + k.y).join(';') + '|' + s.push.map(p => p.k[0] + p.x + ',' + p.y).sort().join(';') + '|' +
     s.cars.map(c => c.lane + ':' + c.i + (c.v === '1' ? '' : c.v) + (c.w ? '@' + c.w : '')).sort().join(';') + '|' + (s.tick % (L.period || 840));
 }
 
@@ -692,11 +703,143 @@ const LEVELS = [
       {"path":[[0,4],[10,4]],"spawn":"1000","speed":2},
     ],
   },
+  // 12-16 放學路隊: a line of children holding hands behind you (kids: nearest first). Found with game/tools/line-search.js: one person alone
+  // gets home in a few steps, the calm-road solution is hit by a car, and every obstacle left on the map changes the minimum.
+  {
+    id: 212,
+    who: "ped",
+    name: "放學路隊",
+    goal: "家",
+    issue: "放學路隊",
+    proto: true,
+    intro: "換你帶小朋友放學。小朋友手牽手跟在你後面，你走過哪裡，他們就走哪裡。家就在你背後，可是小朋友站在中間，你不能穿過去。",
+    tip: "你沒辦法原地回頭。先往反方向走，繞一圈再回家；招牌推得動，機車推不動。",
+    fact: "帶一排小朋友走路，轉身比自己一個人難得多：騎樓一窄，整隊就只能繞到車道上。",
+    map: [
+      "###########",
+      "G....@n...#",
+      "#....nss..#",
+      "rrrrrrrrrrr",
+      "###########",
+    ],
+    kids: [[4, 1]],
+    preview: 3,
+    warm: 26, // where the traffic is when you start
+    lanes: [
+      {"path":[[10,3],[0,3]],"spawn":"100010000","speed":1},
+    ],
+  },
+  {
+    id: 213,
+    who: "ped",
+    name: "一個都不能少",
+    goal: "家",
+    issue: "過馬路的隊伍",
+    proto: true,
+    intro: "這次有三個小朋友，整隊佔四格。你站在安全的地方還不夠，隊伍裡每一個人都不能停在紅色的格子裡。",
+    tip: "下馬路前先數一數：最後一個小朋友要過幾步才會離開車道？中間的安全島可以停，但植栽的地方走不過去。",
+    fact: "一隊人過馬路，要等最後一個人也離開車道才算安全。隊伍越長，需要的空檔就越大。",
+    map: [
+      "###########",
+      "#.......@.#",
+      "#.......n.#",
+      "rrrrrrrrrrr",
+      "...HH....H.",
+      "rrrrrrrrrrr",
+      "#......s..#",
+      "#####G#####",
+    ],
+    kids: [[7, 1], [7, 2], [6, 2]],
+    preview: 3,
+    warm: 30, // where the traffic is when you start
+    lanes: [
+      {"path":[[10,3],[0,3]],"spawn":"100000000","speed":1},
+      {"path":[[0,5],[10,5]],"spawn":"100000","speed":2},
+    ],
+  },
+  {
+    id: 214,
+    who: "ped",
+    name: "長長的隊伍",
+    goal: "家",
+    issue: "過馬路的隊伍",
+    proto: true,
+    intro: "家在馬路對面。一個人走，幾步就到；帶著三個小朋友，直接走過去一定有人來不及。",
+    tip: "兩條車道的空檔不一樣。隊伍可以排成橫的，也可以排成直的，想想看哪一種過馬路比較快。",
+    fact: "大人自己抓得到的空檔，對一隊小朋友來說常常不夠。",
+    map: [
+      "###########",
+      "#.........#",
+      "#.n...n.@.#",
+      "rrrrrrrrrrr",
+      "rrrrrrrrrrr",
+      "#....b..b.#",
+      "######G####",
+    ],
+    kids: [[8, 1], [7, 1], [6, 1]],
+    preview: 3,
+    warm: 25, // where the traffic is when you start
+    lanes: [
+      {"path":[[10,3],[0,3]],"spawn":"10000","speed":2},
+      {"path":[[0,4],[10,4]],"spawn":"1000000","speed":2},
+    ],
+  },
+  {
+    id: 215,
+    who: "ped",
+    name: "騎樓塞車",
+    goal: "家",
+    issue: "騎樓雜物",
+    proto: true,
+    intro: "家就在騎樓的另一頭，中間塞滿招牌、垃圾桶和機車。推東西的時候，小朋友一直跟在你後面，所以推完也不能直接退回來。",
+    tip: "店門口有一個空位。先想好哪一個東西要塞進去，再想你和小朋友推完之後要從哪裡出來。",
+    fact: "騎樓被雜物塞滿，帶著小朋友的人只能在騎樓和車道之間一直上上下下。",
+    map: [
+      "###P#######",
+      "#nsb.....@#",
+      "G.n.b.....#",
+      "rrrrrrrrrrr",
+      "###########",
+    ],
+    kids: [[9, 2], [8, 2]],
+    preview: 3,
+    lanes: [
+      {"path":[[10,3],[0,3]],"spawn":"10000","speed":2},
+    ],
+  },
+  {
+    id: 216,
+    who: "ped",
+    name: "才幾步路",
+    goal: "家",
+    issue: "過馬路的隊伍",
+    proto: true,
+    intro: "家就在斜對面，一個人走八步就到。帶著兩個小朋友，卻要繞上一大圈。",
+    tip: "安全島上只有幾個缺口走得過去。先決定整隊要從哪個缺口過，再決定從哪裡下馬路。",
+    fact: "對大人來說才幾步的路，帶著小朋友走，常常變成最難的一段。",
+    map: [
+      "###########",
+      "#.........#",
+      "#n.......@#",
+      "rrrrrrrrrrr",
+      "...H...H..H",
+      "rrrrrrrrrrr",
+      "#....n...s#",
+      "#######G###",
+    ],
+    kids: [[8, 2], [8, 1]],
+    preview: 3,
+    warm: 26, // where the traffic is when you start
+    lanes: [
+      {"path":[[10,3],[0,3]],"spawn":"10000","speed":2},
+      {"path":[[0,5],[10,5]],"spawn":"1000","speed":2},
+    ],
+  },
 ];
 // ===== END LEVELS =====
 
 // par = minimum steps, found by the solver at build time (parLegal: without any ticket)
-LEVELS.forEach(l => { l.par = {"201":15,"202":21,"203":21,"204":22,"205":26,"206":27,"207":37,"208":34,"210":41,"211":44}[l.id]; l.parLegal = {}[l.id]; });
+LEVELS.forEach(l => { l.par = {"201":15,"202":21,"203":21,"204":22,"205":26,"206":27,"207":37,"208":34,"210":41,"211":44,"212":16,"213":21,"214":20,"215":29,"216":33}[l.id]; l.parLegal = {}[l.id]; });
 
 </script>
 <script type="importmap">
@@ -755,6 +898,7 @@ function makeSound(a) { // a: an audio context, live or offline
       if (kind === 'stroller') { air(900, 1500, .17, { vol: .05, up: .05, pan }); box_(TUNE[n % TUNE.length], .02); }
       else if (kind === 'bin') { air(420, 620, .24, { vol: .42, up: .04, pan, q: 2 }); voice(165, 120, .2, { type: 'triangle', vol: .16, pan }); for (let i = 0; i < 3; i++) voice(vary(420, .1), 300, .03, { type: 'square', cut: 1400, vol: .035, at: .03 + i * .06, pan }); }
       else { air(2300, 1500, .2, { vol: .09, up: .03, pan, q: 3 }); voice(690, 640, .1, { type: 'triangle', vol: .05, pan }); voice(1730, 1700, .16, { vol: .018, pan, at: .02 }); } },
+    hum(n, k) { const f = hz(TUNE[n % TUNE.length] + 12); for (let i = 0; i < Math.min(k, 3); i++) voice(f * (.97 + i * .006), f * (1 + i * .006), .13, { type: 'triangle', vol: .05 / Math.sqrt(k), at: .05 + i * .035, up: .02, echo: .3 }); }, // the children hum the tune as they walk
     back() { voice(420, 760, .1, { type: 'triangle', vol: .07 }); air(1200, 3200, .1, { vol: .04, up: .05 }); }, tap() { voice(880, 660, .05, { type: 'triangle', vol: .09 }); air(2600, 1800, .02, { vol: .08 }); },
     // traffic moves one place: you hear only the closest car, from its side of the screen
     car(d, pan) { if (a.currentTime - lastCar < .12) return; lastCar = a.currentTime; const v = near(1.25 - d * .3, 0, 1) ** 1.5; if (v < .04) return; voice(vary(92, .06), 128, .24, { type: 'sawtooth', cut: 640, vol: .085 * v, up: .07, pan, echo: .1 }); air(420, 640, .24, { vol: .085 * v, up: .08, pan }); },
@@ -763,6 +907,7 @@ function makeSound(a) { // a: an audio context, live or offline
     // you stand where the next car goes: it honks once, and your heart is all you hear
     warn(pan) { beep(0, pan, .1); beep(.17, pan, .1, .15); }, heart() { for (const [t, v] of [[0, 1], [.19, .7]]) { voice(190, 80, .15, { vol: .24 * v, at: t, echo: 0 }); voice(560, 300, .07, { type: 'triangle', vol: .17 * v, at: t, echo: 0 }); air(900, 400, .05, { vol: .3 * v, at: t, echo: 0 }); } },
     crash(pan) { beep(0, pan, .3, .55); air(1500, 160, .4, { vol: .55, at: .16, type: 'lowpass' }); voice(170, 45, .35, { vol: .4, at: .16 }); quack(.3, .2, 1.1); quack(.52, .13, .9); for (let i = 0; i < 4; i++) voice(vary(2600, .3), 1700, .09, { vol: .025, at: .3 + i * .07 }); },
+    brake(pan) { beep(0, pan, .3, .55); air(3400, 1700, .42, { vol: .3, at: .06 }); voice(1950, 1420, .4, { type: 'sawtooth', vol: .05, at: .06 }); voice(1310, 1010, .4, { type: 'sawtooth', vol: .035, at: .08 }); quack(.5, .16, 1.15); }, // tyres, no thud
     lose() { box_(67, 0, .09); box_(63, .22, .09, 1.4); },
     door() { voice(330, 520, .34, { type: 'sawtooth', cut: 1500, q: 7, band: true, vol: .05, up: .1, wob: 18, wobHz: 17 }); air(900, 300, .09, { vol: .2, at: .34 }); }, chime() { box_(79, 0, .1); box_(76, .2, .1); box_(72, .4, .1, 1.6); },
     hello() { voice(520, 760, .13, { type: 'triangle', vol: .08, up: .02, wob: 12, wobHz: 11, echo: .3 }); voice(800, 560, .24, { type: 'triangle', vol: .08, at: .15, up: .02, wob: 14, wobHz: 11, echo: .3 }); },
@@ -782,7 +927,7 @@ function makeSound(a) { // a: an audio context, live or offline
     mute(on) { main.gain.setTargetAtTime(on ? 0 : 1, a.currentTime, .03); },
   };
   // how loud each one is, set by measuring them (see docs/HANDOFF.md): small things you do are soft but clear on a phone
-  const LOUD = { step: 5, wait: 3.6, bump: 3.6, push: 3, back: 5, tap: 6, car: 2.8, whoosh: 2.8, warn: 4, heart: 1.8, crash: 1.4, lose: 1.6, door: 4, chime: 1.4, hello: 3.2, giggle: 4.5, win: 1.4, star: 1.5, paper: 2.4, box: 1.6 };
+  const LOUD = { step: 5, wait: 3.6, bump: 3.6, push: 3, hum: 1.4, back: 5, tap: 6, car: 2.8, whoosh: 2.8, warn: 4, heart: 1.8, crash: 1.4, brake: 1.4, lose: 1.6, door: 4, chime: 1.4, hello: 3.2, giggle: 4.5, win: 1.4, star: 1.5, paper: 2.4, box: 1.6 };
   for (const k in LOUD) { const f = S[k]; S[k] = (...x) => { loud = k === 'push' ? { stroller: 1.6, bin: 3.4 }[x[0]] || 7 : LOUD[k]; f(...x); loud = 1; }; }
   return S;
 }
@@ -1263,8 +1408,8 @@ function streetCar(k, type, c) {
 
 // ----- you: a small round person in a duck raincoat and rain boots, dinner in a plastic bag. The baby has the same duck hat.
 // What makes it cute: the head is half of you, the eyes are big, low and far apart, everything else is short -----
-function streetPlayer() {
-  const g = new THREE.Group(), body = new THREE.Group(); g.add(body); world.add(g); g.scale.setScalar(1.2); const Y = '#ffc417', Y2 = '#e59a00', SK = '#ffd2ae', O = '#f58a2c', D = '#2a201c', W = '#fff8ea';
+function streetPlayer(kid) {
+  const g = new THREE.Group(), body = new THREE.Group(); g.add(body); world.add(g); g.scale.setScalar(kid ? .76 : 1.2); const Y = kid ? '#ffe07a' : '#ffc417', Y2 = kid ? '#efc04a' : '#e59a00', SK = '#ffd2ae', O = '#f58a2c', D = '#2a201c', W = '#fff8ea';
   const hem = (x, y, z) => { const a = Math.atan2(x, z), t = clamp((.34 - y) / .22, 0, 1), f = 1 + t * .035 * Math.sin(a * 6 + 1); return [x * f, y, z * f * .95]; };
   new Kit().add(turned('coat', [[0, .13], [.2, .13], [.232, .145], [.24, .175], [.225, .26], [.19, .36], [.14, .45], [.09, .5]], 28, hem), Y).add(turned('hem', [[.236, .15], [.246, .158], [.248, .175], [.24, .19]], 28, hem), Y2).add(cap(.02, .14, 8), Y2, 0, .3, .2, { rx: -.3 }).add(ball(.026, 10), W, .045, .37, .178, { sz: .55 }).add(ball(.026, 10), W, .045, .27, .213, { sz: .55 })
     .add(turned('tail', [[0, .13], [.02, .115], [.045, .06], [.06, 0], [0, -.03]], 12), Y, 0, .23, -.2, { rx: -.95, sx: 1.25 }).mesh(SOLID, body);
@@ -1281,8 +1426,9 @@ function streetPlayer() {
   const eyes = new THREE.Group(); eyes.position.set(0, .008, 0); head.add(eyes); { const k = new Kit(); for (const q of [-1, 1]) k.add(ball(.039, 16), D, q * .09, 0, .215, { sy: 1.28, sz: .5, ry: q * .36, e: M_PAINT }).add(ball(.0095, 8), '#ffffff', q * .09 + .011, .019, .235, { e: .6 }); k.mesh(SOLID, eyes, false); }
   const happy = new THREE.Group(); head.add(happy); { const k = new Kit(); for (const q of [-1, 1]) k.add(geo('smile', () => new THREE.TorusGeometry(.034, .0095, 6, 14, Math.PI)), D, q * .09, -.01, .228, { ry: q * .36 }); k.add(geo('laugh', () => new THREE.SphereGeometry(.045, 16, 8, 0, 6.284, Math.PI / 2, Math.PI / 2)), '#8d3226', 0, -.07, .232, { sz: .35 }).add(ball(.022, 8), '#f0826e', 0, -.1, .234, { sy: .5, sz: .4 }); k.mesh(SOLID, happy, false); } happy.visible = false;
   const mouth = new Kit().add(ball(.02, 12), '#9c4030', 0, 0, 0, { sz: .4 }).mesh(SOLID, head, false); mouth.position.set(0, -.08, .236);
-  const arm = q => { const p = new THREE.Group(); p.position.set(q * .155, .43, .02); body.add(p); const k = new Kit(); k.add(turned('sleeve2', [[0, -.15], [.058, -.15], [.066, -.135], [.058, -.07], [.04, 0], [0, .025]], 14), Y).add(cyl(.066, .066, .018, 14), Y2, 0, -.143, 0).add(ball(.044, 12), SK, 0, -.178, .005); if (q < 0) { for (let i = 0; i < 8; i++) k.add(geo('bag' + i, () => new THREE.SphereGeometry(.068, 3, 8, i * Math.PI / 4, Math.PI / 4)), i % 2 ? '#fbf1e2' : '#e59a8c', 0, -.29, .012, { sy: 1.1, sz: .75 }); k.add(tube('handle', [[-.024, -.235, .01], [-.016, -.19, .02], [0, -.18, .03], [.016, -.19, .02], [.024, -.235, .01]], .007, 8, 4), '#e59a8c'); } k.mesh(SOLID, p); return p; };
+  const arm = q => { const p = new THREE.Group(); p.position.set(q * .155, .43, .02); body.add(p); const k = new Kit(); k.add(turned('sleeve2', [[0, -.15], [.058, -.15], [.066, -.135], [.058, -.07], [.04, 0], [0, .025]], 14), Y).add(cyl(.066, .066, .018, 14), Y2, 0, -.143, 0).add(ball(.044, 12), SK, 0, -.178, .005); if (q < 0 && !kid) { for (let i = 0; i < 8; i++) k.add(geo('bag' + i, () => new THREE.SphereGeometry(.068, 3, 8, i * Math.PI / 4, Math.PI / 4)), i % 2 ? '#fbf1e2' : '#e59a8c', 0, -.29, .012, { sy: 1.1, sz: .75 }); k.add(tube('handle', [[-.024, -.235, .01], [-.016, -.19, .02], [0, -.18, .03], [.016, -.19, .02], [.024, -.235, .01]], .007, 8, 4), '#e59a8c'); } k.mesh(SOLID, p); return p; };
   const leg = q => { const p = new THREE.Group(); p.position.set(q * .085, .17, 0); body.add(p); new Kit().add(turned('boot', [[0, -.17], [.052, -.17], [.056, -.15], [.05, -.05], [.058, -.045], [.058, -.02], [0, -.02]], 14), O).add(ball(.056, 12), O, 0, -.132, .045, { sy: .68, sz: 1.2 }).add(box(.1, .018, .17, .008), W, 0, -.163, .025).mesh(SOLID, p); return p; };
+  if (kid) satchel({ body });
   return { g, body, head, eyes, happy, mouth, cute: true, face: Math.PI, arms: [arm(1), arm(-1)], legs: [leg(1), leg(-1)] };
 }
 
@@ -1426,7 +1572,7 @@ LOOKS.unshift(STREET);
 
 
 // ===================== game state =====================
-const FAIL = { stroller: '嬰兒車被撞了。推下馬路前，先看紅色到哪裡。', car: '被撞了。紅色的地方，車子下一步就會到。' };
+const FAIL = { kid: '車子緊急煞住，差點撞到你們。整隊都要離開紅色的格子。', stroller: '嬰兒車被撞了。推下馬路前，先看紅色到哪裡。', car: '被撞了。紅色的地方，車子下一步就會到。' };
 const KEY = 'mlqs-clay-best-v2'; let best = {}; try { best = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) {}
 let DEF, L, PAR, S, idx = 0, hist = [], anim = null, fx = null, ready = false, title = false;
 let W, H, dir = 1, cx, wallH, rowKind, player, movers = [], cars = new Map(), goalAt, signalMeshes = [], train, beam, decals, look3 = null;
@@ -1516,7 +1662,7 @@ function buildStreet() {
       if (far) floor.add(box(1, .05, 1), c.walk[0], X, SW - .02, Z, { e: .4 }); else for (const a of [-1, 1]) for (const b of [-1, 1]) floor.add(box(.488, .05, .488), pick(c.walk, hash(x * 2 + a, y * 2 + b)), X + a * .25, SW - .025, Z + b * .25, { e: .4 });
       for (const d of [-1, 1]) if (y + d >= 0 && y + d < H && isRoad(x, y + d)) floor.add(box(.1, SW + .015, .985), c.kerb, X + dir * d * .46, SW / 2, Z, { e: .3 });
       if (t === '^') { k.add(box(1, .2, .66, rd), c.stepTop, X, SW + .1, Z); for (const s of [-1, 1]) k.add(box(1, .1, .17), c.step, X, SW + .05, Z + s * .41).add(box(1, .025, .05), c.line, X, SW + .205, Z + s * .3); }
-      if (t === '#') { k.add(box(.84, .24, .84, rd), c.bed, X, SW + .12, Z); bush(k, X, SW + .24, Z, 1.15, seed); }
+      if (t === '#' || t === 'H') { k.add(box(.84, .24, .84, rd), c.bed, X, SW + .12, Z); bush(k, X, SW + .24, Z, 1.15, seed); }
       if (t === 'G') { const zz = Z - .55; k.at(X, 0, zz); homeFront(k, L.goal === '捷運'); k.at(0, 0, 0); }
       if (!inside && !far && !under && hash(x, y * 3) > .72 && (dir > 0 ? x >= W + 1 || x < -2 : x < -2 || x > W + 1)) scooterInto(k, X, SW, Z, hash(x, y) * 6);
       if (!inside && y + 1 < H && (isRoad(x, y + 1) || (y && isRoad(x, y - 1))) && ((x % 4) + 4) % 4 === 1 && LOOK.lamp) { const lx = X + (isRoad(x, y + 1) ? dir : -dir) * .34; LOOK.lamp(k, lx, SW, Z, isRoad(x, y + 1) ? dir : -dir); }
@@ -1553,10 +1699,31 @@ function paintSpill() { const N = 512, sx = 44, sz = 56, x0 = -sx / 2, z0 = -34;
   const t = canvasTex(N, N, g => { g.fillStyle = '#000'; g.fillRect(0, 0, N, N); g.globalCompositeOperation = 'lighter'; for (const [x, z, r, c, i] of spill) { col.set(c); const X = (x - x0) / sx * N, Z = (z - z0) / sz * N; g.save(); g.translate(X, Z); g.scale(N / sx, N / sz); const l = g.createRadialGradient(0, 0, 0, 0, 0, r), rgb = a => `rgba(${col.r * 255 | 0},${col.g * 255 | 0},${col.b * 255 | 0},${a})`; l.addColorStop(0, rgb(.24 * i)); l.addColorStop(.35, rgb(.085 * i)); l.addColorStop(1, rgb(0)); g.fillStyle = l; g.fillRect(-r, -r, 2 * r, 2 * r); g.restore(); } });
   t.flipY = false; U.uSpill.value = t; }
 
+// ===================== the line of children (放學路隊): small ducklings behind you, all holding on to one rope =====================
+let kids = [], ropes = [];
+function satchel(o) { new Kit().add(box(.25, .24, .11, .045), '#b5673a', 0, .37, -.225, { rx: .12 }).add(box(.255, .1, .02, .01), '#96512b', 0, .43, -.285, { rx: .12 }).add(box(.05, .035, .015, .005), '#f1e2c2', 0, .385, -.295).mesh(SOLID, o.body); }
+function makeKids() { ropes = S.kids.map(() => new Kit().add(cyl(.022, .022, 1, 7), '#fff6dc', 0, 0, .5, { rx: Math.PI / 2 }).mesh(SOLID)); kids = S.kids.map(() => makePlayer(true)); kids.forEach(k => { k.at = [0, 0, 0]; }); }
+const FROM = V3(), TO = V3();
+function drawKids({ from, e, k, now, dt, tt, won, hitT, bored }) {
+  let px = player.g.position.x, py = player.g.position.y, pz = player.g.position.z; const near = won > 0 ? smooth(clamp(won * 2.5, 0, 1)) * .28 : 0;
+  kids.forEach((o, i) => { const a = from.kids[i], b = S.kids[i], go = anim && k < 1 && (a.x !== b.x || a.y !== b.y); let x = wx(lerp(a.y, b.y, e)), z = wz(lerp(a.x, b.x, e)), y = lerp(floorY(a.x, a.y), floorY(b.x, b.y), e), roll = 0;
+    x = lerp(x, px, near); z = lerp(z, pz, near); const scare = hitT > 0 && fx.who === 'kid', scared = scare || !anim && S.status === 'play' && danger.get(b.x + ',' + b.y) === 1;
+    if (go) { y += Math.abs(Math.sin(k * Math.PI * 2 + i)) * .07; roll = Math.sin(k * Math.PI * 2 + i * 1.7) * .14; } else if (won > 0) y += Math.abs(Math.sin(won * 8 + i * 1.3)) * .16 * Math.max(.3, 1 - won / 2.6); else y += Math.max(0, Math.sin(tt * 2.1 + i * 2)) * .012;
+    const q = won > 0 ? cam.yw : bored ? 0 : Math.atan2(px - x, pz - z); o.face = turn(o.face, q, 1 - Math.exp(-dt * 16));
+    if (scare && !CALM) y += Math.sin(clamp((hitT - i * .05) / .3, 0, 1) * Math.PI) * .3;
+    if (scared && !CALM) x += (Math.floor(now / 42) & 1 ? 1 : -1) * .012;
+    o.g.position.set(x, y, z); o.g.rotation.set(-LEAN * .5, o.face, 0); o.body.rotation.z = roll; o.fear = lerp(o.fear || 0, scared ? 1 : 0, 1 - Math.exp(-dt * 16));
+    const sw = go ? Math.sin(k * Math.PI * 4 + i) * .8 : 0; o.legs[0].rotation.x = sw; o.legs[1].rotation.x = -sw; o.arms.forEach((m, j) => { const s = j ? -1 : 1; m.rotation.x = won > 0 ? 0 : lerp(j ? -1.15 : -sw * .7, 0, o.fear); m.rotation.z = won > 0 ? s * (2.1 + Math.sin(tt * 14 + i) * .35) : lerp(s * .3, s * (1.8 + (CALM ? 0 : Math.sin(now / 38 + i) * .45)), o.fear); });
+    if (o.happy) { o.happy.visible = won > 0; o.eyes.visible = o.mouth.visible = won <= 0; o.head.rotation.x = -.38 * smooth(clamp((Math.cos(o.face - cam.turn - cam.yw * cam.win) + .5) / 1.3, 0, 1)); } o.eyes.scale.y = (tt + i * 1.1) % 3.4 < .12 ? .15 : 1 + o.fear * .3; o.mouth.scale.set(1 + o.fear * .15, .45 + o.fear * 1.2, 1);
+    // the rope runs from hand to hand
+    const m = ropes[i]; m.visible = won <= 0; if (m.visible) { FROM.set(x, y + .3, z); TO.set(px, py + (i ? .3 : .42), pz); m.position.copy(FROM); m.scale.set(1, 1, Math.max(.01, FROM.distanceTo(TO))); m.lookAt(TO); }
+    px = x; py = y; pz = z; });
+}
+
 // ===================== characters =====================  (all face +z)
 // you: a small person in a yellow duck raincoat. The bill and the eyes are on top, so you read from above and from behind
-function makePlayer() { if (LOOK.player) return LOOK.player();
-  const g = new THREE.Group(), body = new THREE.Group(); g.add(body); world.add(g); g.scale.setScalar(1.16); const [Y, Y2] = LOOK.you || ['#ffc81f', '#f5ad00'], O = '#ff7a1a', D = '#2a2233';
+function makePlayer(kid) { if (LOOK.player) return LOOK.player(kid);
+  const g = new THREE.Group(), body = new THREE.Group(); g.add(body); world.add(g); g.scale.setScalar(kid ? .74 : 1.16); const [Y, Y2] = kid ? ['#ffe58a', '#f3cd5c'] : LOOK.you || ['#ffc81f', '#f5ad00'], O = '#ff7a1a', D = '#2a2233';
   new Kit().add(cyl(.12, .25, .36, 18), Y, 0, .37, 0).add(cyl(.252, .262, .05, 18), Y2, 0, .2, 0).add(ball(.09, 10), Y2, 0, .3, -.24, { sz: 1.2, sy: .8 }).add(ball(.02, 6), '#ffffff', 0, .44, .16).add(ball(.02, 6), '#ffffff', 0, .34, .2).mesh(SOLID, body);
   const head = new THREE.Group(); head.position.y = .72; body.add(head);
   new Kit().add(ball(.25, 22), Y, 0, .03, -.02).add(ball(.2, 20), '#ffdcbf', 0, -.02, .085, { sy: .92 }).add(geo('bill', () => new THREE.SphereGeometry(.15, 18, 10)), O, 0, .17, .2, { sy: .3, sz: .95, rx: -.12 }).add(ball(.05, 8), Y, 0, .29, -.05).add(ball(.035, 8), Y, .02, .34, -.09)
@@ -1566,7 +1733,7 @@ function makePlayer() { if (LOOK.player) return LOOK.player();
   const mouth = new Kit().add(ball(.028, 10), '#a8402f', 0, 0, 0, { sz: .5 }).mesh(SOLID, head, false); mouth.position.set(0, -.1, .265);
   const limb = (x, y, c, end, len, r) => { const p = new THREE.Group(); p.position.set(x, y, 0); body.add(p); new Kit().add(cap(r, len, 8), c, 0, -len / 2 - .02, 0).add(ball(r * 1.25, 10), end, 0, -len - .06, end === O ? .025 : 0, { sz: end === O ? 1.35 : 1 }).mesh(SOLID, p); return p; };
   const o = { g, body, head, eyes, mouth, face: Math.PI, arms: [limb(.17, .5, Y, '#ffdcbf', .13, .055), limb(-.17, .5, Y, '#ffdcbf', .13, .055)], legs: [limb(.085, .24, D, O, .1, .045), limb(-.085, .24, D, O, .1, .045)] };
-  outline(g, LOOK.hullYou, .022); return o;
+  if (kid) satchel(o); outline(g, LOOK.hullYou, .022); return o;
 }
 // everything you can push is blue and white with a bright outline, and bounces a little when you stand next to it
 function makeMover(kind) {
@@ -1609,7 +1776,7 @@ function planCars(animate) {
   let g = cloneState(S); g.status = 'play';
   for (let k = 1; k <= 7; k++) { trafficTick(L, g, false); for (const c of g.cars) if (!c.key) { c.key = c.lane + '@' + (g.tick - 1); if (!want.has(c.key)) want.set(c.key, { lane: c.lane, i: -k * L.lanes[c.lane].speed }); } }
   for (const [key, v] of cars) if (!want.has(key) && animate) { const lane = L.lanes[v.lane], i = v.to + lane.speed; if (i > lane.cells.length - 1 && i < lane.cells.length + 13) want.set(key, { lane: v.lane, i }); }
-  for (const [key, w] of want) { let v = cars.get(key); if (!v) { v = makeCar(Math.floor(hash(key.length * 7 + parseInt(key.split('@')[1] || 0), w.lane + 2) * 97), L.lanes[w.lane].kind); v.to = w.i; v.lane = w.lane; cars.set(key, v); } v.from = animate && v.lane === w.lane ? v.to : w.i; v.to = w.i; v.lane = w.lane; }
+  for (const [key, w] of want) { let v = cars.get(key); if (!v) { v = makeCar(Math.floor(hash(key.length * 7 + parseInt(key.split('@')[1] || 0), w.lane + 2) * 97), L.lanes[w.lane].kind); v.to = w.i; v.lane = w.lane; cars.set(key, v); } v.from = animate && v.lane === w.lane ? v.to : w.i; v.stop = null; v.to = w.i; v.lane = w.lane; }
   for (const [key, v] of cars) if (!want.has(key)) { world.remove(v.g); cars.delete(key); }
 }
 // red is where a car will be when your next step ends; arrows show the turn after that. Around you: where you can step or push
@@ -1648,7 +1815,7 @@ function build() { // everything that depends on the look; the game itself (S, h
   fit(); planHeights(); buildStreet(); paintIsle();
   decals = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1, 4, 4).rotateX(-Math.PI / 2), DECAL, 160); decals.setColorAt(0, new THREE.Color()); decals.frustumCulled = false; decals.renderOrder = 2; world.add(decals);
   bitsMesh = new THREE.InstancedMesh(tint(box(1, 1, 1).clone(), '#ffffff', 0), SOLID, 140); bitsMesh.setColorAt(0, new THREE.Color()); bitsMesh.count = 0; bitsMesh.frustumCulled = false; world.add(bitsMesh);
-  player = makePlayer(); makeWelcome(); movers = S.push.map(p => makeMover(p.k)); faceMovers(); planCars(false); planMarks(); sprayFor = null;
+  player = makePlayer(); makeKids(); makeWelcome(); movers = S.push.map(p => makeMover(p.k)); faceMovers(); planCars(false); planMarks(); sprayFor = null;
 }
 function loadLevel(i, silent) {
   idx = i; DEF = LEVELS[i]; L = parseLevel(DEF); L.period = 840; PAR = DEF.par; W = L.w; H = L.h; cx = (W - 1) / 2; classify();
@@ -1669,10 +1836,10 @@ const ISLAND = { w: 300, h: 380, png: 'data:image/png;base64,iVBORw0KGgoAAAANSUh
 
 // one stop for each level along the road round the island (x, y on the picture). No real place is named anywhere in the game:
 // arcades, scooters, water towers and temple squares are the hint, and that is as far as it goes
-const PLACES = [['車站前', 74, 112], ['廟口', 58, 150], ['舊市場', 90, 206], ['河堤', 104, 262], ['漁港', 150, 318], ['學校後門', 206, 326], ['岬角', 250, 290], ['溫泉口', 244, 212], ['海灣邊', 178, 152], ['山腳下', 188, 92]].map(([name, x, y]) => ({ name, x, y }));
+const PLACES = [['車站前', 74, 112], ['廟口', 58, 150], ['舊市場', 90, 206], ['河堤', 104, 262], ['漁港', 150, 318], ['學校後門', 206, 326], ['岬角', 250, 290], ['溫泉口', 244, 212], ['海灣邊', 178, 152], ['山腳下', 188, 92], ['燈塔下', 140, 40], ['茶園邊', 100, 64], ['湖邊', 112, 146], ['吊橋頭', 126, 226], ['果園裡', 188, 258]].map(([name, x, y]) => ({ name, x, y }));
 const SC = 36 / ISLAND.h, geoXZ = (x, y) => [(x - 153) * SC, (y - 186) * SC];
 const [IX0, IZ0] = geoXZ(0, 0), [IX1, IZ1] = geoXZ(ISLAND.w, ISLAND.h), HI = 2.6;
-const ROUTE = [[74, 112], [58, 150], [72, 184], [90, 206], [100, 232], [104, 262], [122, 292], [150, 318], [178, 330], [206, 326], [232, 312], [250, 290], [250, 250], [244, 212], [212, 184], [178, 152], [186, 122], [188, 92], [166, 56], [138, 42], [98, 62], [74, 112]].map(p => new THREE.Vector2(...geoXZ(...p)));
+const ROUTE = [[74, 112], [58, 150], [72, 184], [90, 206], [100, 232], [104, 262], [122, 292], [150, 318], [178, 330], [206, 326], [232, 312], [250, 290], [250, 250], [244, 212], [212, 184], [178, 152], [186, 122], [188, 92], [166, 56], [140, 40], [100, 64], [74, 112], [92, 130], [112, 146], [116, 184], [126, 226], [156, 246], [188, 258]].map(p => new THREE.Vector2(...geoXZ(...p)));
 const PIN = PLACES.map(p => new THREE.Vector3(...geoXZ(p.x, p.y), 0));
 const isleScene = new THREE.Scene(), isleCam = new THREE.PerspectiveCamera(30, 1, .1, 400); let isleTex = null, isleMesh, isleSea, isleSky, heightAt = () => 0;
 const ISLEV = HEAD + 'uniform vec4 uMap; varying vec2 vM; void main(){ vec4 p=modelMatrix*vec4(position,1.); vP=p.xyz; vC=vec3(1.); vN=vNB=vec3(0.,1.,0.); vE=vA=0.; vUv=uv; vM=(p.xz-uMap.xy)/uMap.zw; vB=vP; gl_Position=projectionMatrix*viewMatrix*p; }';
@@ -1714,21 +1881,27 @@ function pinAt(i) { const p = V3(PIN[i].x, heightAt(PIN[i].x, PIN[i].y), PIN[i].
 let sprayFor = null;
 function act(d) {
   if (!$('overlay').hidden || S.status !== 'play') return; audio(); const now = performance.now(); if (anim) settle();
-  const n = step(L, S, d); if (!n) { fx = { kind: 'bump', t0: now, d }; SFX.bump(); buzz(12); return; }
+  const n = step(L, S, d); if (!n) { fx = { kind: 'bump', t0: now, d }; SFX.bump(); buzz(12); why(d); return; }
   keyCars(n); hist.push(S); const from = S; S = n; fx = null;
   const pushed = n.push.map((p, i) => p.x !== from.push[i].x || p.y !== from.push[i].y ? i : -1).filter(i => i >= 0);
   pushed.forEach(i => { if (n.push[i].k === 'stroller') movers[i].face = angOf(d); });
   anim = { from, t0: now, dur: pushed.length ? 250 : 210, pushed, d }; planCars(true); planMarks();
   if (pushed.length) { SFX.step(isRoad(S.p.x, S.p.y)); for (const i of pushed) SFX.push(S.push[i].k, pushCount(i), panOf(wx(S.push[i].y), wz(S.push[i].x))); buzz(8); const p = S.push[pushed[0]], v = vec(d); puff('dust', wx(p.y) - v[0] * .45, floorY(p.x, p.y) + .06, wz(p.x) - v[1] * .45, 5); if (hist.length % 3 === 1) word('嘿咻！', wx(p.y), 1.2, wz(p.x)); } else d ? SFX.step(isRoad(S.p.x, S.p.y)) : SFX.wait();
+  if (d && S.kids.length) SFX.hum(S.steps - 1, S.kids.length);
   { let q = 9, at = null; for (const v of cars.values()) if (v.to > v.from) { const [x, y] = lanePos(L.lanes[v.lane], v.to), o = Math.hypot(wx(y) - wx(S.p.y), wz(x) - wz(S.p.x)); if (o < q) { q = o; at = [wx(y), wz(x)]; } } if (at) SFX.car(q, panOf(...at)); }
   // a car rushes past right beside you
   for (const v of cars.values()) { const lane = L.lanes[v.lane]; for (let i = v.from; i < v.to; i++) { const [x, y] = lanePos(lane, i + .5); if (Math.abs(y - S.p.y) === 1 && Math.abs(x - S.p.x) <= .6 && isRoad(S.p.x, y)) { { const a = lanePos(lane, v.from), b = lanePos(lane, v.to), pa = panOf(wx(a[1]), wz(a[0])), pb = panOf(wx(b[1]), wz(b[0])); SFX.whoosh(pa, pb); } player.scare = now + 90; shake = CALM ? 0 : Math.max(shake, .05); word('咻—', wx(y), .9, wz(x)); puff('spray', wx(lerp(y, S.p.y, .5)), .1, wz(S.p.x), 7); } } }
-  if (S.status === 'crash') { fx = { kind: 'crash', t0: now + anim.dur * .7, who: S.msg === 'stroller' ? 'stroller' : 'player' }; SFX.crash(panOf(wx(S.p.y), wz(S.p.x))); } else if (S.status === 'win') fx = { kind: 'win', t0: now + anim.dur };
+  if (S.status === 'crash') { if (S.kids.length && S.msg !== 'stroller') S.msg = 'kid'; fx = { kind: 'crash', t0: now + anim.dur * .7, who: S.msg === 'stroller' || S.msg === 'kid' ? S.msg : 'player' }; const pan = panOf(wx(S.p.y), wz(S.p.x)); if (S.msg === 'kid') { brake(); SFX.brake(pan); } else SFX.crash(pan); } else if (S.status === 'win') fx = { kind: 'win', t0: now + anim.dur };
   if (S.status !== 'play') { const at = S; setTimeout(() => { if (S === at) ending(); }, S.status === 'win' ? 2900 : 1500); }
   $('hint').hidden = true; hud();
 }
 // how often this thing has been pushed on the way here: the pram's music box plays that note, also after an undo
 function pushCount(i) { let n = 0; for (let j = 1; j <= hist.length; j++) { const a = hist[j - 1].push[i], b = (hist[j] || S).push[i]; if (a.x !== b.x || a.y !== b.y) n++; } return Math.max(0, n - 1); }
+// why you can't go there, when it isn't obvious
+function why(d) { if (!d || !S.kids.length) return; const [vx, vy] = DIRS[d], x = S.p.x + vx, y = S.p.y + vy, on = (a, b) => S.kids.some(q => q.x === a && q.y === b); const s = on(x, y) ? '不能踩到小朋友' : on(x + vx, y + vy) && S.push.some(p => p.x === x && p.y === y) ? '後面有小朋友' : T(x, y) === 'G' ? '等大家都離開馬路' : ''; if (!s) return; const h = $('hint'); h.textContent = s; h.hidden = false; clearTimeout(why.t); why.t = setTimeout(() => { h.hidden = true; }, 1500); }
+// nobody runs over a child here: the car stops just short of the line, and whoever is behind it stops too
+function brake() { for (const lane of L.lanes) { const at = lane.cells.map(([x, y], i) => [S.p, ...S.kids].some(q => q.x === x && q.y === y) ? i : -1).filter(i => i >= 0); let stop = null;
+  for (const v of [...cars.values()].filter(v => v.lane === lane.id).sort((a, b) => b.to - a.to)) { const c = at.filter(i => v.from <= i && i <= v.to).sort((a, b) => a - b)[0]; if (c != null) stop = c - .95; else if (stop != null) stop -= 1.2; if (stop != null && v.to > stop) v.stop = stop; } } }
 function settle() { anim = null; for (const v of cars.values()) v.from = v.to; }
 function jump(s, h) { stage.classList.remove('won'); S = s; hist = h; anim = null; fx = null; $('shout').hidden = true; planCars(false); planMarks(); faceMovers(); close(); hud(); }
 const undo = () => { if (hist.length) { SFX.back(); jump(hist[hist.length - 1], hist.slice(0, -1)); } };
@@ -1812,7 +1985,7 @@ function acting({ won, risk, moved, k, pushing, hitT, now, dt, pt, bored }) {
 function homecoming(w) {
   const f = fx, st = starsOf(DEF, S.steps), once = (n, at, go) => { if (w >= at && !f[n]) { f[n] = true; go(); } }, hx = wx(goalAt.y), hz_ = wz(goalAt.x), metro = L.goal === '捷運';
   once('a', 0, () => { stage.classList.add('won'); if (metro) SFX.chime(); else SFX.door(); buzz([20, 60, 30]); });
-  once('b', .3, () => SFX.win(st)); once('c', .55, () => { shout('到' + L.goal + '了！', true); SFX.paper(); for (const s of [-.55, .55]) puff('paper', hx * .92 + (cam.door ? 0 : s), .5, hz_ + (cam.door ? s : 0), 14 + st * 10); }); once('d', .95, () => { if (welcome && welcome.gran) SFX.hello(); }); once('e', 1.75, () => { if (movers.some(v => v.baby)) SFX.giggle(); });
+  once('b', .3, () => SFX.win(st)); once('c', .55, () => { shout('到' + L.goal + '了！', true); SFX.paper(); for (const s of [-.55, .55]) puff('paper', hx * .92 + (cam.door ? 0 : s), .5, hz_ + (cam.door ? s : 0), 14 + st * 10); }); once('d', .95, () => { if (welcome && welcome.gran) SFX.hello(); }); once('e', 1.75, () => { if (movers.some(v => v.baby) || kids.length) SFX.giggle(); });
   if (!welcome) return; welcome.g.visible = true; const o = smooth(clamp((w - .1) / .4, 0, 1)); welcome.doors.forEach((d, i) => { d.rotation.y = (i ? 1 : -1) * o * 1.95; });
   const G = welcome.gran; if (!G) return; const a = clamp((w - .35) / .3, 0, 1), b = smooth(clamp((w - .6) / .5, 0, 1)), walk = w > .35 && w < 1.1, wave = w > 1.05, bend = smooth(clamp((w - 2.1) / .4, 0, 1)); G.g.visible = w > .35;
   G.g.position.set(welcome.x * b, SW, lerp(-.8, -.2, a) + b * .84); G.g.rotation.y = lerp(0, welcome.look, b) - bend * welcome.x * 1.3; G.g.position.y += walk ? Math.abs(Math.sin(w * 15)) * .06 : wave ? Math.abs(Math.sin(w * 7)) * .035 * (1 - bend) : 0; G.body.rotation.set(bend * .22, 0, walk ? Math.sin(w * 15) * .08 : 0);
@@ -1824,9 +1997,9 @@ function frame(now) {
   // if the phone can't keep up, draw fewer pixels
   if (!Q.has('q') && cam.fly < .01 && raw < .25 && !document.hidden) { slow[0] += raw; if (++slow[1] >= 45) { if (slow[0] / slow[1] > .026 && quality > .5) { quality *= .82; fit(); } slow = [0, 0]; } }
   const k = anim ? clamp((now - anim.t0) / anim.dur, 0, 1) : 1, from = anim ? anim.from : S, pushed = anim ? anim.pushed : [], d = anim ? anim.d : null;
-  const hitT = fx && fx.kind === 'crash' ? (now - fx.t0) / 1000 : -1, vic = fx && fx.kind === 'crash' ? (fx.who === 'stroller' ? S.push.find(p => p.k === 'stroller') : S.p) : null;
+  const hitT = fx && fx.kind === 'crash' ? (now - fx.t0) / 1000 : -1, vic = fx && fx.kind === 'crash' ? (fx.who === 'stroller' ? S.push.find(p => p.k === 'stroller') : fx.who === 'kid' ? S.kids[fx.kid] : S.p) : null;
   // cars
-  const lit = []; for (const v of cars.values()) { const lane = L.lanes[v.lane], i = lerp(v.from, v.to, k) + (fx && fx.kind === 'win' ? Math.max(0, (now - fx.t0) / 1000) ** 2 * 5 : 0), [x, y] = lanePos(lane, i), [vx, vz] = laneDir(lane, i - (v.to > v.from ? .01 : 0));
+  const lit = []; for (const v of cars.values()) { const lane = L.lanes[v.lane], i = (v.stop == null ? lerp(v.from, v.to, k) : Math.min(v.stop, lerp(v.from, v.to, k))) + (fx && fx.kind === 'win' ? Math.max(0, (now - fx.t0) / 1000) ** 2 * 5 : 0), [x, y] = lanePos(lane, i), [vx, vz] = laneDir(lane, i - (v.to > v.from ? .01 : 0));
     let X = wx(y), Z = wz(x); if (vic && Math.abs(x - vic.x) + Math.abs(y - vic.y) < .5) { X -= vx * .5; Z -= vz * .5; }
     const a = Math.atan2(vx, vz); v.ang = v.ang == null ? a : turn(v.ang, a, 1 - Math.exp(-dt * 14)); v.g.position.set(X, Math.abs(Math.sin(tt * 9 + v.lane * 2 + X)) * .012, Z); v.g.rotation.set(anim && v.to > v.from ? -Math.sin(k * Math.PI * 2) * .035 : 0, v.ang, 0, 'YXZ'); lit.push([Math.hypot(X - look.x, Z - look.z + 1), X + vx * .5, Z + vz * .5, vx, vz]); if (LOOK.blob) mark(7, X, .012, Z, a, .95, 1.25); if (LOOK.carTick) LOOK.carTick(v, anim && v.to > v.from ? Math.sin(k * Math.PI) : 0); }
   if (LOOK.spill) { lit.sort((a, b) => a[0] - b[0]); U.uBeam.value.forEach((b, i) => lit[i] ? b.set(lit[i][1], lit[i][2], lit[i][3], lit[i][4]) : b.set(999, 999, 0, 1)); }
@@ -1843,6 +2016,7 @@ function frame(now) {
   if (fx && fx.kind === 'bump') { const a = (now - fx.t0) / 200; if (a < 1) { const v = vec(fx.d), o = Math.sin(a * Math.PI) * .13; X += v[0] * o; Z += v[1] * o; player.face = turn(player.face, angOf(fx.d), .4); } else fx = null; }
   const fly = (x, y, z) => { if (!fx.go) { const c = [...cars.values()].map(v => ({ v, p: lanePos(L.lanes[v.lane], v.to) })).find(o => Math.abs(o.p[0] - vic.x) + Math.abs(o.p[1] - vic.y) < 1.1); fx.go = c ? laneDir(L.lanes[c.v.lane], c.v.to) : [0, 1]; shake = CALM ? 0 : .35; shout('叭！'); puff('star', x, .6, z, 14); buzz(120); }
     const t = Math.min(hitT, .62); return [x + fx.go[0] * 1.5 * t, Math.max(.05, y + 4.2 * t - 7 * t * t), z + fx.go[1] * 1.5 * t, t]; };
+  if (hitT > 0 && fx.who === 'kid' && !fx.go) { fx.go = [0, 0]; shake = CALM ? 0 : .12; shout('叭！'); buzz(120); }
   if (hitT > 0 && fx.who === 'player') { let t; [X, Y, Z, t] = fly(X, Y, Z); rz = t * 2.4; player.face += dt * (t < .62 ? 14 : 0); }
   if (won > 0) { { const a = smooth(clamp(won * 3, 0, 1)); if (cam.door) Z -= .3 * a; else if (movers.some(v => v.baby)) { X -= (Math.sign(wx(goalAt.y)) || 1) * .72 * a; Z -= .3 * a; } } Y += Math.abs(Math.sin(won * 7)) * .24 * Math.max(.25, 1 - won / 2.4); homecoming(won); }
   else if (welcome) welcome.g.visible = false;
@@ -1851,10 +2025,10 @@ function frame(now) {
   player.g.position.set(X, Y, Z); player.g.rotation.set(-LEAN, player.face, 0); player.body.rotation.set(rx, 0, rz); player.body.scale.set(1 / Math.sqrt(sq), sq, 1 / Math.sqrt(sq));
   const sw = moved ? Math.sin(k * Math.PI * 2) * .8 : 0; player.legs[0].rotation.x = sw; player.legs[1].rotation.x = -sw; player.arms.forEach((a, i) => { a.rotation.x = won > 0 ? 0 : pushed.length ? -1.4 : (i ? sw : -sw); a.rotation.z = won > 0 ? (i ? -1 : 1) * (2.1 + Math.sin(tt * 14) * .35) : i ? -.35 : .35; });
   player.eyes.scale.y = pt % 3.4 < .12 ? .15 : 1;
-  const risk = !anim && S.status === 'play' && (danger.get(S.p.x + ',' + S.p.y) === 1 || S.push.some(p => p.k === 'stroller' && danger.get(p.x + ',' + p.y) === 1)); player.mouth.scale.set(risk ? .9 : 1.2, risk ? 1.3 : .45, 1);
+  const risk = !anim && S.status === 'play' && (danger.get(S.p.x + ',' + S.p.y) === 1 || S.push.some(p => p.k === 'stroller' && danger.get(p.x + ',' + p.y) === 1) || S.kids.some(q => danger.get(q.x + ',' + q.y) === 1)); player.mouth.scale.set(risk ? .9 : 1.2, risk ? 1.3 : .45, 1);
   if (risk && hitT < 0) { if (!player.risky) { player.risky = now; player.beat = now + 260; let q = 9, at = [X, Z]; for (const v of cars.values()) { const o = Math.hypot(v.g.position.x - X, v.g.position.z - Z); if (o < q) { q = o; at = [v.g.position.x, v.g.position.z]; } } SFX.warn(panOf(...at)); } if (now > player.beat && now - player.risky < 9000) { player.beat = now + 820; SFX.heart(); } } else player.risky = 0;
   SFX.tick();
-  if (player.happy) acting({ won, risk: risk && hitT < 0, moved, k, pushing: pushed.length > 0 && k < 1, hitT, now, dt, pt, bored: rest > 4.5 });
+  if (player.happy) acting({ won, risk: risk && hitT < 0 || hitT > 0 && fx.who === 'kid', moved, k, pushing: pushed.length > 0 && k < 1, hitT, now, dt, pt, bored: rest > 4.5 });
   // what you push
   S.push.forEach((p, i) => { const v = movers[i], f = from.push[i], on = pushed.includes(i), b = on ? back(k) : 1, a0 = floorY(f.x, f.y), a1 = floorY(p.x, p.y); let x = lerp(wx(f.y), wx(p.y), b), z = lerp(wz(f.x), wz(p.x), b), y = lerp(a0, a1, clamp(k * 1.3, 0, 1)), roll = 0, tip = on ? Math.sin(k * Math.PI * 3) * (1 - k) * .13 : 0, spin = 0; if (LOOK.blob) mark(7, x, y + .015, z, 0, .8, .95);
     const next = !anim && Math.abs(p.x - S.p.x) + Math.abs(p.y - S.p.y) === 1; v.hop = lerp(v.hop || 0, next ? 1 : 0, .15); y += Math.abs(Math.sin(pt * 5)) * .045 * v.hop;
@@ -1876,6 +2050,7 @@ function frame(now) {
   // at home the camera looks at the middle of the family: you, the pram and grandma
   if (won > 0) { const g = welcome && welcome.gran ? welcome.g.localToWorld(ps1.set(welcome.x, 0, .64)) : ps1.set(wx(goalAt.y), 0, wz(goalAt.x)); cam.fx = (X + g.x) / 2; cam.fz = (Z + g.z) / 2; }
   poseCamera(lerp(cam.s, -(cam.fz ?? 0), w) + js, lerp(cam.t, cam.fx ?? 0, w) + jt, cam.D * 3.4 ** f * (1 - w * .6), lerp(lerp(cam.pitch, .52, w), 1.12, f), -.62 * w, f * .5 + cam.yw * w + cam.turn * (1 - w), 0); U.uFog.value = isle ? 1 : 1 - f; U.uFocus.value = isle ? 0 : camera.position.distanceTo(look); U.uHy.value = lerp(cam.hy, 1.2, clamp(f * 4, 0, 1)) - w * .0;
+  drawKids({ from, e, k, now, dt, tt, won, hitT, bored: rest > 4.5 && S.status === 'play' });
   if (anim && k >= 1) settle(); // the step is over: from here on you stand still, look around and can be afraid
   // labels that live on the page but follow the scene
   const calm = S.status === 'play' && a > .9, fresh = calm && hist.length < 2, bob = Math.sin(tt * 3) * 3; tag($('pin'), calm, wx(goalAt.y), .5, wz(goalAt.x), bob);

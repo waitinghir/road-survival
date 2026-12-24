@@ -19,12 +19,12 @@ for (const d of LEVELS) {
       const nx = Math.random() < .6 ? cand.sort((a, b) => far(a) - far(b))[0] : cand[Math.floor(Math.random() * cand.length)];
       n++;
       const key = nx.p.x + ',' + nx.p.y, pr = nx.push.find(p => p.k === 'stroller'), prk = pr && pr.x + ',' + pr.y;
-      if (dz.has(key) && nx.status === 'play') redSafe++;
-      if (nx.status === 'crash' && !dz.has(key) && !(nx.msg === 'stroller' && dz.has(prk))) miss++;
+      const kd = nx.kids.map(k => k.x + ',' + k.y); if ([key, ...kd].some(k => dz.has(k)) && nx.status === 'play') redSafe++;
+      if (nx.status === 'crash' && !dz.has(key) && !(nx.msg === 'stroller' && dz.has(prk)) && !(nx.msg === 'kid' && kd.some(k => dz.has(k)))) miss++;
       if (nx.status !== 'play') break;
       s = nx;
       const tl = C.dangerTimeline(L, s, 3), spr = s.push.find(p => p.k === 'stroller');
-      const c = [tl.get(s.p.x + ',' + s.p.y), spr && tl.get(spr.x + ',' + spr.y)].filter(Boolean), want = c.length ? Math.min(...c) : 0;
+      const c = [...s.kids.map(k => tl.get(k.x + ',' + k.y)), tl.get(s.p.x + ',' + s.p.y), spr && tl.get(spr.x + ',' + spr.y)].filter(Boolean), want = c.length ? Math.min(...c) : 0;
       let w = s, got = 0;
       for (let k = 1; k <= 3; k++) { w = C.step(L, w, null); if (w.status === 'crash') { got = k; break; } if (w.status !== 'play') break; }
       if (w.status === 'play' || w.status === 'crash') want === got ? tlOk++ : tlBad++;
