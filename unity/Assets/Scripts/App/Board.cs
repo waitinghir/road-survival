@@ -226,16 +226,17 @@ namespace RoadLife.App
         }
 
         // ---- camera: low behind you, as if you looked at a small model. It goes along when you walk. Same numbers as fit() and camGoal() in game/template3d.html ----
-        struct Shot { public Vector2 Look; public float D, Pitch, Tilt, Turn, Hy; }
-        const float R = 18, Lens = 40; Shot goalShot, shot; float off, shake; bool atHome;
+        struct Shot { public Vector2 Look; public float D, Pitch, Tilt, Turn, Hy, R; }
+        const float Small = 18, Large = 25, Lens = 40; // the ball: small while you play; larger behind a card, or the far end of the street would sink out of sight. It folds up when you set off
+        Shot goalShot, shot; float off, shake; bool atHome;
         // the street is drawn on a ball that rolls along under the camera (see Bend in Art.hlsl): from the flat street to the picture, and back
-        static Vector3 Wrap(Vector3 p, Vector2 c) { var q = new Vector2(p.x, p.z) - c; float d = Mathf.Max(q.magnitude, 1e-4f), a = d / R, r = R + p.y; q /= d; return new Vector3(c.x + q.x * r * Mathf.Sin(a), r * Mathf.Cos(a) - R, c.y + q.y * r * Mathf.Sin(a)); }
-        static Vector3 Unwrap(Vector3 p, Vector2 c) { var v = new Vector3(p.x - c.x, p.y + R, p.z - c.y); float r = v.magnitude, a = Mathf.Acos(Mathf.Clamp(v.y / r, -1, 1)); var q = new Vector2(v.x, v.z).normalized * (a * R); return new Vector3(c.x + q.x, r - R, c.y + q.y); }
-        public Vector3 Wrap(Vector3 p) => Wrap(p, shot.Look);
+        static Vector3 Wrap(Vector3 p, Shot s) { var c = s.Look; float R = s.R; var q = new Vector2(p.x, p.z) - c; float d = Mathf.Max(q.magnitude, 1e-4f), a = d / R, r = R + p.y; q /= d; return new Vector3(c.x + q.x * r * Mathf.Sin(a), r * Mathf.Cos(a) - R, c.y + q.y * r * Mathf.Sin(a)); }
+        static Vector3 Unwrap(Vector3 p, Shot s) { var c = s.Look; float R = s.R; var v = new Vector3(p.x - c.x, p.y + R, p.z - c.y); float r = v.magnitude, a = Mathf.Acos(Mathf.Clamp(v.y / r, -1, 1)); var q = new Vector2(v.x, v.z).normalized * (a * R); return new Vector3(c.x + q.x, r - R, c.y + q.y); }
+        public Vector3 Wrap(Vector3 p) => Wrap(p, shot);
 
         static Vector3 Eye(Shot s) { float c = Mathf.Cos(s.Pitch) * s.D; return new Vector3(s.Look.x + Mathf.Sin(s.Turn) * c, Mathf.Sin(s.Pitch) * s.D, s.Look.y - Mathf.Cos(s.Turn) * c); }
         static void Pose(Camera cam, Shot s) { var e = Eye(s); cam.fieldOfView = Lens; cam.transform.SetPositionAndRotation(e, Quaternion.LookRotation(new Vector3(s.Look.x, 0, s.Look.y) - e) * Quaternion.Euler(s.Tilt, 0, 0)); }
-        static float Height(Camera cam, Shot s, Vector3 p) { Pose(cam, s); return cam.WorldToViewportPoint(Wrap(p, s.Look)).y; }
+        static float Height(Camera cam, Shot s, Vector3 p) { Pose(cam, s); return cam.WorldToViewportPoint(Wrap(p, s)).y; }
         static float Horizon(Camera cam, Shot s) { float y = 0; for (float d = 4; d < 40; d += .5f) y = Mathf.Max(y, Height(cam, s, new Vector3(s.Look.x, 0, s.Look.y + d))); return y; }
         Vector2 LookFor(Vector3 p) => new Vector2(p.x * .4f, p.z * .55f + off);
 
@@ -244,7 +245,7 @@ namespace RoadLife.App
         {
             Vector3 keepP = cam.transform.position; Quaternion keepR = cam.transform.rotation; atHome = false; var me = On(now.Player); off = 0;
             float tan = Mathf.Tan(Lens * Mathf.Deg2Rad / 2), need = Mathf.Clamp(L.H + (L.H < 6 ? -.15f : .45f), 5.2f, 9);
-            goalShot = new Shot { D = Mathf.Clamp(need / (2 * tan * cam.aspect), 13, 26) * 1.13f, Pitch = Mathf.Lerp(.76f, .88f, (L.H - 7) / 2f) - .07f, Turn = -side * .12f };
+            goalShot = new Shot { R = bottom > .38f ? Large : Small, D = Mathf.Clamp(need / (2 * tan * cam.aspect), 13, 26) * 1.13f, Pitch = Mathf.Lerp(.76f, .88f, (L.H - 7) / 2f) - .07f, Turn = -side * .12f };
             // look down until the sky takes the top fifth
             while (goalShot.Tilt < 16 && Horizon(cam, goalShot) > .8f) goalShot.Tilt += .5f; goalShot.Hy = Horizon(cam, goalShot);
             if (bottom > .3f) for (off = 5; off > -9; off -= .1f) { goalShot.Look = LookFor(me); if (Height(cam, goalShot, me) > bottom + .13f) break; }
@@ -260,16 +261,16 @@ namespace RoadLife.App
         public void FrameHome(Camera cam, float bottom, float top)
         {
             Vector3 keepP = cam.transform.position; Quaternion keepR = cam.transform.rotation; street.Cables.SetActive(false); atHome = true; var me = (On(goal) + On(now.Player)) / 2;
-            goalShot = new Shot { D = Mathf.Max(9.5f, 1.55f / (Mathf.Tan(Lens * Mathf.Deg2Rad / 2) * cam.aspect)), Pitch = .66f, Turn = -side * .1f, Look = new Vector2(me.x, me.z), Tilt = -5 };
+            goalShot = new Shot { R = Small, D = Mathf.Max(9.5f, 1.55f / (Mathf.Tan(Lens * Mathf.Deg2Rad / 2) * cam.aspect)), Pitch = .66f, Turn = -side * .1f, Look = new Vector2(me.x, me.z), Tilt = -5 };
             while (goalShot.Tilt < 18 && Height(cam, goalShot, me + Vector3.up * .55f) < (bottom + top) / 2) goalShot.Tilt += .5f;
             goalShot.Hy = Horizon(cam, goalShot); cam.transform.SetPositionAndRotation(keepP, keepR);
         }
         public void MoveCamera(Camera cam)
         {
             if (!atHome) goalShot.Look = LookFor(On(now.Player)); float k = 1 - Mathf.Exp(-Time.deltaTime * (atHome ? 4 : 5.5f)); shake = Mathf.Max(0, shake - Time.deltaTime * .4f);
-            shot.Look = Vector2.Lerp(shot.Look, goalShot.Look, k); shot.D = Mathf.Lerp(shot.D, goalShot.D, k); shot.Pitch = Mathf.Lerp(shot.Pitch, goalShot.Pitch, k); shot.Tilt = Mathf.Lerp(shot.Tilt, goalShot.Tilt, k); shot.Turn = Mathf.Lerp(shot.Turn, goalShot.Turn, k); shot.Hy = Mathf.Lerp(shot.Hy, goalShot.Hy, k);
+            shot.Look = Vector2.Lerp(shot.Look, goalShot.Look, k); shot.D = Mathf.Lerp(shot.D, goalShot.D, k); shot.Pitch = Mathf.Lerp(shot.Pitch, goalShot.Pitch, k); shot.Tilt = Mathf.Lerp(shot.Tilt, goalShot.Tilt, k); shot.Turn = Mathf.Lerp(shot.Turn, goalShot.Turn, k); shot.Hy = Mathf.Lerp(shot.Hy, goalShot.Hy, k); shot.R = 1 / Mathf.Lerp(1 / shot.R, 1 / goalShot.R, k * .6f);
             Pose(cam, shot); cam.transform.position += new Vector3(Mathf.Sin(Time.time * 71), Mathf.Sin(Time.time * 93), 0) * shake;
-            Shader.SetGlobalVector("_Ball", new Vector4(shot.Look.x, shot.Look.y, R, 0)); Shader.SetGlobalFloat("_Hy", shot.Hy); Shader.SetGlobalFloat("_Focus", shot.D);
+            Shader.SetGlobalVector("_Ball", new Vector4(shot.Look.x, shot.Look.y, shot.R, 0)); Shader.SetGlobalFloat("_Hy", shot.Hy); Shader.SetGlobalFloat("_Focus", shot.D);
             cam.cullingMatrix = Matrix4x4.Perspective(75, Mathf.Max(1, cam.aspect * 1.6f), .3f, 90) * cam.worldToCameraMatrix; // the ball brings things into view that would be outside it on a flat street
         }
         // for the Tour: cells within three steps of you that a house hides from the camera
@@ -278,8 +279,8 @@ namespace RoadLife.App
             var o = new List<Cell>(); var s = goalShot; s.Look = LookFor(On(now.Player)); var eye = Eye(s);
             for (int x = 0; x < L.W; x++) for (int y = 0; y < L.H; y++)
             {
-                var c = new Cell(x, y); if ("#H".IndexOf(L.Tiles[x, y]) >= 0 || Mathf.Abs(x - now.Player.X) + Mathf.Abs(y - now.Player.Y) > 3) continue; var p = Wrap(On(c) + Vector3.up * .15f, s.Look);
-                for (int i = 1; i < 60; i++) { var u = Unwrap(Vector3.Lerp(p, eye, i / 60f * .4f), s.Look); if (houses.Any(b => b.Contains(u))) { o.Add(c); break; } }
+                var c = new Cell(x, y); if ("#H".IndexOf(L.Tiles[x, y]) >= 0 || Mathf.Abs(x - now.Player.X) + Mathf.Abs(y - now.Player.Y) > 3) continue; var p = Wrap(On(c) + Vector3.up * .15f, s);
+                for (int i = 1; i < 60; i++) { var u = Unwrap(Vector3.Lerp(p, eye, i / 60f * .4f), s); if (houses.Any(b => b.Contains(u))) { o.Add(c); break; } }
             }
             return o;
         }
