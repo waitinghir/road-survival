@@ -19,12 +19,12 @@ for(const d of LEVELS){const L=C.parseLevel(d);L.period=840;const path=C.solve(L
  await q.goto('https://clay.local/');await q.waitForSelector('body[data-ready="1"]',{timeout:120000});
  // in every look (their houses differ in height): no walkable cell may hide behind a building, and on a phone held upright
  // whatever is within two steps of you must also be on screen; held sideways, one look is enough
- for(const [vw,vh,looks] of [[390,844,['night','planet','comic']],[844,390,['night']]]){await q.setViewportSize({width:vw,height:vh});for(const lk of looks){await q.evaluate(k=>window.game.setLook(k),lk);
+ for(const [vw,vh,looks] of [[390,844,['night','sunny','comic']],[844,390,['night']]]){await q.setViewportSize({width:vw,height:vh});for(const lk of looks){await q.evaluate(k=>window.game.setLook(k),lk);
   for(const d of PROTO){const [hid,off]=await q.evaluate(i=>{window.game.load(i);return [window.game.occlusion(),window.game.offscreen()];},d.id);
    if(hid.length)errs.push('3d '+lk+' '+vw+'x'+vh+' level '+d.id+': cells hidden behind buildings '+hid.join(' '));
    if(vw<vh&&off.length)errs.push('3d '+lk+' level '+d.id+': cells within two steps off screen '+off.slice(0,6).join(' '));}}}
  await q.setViewportSize({width:390,height:844});
- for(const [id,lk] of [[206,'planet'],[208,'comic']]){await q.evaluate(k=>window.game.setLook(k),lk);const d=PROTO.find(l=>l.id===id);const L=C.parseLevel(d);L.period=720;const sol=C.solve(L,100,4000000).path;
+ for(const [id,lk] of [[206,'sunny'],[208,'comic']]){await q.evaluate(k=>window.game.setLook(k),lk);const d=PROTO.find(l=>l.id===id);const L=C.parseLevel(d);L.period=720;const sol=C.solve(L,100,4000000).path;
   await q.evaluate(i=>window.game.load(i),id);await q.click('#go');
   for(const c of sol){await q.evaluate(m=>window.game.act(m),{U:'up',D:'down',L:'left',R:'right','.':null}[c]);await q.waitForTimeout(40);}
   await q.waitForSelector('#overlay:not([hidden])',{timeout:30000});

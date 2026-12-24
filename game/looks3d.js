@@ -4,7 +4,8 @@
 
 // ---------- 1. night rain: everything is dark except what matters. The road is wet and really mirrors the town ----------
 const NIGHT = {
-  id: 'night', name: '夜雨', tag: '霓虹倒影', R: 17, sun: [-.4, .8, .5], shadows: false, blob: true, mirror: true, spill: true, bloom: .85, bloomCut: .95, round: .03, min: 1.25, gap: 2.15, wild: .5,
+  id: 'night', name: '夜雨', tag: '霓虹倒影', R: 22, sun: [-.4, .8, .5], shadows: false, blob: true, mirror: true, spill: true, bloom: .85, bloomCut: .95, round: .03, min: 1.25, gap: 2.15, wild: .5,
+  veil: '#1c1536', pin: 1.5,
   signGlow: .75, trainGlow: 1.7, beam: ['#4dffa8', .55], hullYou: '#fff3b0', hullPush: '#7cc4ff', hullGlow: 1.15,
   signs: [['#2a0f3f', '#ff7ae0'], ['#35122b', '#ffb27a'], ['#ffe9d2', '#5b1746'], ['#e8469f', '#fff2fa'], ['#1f1746', '#c9a6ff'], ['#ff9a5c', '#3a1024']],
   decal: { cR: ['#ff1e14', 1.5], cR2: ['#ff3a1e', 2.4], cStep: ['#ffffff', .8], cPush: ['#5ab4ff', 2.2], cYou: ['#ffc81f', 1.5], cGoal: ['#19e07f', 1.1] },
@@ -22,13 +23,13 @@ vec3 lamp(vec3 p, vec3 n){ vec3 d=p-uHero; return vec3(1.,.74,.36)*(.55/(1.+dot(
 vec3 shade(vec3 c, float e, vec3 n, vec3 nb, vec3 p, vec3 v, float sh){
   float nv=max(dot(nb,v),0.); vec3 amb=mix(vec3(.035,.03,.085),vec3(.085,.11,.26),n.y*.5+.5), key=max(dot(n,normalize(vec3(-.5,.6,.65))),0.)*vec3(.10,.13,.27);
   vec3 far=mix(vec3(.06,.06,.17),vec3(0.),uFog);
-  vec3 l=amb+key+far+pool(p+n*.45)*exp(-abs(p.y)*.5)*(n.y*.25+.75)+beams(p,n,0.)*1.5+lamp(p,n)*.9;
+  vec3 l=amb+key+far+pool(p+n*.45)*exp(-abs(p.y)*.5)*(n.y*.25+.75)+beams(p,n,0.)*1.5+lamp(p,n)*.55;
   vec3 r=reflect(-v,n); vec3 o=c*l+pool(p+vec3(r.x,0.,r.z)*1.3)*pow(1.-nv,3.)*.45+vec3(.25,.36,.9)*pow(1.-nv,4.)*.16*max(n.y+.3,0.);
   return mist(o+c*e*mix(2.6,1.5,uFog));
 }
 float ring(vec2 x, float t){ vec2 i=floor(x); float o=0.; for(int a=0;a<2;a++) for(int b=0;b<2;b++){ vec2 g=i+vec2(a,b)-.0; float h=h21(g), k=fract(t*(.7+h*.5)+h*7.); vec2 c=g+vec2(h,fract(h*17.))*.8; float d=length(x-c)-k*.55; o+=smoothstep(.07,.0,abs(d))*(1.-k)*sign(d); } return o; }
 vec3 ground(vec3 c, float e, vec3 n, vec3 nb, vec3 p, vec3 v, float sh){
-  if(e>1.5){ float g=step(.93,fract(p.x*.465+.5))+step(.93,fract(p.z*.465+.5)); return mist(c*(.55+.5*(1.-uFog))+vec3(1.,.55,.3)*g*mix(.75,.10,uFog)*(.3+noise(p.xz*.3))+pool(p)*.05); }
+  if(e>1.5){ return mist(c*(.55+.5*(1.-uFog))+pool(p)*.08); }
   float wet=e; vec2 rp=vec2(ring(p.xz*3.1,uTime*1.5),ring(p.xz*3.1+31.7,uTime*1.5))*.8+(vec2(noise(p.xz*7.+uTime),noise(p.xz*7.-uTime+9.))-.5)*.35;
   float pud=smoothstep(.42,.6,fbm(p.xz*.62+3.)), nv=max(dot(nb,v),0.), grit=noise(p.xz*26.)*.35+.8; vec2 uv=gl_FragCoord.xy/uRes+rp*vec2(.010,.016)*(n.y>.5?1.:0.);
   float bl=mix(2.6,.2,pud); vec3 rf=texture2D(uRefl,uv,bl).rgb*.4+texture2D(uRefl,uv+vec2(0.,.012),bl+.6).rgb*.35+texture2D(uRefl,uv-vec2(0.,.016),bl+1.2).rgb*.25;
@@ -36,10 +37,19 @@ vec3 ground(vec3 c, float e, vec3 n, vec3 nb, vec3 p, vec3 v, float sh){
   float fr=mix(.34,1.,pow(1.-nv,2.2))*mix(.5,1.15,pud)*mix(.8,1.,step(.8,wet))*step(.5,n.y);
   return mist(c*l*mix(grit,.62,pud*wet)+rf*fr*2.3+vec3(.5,.6,.9)*max(rp.x,0.)*.05*wet);
 }`,
+  // from above: the lights are where the villages really are
+  isle: `vec3 isle(float h, float coast, float lit, float glow, vec3 n, vec3 p, vec3 v, float line){
+      float moon=max(dot(n,normalize(vec3(-.75,.45,-.35))),0.), sea=1.-smoothstep(-.03,.03,coast); vec3 c=mix(vec3(.018,.022,.07),vec3(.10,.12,.30),moon)*(1.+h*2.4)+vec3(.20,.24,.52)*pow(moon,2.)*smoothstep(.05,.6,h);
+      vec2 q=p.xz*mix(6.5,26.,step(.45,uZoom)); vec2 i=floor(q), f=fract(q)-.5; float r=h21(i), dens=lit*lit*1.15+lit*.25; f+=(vec2(h21(i+3.),h21(i+7.))-.5)*.4; float d=step(1.-dens,r)*smoothstep(.42,.12,length(f))*(.7+.5*sin(uTime*(1.+r*3.)+r*60.)*.35);
+      vec3 warm=mix(vec3(1.,.55,.22),vec3(1.,.85,.62),h21(i+11.)); warm=mix(warm,vec3(1.,.45,.85),step(.9,h21(i+19.))); c+=warm*d*(1.5+lit*2.2)*(1.-.45*uZoom)+vec3(1.,.46,.22)*(glow*glow*1.1+lit*lit*.55)*(1.-.72*uZoom);
+      float w=noise(p.xz*1.6+uTime*.12)*noise(p.xz*3.1-uTime*.1); vec3 s=mix(vec3(.010,.016,.05),vec3(.035,.06,.16),w)+vec3(.10,.20,.48)*exp(-max(-coast,0.)*9.)*.5+vec3(1.,.5,.3)*glow*.30*(.6+w); c=mix(c,s,sea);
+      return c+vec3(1.,.62,.25)*line*1.1; }
+    vec4 puffs(vec2 p){ float k=fbm(p*.13+vec2(uTime*.02,-uTime*.008))+.35*noise(p*.9+uTime*.03)-.17; k=smoothstep(.56,.86,k); return vec4(vec3(.13,.13,.27)+.08*k,k*.55); }`,
   sky: `vec3 sky(vec2 q){ if(uFlip<0.) q.y=2.*uHy-q.y; float a=uRes.x/uRes.y, y=(q.y-uHy)/(1.-min(uHy,.9)); vec2 u=vec2((q.x-.5)*a,q.y);
-    vec3 c=mix(vec3(.16,.06,.22),vec3(.018,.026,.085),smoothstep(-.1,1.,y)); c+=vec3(1.,.30,.36)*exp(-max(y,0.)*4.6)*.7*(1.-abs(q.x-.5)*1.4);
+    float rg=ridge(q.x*2.,3.)*2.; vec3 c=mix(vec3(.16,.06,.22),vec3(.018,.026,.085),smoothstep(-.1,1.,y)); c+=vec3(1.,.30,.36)*exp(-max(y,0.)*4.6)*.7*(1.-abs(q.x-.5)*1.4);
     float cl=fbm(u*vec2(3.,7.)+vec2(uTime*.015,0.)); c*=.75+cl*.6; if(uHy>1.05){ c=vec3(.02,.025,.07)+vec3(.13,.07,.2)*fbm(u*2.4); float s=h21(floor(gl_FragCoord.xy/2./uDpr)); c+=step(.9965,s)*(.35+.4*sin(uTime*2.+s*900.)); }
-    float bx=floor(q.x*26.), hgt=.10+.22*h21(vec2(bx,3.))+.12*h21(vec2(floor(q.x*11.),9.)); if(y<hgt&&uHy<1.05){ c=mix(vec3(.10,.07,.2),c,.45); vec2 w=vec2(fract(q.x*26.*3.),fract(q.y*uRes.y/uDpr/7.)); c+=vec3(1.,.7,.42)*step(.35,w.x)*step(.5,w.y)*step(.62,h21(floor(vec2(q.x*78.,q.y*uRes.y/uDpr/7.))))*.4; } return uFlip<0.?c*c*2.2+c*.25:c; }`,
+    float bx=floor(q.x*26.), hgt=.10+.22*h21(vec2(bx,3.))+.12*h21(vec2(floor(q.x*11.),9.)); if(y<hgt&&uHy<1.05){ c=mix(vec3(.10,.07,.2),c,.45); vec2 w=vec2(fract(q.x*26.*3.),fract(q.y*uRes.y/uDpr/7.)); c+=vec3(1.,.7,.42)*step(.35,w.x)*step(.5,w.y)*step(.62,h21(floor(vec2(q.x*78.,q.y*uRes.y/uDpr/7.))))*.4; }
+    float tw=tower(q,uHy)*step(uHy,1.05); if(tw>0.){ vec2 w=vec2(q.x*uRes.x,q.y*uRes.y)/uDpr/3.; c=mix(vec3(.16,.12,.30),vec3(1.,.72,.45)*.9,step(.45,h21(floor(w)))*step(.3,fract(w.y))); } return uFlip<0.?c*c*2.2+c*.25:c; }`,
   final: `vec3 finish(vec2 q){ vec2 d=q-.5; float ab=dot(d,d)*.0035+uHit*.006; vec3 c=vec3(texture2D(tMain,q+d*ab*2.).r,texture2D(tMain,q).g,texture2D(tMain,q-d*ab*2.).b); c+=texture2D(tBloom,q).rgb*uBloom*.085; c*=1.15; c=c*(2.4*c+.03)/(c*(2.3*c+.62)+.14); c=mix(vec3(dot(c,vec3(.3,.59,.11))),c,1.12); c+=vec3(.012,.008,.03); c*=1.-dot(d,d)*.62; c=mix(c,vec3(1.,.95,.9),uHit*uHit*.55); return c; }`,
   house(k, o) {
     const r = n => hash(o.seed, n + 11), wall = pick(this.c.wall, r(1)), h = o.h, warm = o.side > 0, glow = pick(warm ? ['#ffc07a', '#ffd9a0', '#ffab66'] : ['#ff86d2', '#c99aff', '#ff9ac0'], r(2)), neon = pick(warm ? ['#ff8a3c', '#ffae52', '#ff6a5c'] : ['#ff3fc0', '#a85cff', '#ff5a9e'], r(13)), c = this.c;
@@ -75,19 +85,13 @@ function copies(shapes, spots, place, tintOf, mat = SOLID, shadow = false) {
   shapes.forEach((g, v) => { const list = spots.filter((_, i) => i % shapes.length === v); if (!list.length) return; const m = new THREE.InstancedMesh(g, mat, list.length); list.forEach((s, i) => { const [x, y, z, t, a, b, c] = place(s); m1.compose(ps1.set(x, y, z), q1.setFromEuler(e1.set(0, t, 0)), sc1.set(a, b, c)); m.setMatrixAt(i, m1); m.setColorAt(i, col.set(tintOf(s))); }); if (shadow) m.layers.enable(1); m.frustumCulled = false; world.add(m); });
 }
 
-// the same land / sea noise as the planet's ground shader, so that nothing grows in the water
-const fr1 = v => v - Math.floor(v), h21 = (x, y) => { x = fr1(x * 123.34); y = fr1(y * 456.21); const d = x * (x + 45.32) + y * (y + 45.32); return fr1((x + d) * (y + d)); };
-const vnoise = (x, y) => { const i = Math.floor(x), j = Math.floor(y); let f = x - i, g = y - j; f = f * f * (3 - 2 * f); g = g * g * (3 - 2 * g); return lerp(lerp(h21(i, j), h21(i + 1, j), f), lerp(h21(i, j + 1), h21(i + 1, j + 1), f), g); };
-const sst = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); };
-function landAt(x, z) { const u = x * .16 + 11, v = z * .16 + 11, h = vnoise(u, v) * .55 + vnoise(u * 2.1 + 7, v * 2.1 + 7) * .3 + vnoise(u * 4.3 + 3, v * 4.3 + 3) * .15 + .1 * Math.sin(Math.hypot(x, z) * .5); return lerp(h, .75, sst(12, 8, Math.abs(x)) * sst(26, 17, Math.abs(z)) * .8); }
-
-// ---------- 2. a small planet above the clouds: a pale, soft world, so the few strong colours are the game ----------
-const PLANET = {
-  id: 'planet', name: '雲上星球', tag: '柔和明亮', R: 14.5, sun: [-.62, .72, .3], shadows: true, soft: .0013, bloom: .5, bloomCut: 1.0, round: .05, min: 1.0, gap: 1.75, wild: 1.1,
+// ---------- 2. a clear day on the island: a pale, soft world, so the few strong colours are the game ----------
+const SUNNY = {
+  id: 'sunny', name: '晴天', tag: '柔和明亮', veil: '#fff6f4', you: ['#ffe640', '#ffd21a'], R: 20, sun: [-.62, .72, .3], shadows: true, soft: .0013, bloom: .5, bloomCut: 1.0, round: .05, min: 1.0, gap: 1.75, wild: 1.1,
   signGlow: .1, trainGlow: .1, beam: ['#6dffb0', .5], hullYou: '#ffffff', hullPush: '#ffffff',
   signs: [['#ffffff', '#8b83c4'], ['#efe6ff', '#7a6fb8'], ['#ffe9ef', '#b06a8c'], ['#8f88c8', '#ffffff']],
-  decal: { cR: ['#ff3a30'], cR2: ['#ff6e60'], cStep: ['#ffffff'], cPush: ['#2583ff'], cYou: ['#ffb800'], cGoal: ['#19c877'] },
-  c: { road: '#a7a3cf', road2: '#a29ecb', line: '#ffffff', zebra: '#ffffff', walkBase: '#d9d0e6', walk: ['#f7f1f5', '#f3ebf3', '#fbf6f8'], kerb: '#ffffff', step: '#e2d3e6', stepTop: '#fffafc', bed: '#e6d3e2', leaf: ['#d9c6f2', '#e6d8f8', '#cdb6ec', '#f3e6fb'], nook: '#c9b8e0', trim: '#ffffff', dark: '#6f6a96', wall: ['#fff8f4', '#f6efff', '#fff0f0', '#f1f3ff'], home: '#fffdf6', scoot: ['#d5cfe6', '#cbc4df', '#ddd2e4'], rail: '#ffffff', rail2: '#e4dcf2', train: '#ffffff', trainLine: '#b9a8e6', trainWin: '#8f88c8', ground: '#ffffff', puff: ['#ffffff', '#ffe6f0'] },
+  decal: { cR: ['#ff3a30'], cR2: ['#ff6e60'], cStep: ['#ffffff'], cPush: ['#2583ff'], cYou: ['#ffcf00'], cGoal: ['#19c877'] },
+  c: { road: '#9793c6', road2: '#928ec2', line: '#ffffff', zebra: '#ffffff', walkBase: '#d9d0e6', walk: ['#f7f1f5', '#f3ebf3', '#fbf6f8'], kerb: '#ffffff', step: '#e2d3e6', stepTop: '#fffafc', bed: '#e6d3e2', leaf: ['#cdb4ee', '#dcc8f6', '#bda0e4', '#ecdcfa'], nook: '#c9b8e0', trim: '#ffffff', dark: '#6f6a96', wall: ['#fff8f4', '#f6efff', '#fff0f0', '#f1f3ff'], home: '#fffdf6', scoot: ['#d5cfe6', '#cbc4df', '#ddd2e4'], rail: '#ffffff', rail2: '#e4dcf2', train: '#ffffff', trainLine: '#b9a8e6', trainWin: '#8f88c8', ground: '#ffffff', puff: ['#ffffff', '#ffe6f0'] },
   car: { body: ['#ff6f61', '#ff8a70', '#f2566b', '#ff9a8c'], dark: '#5a5480', glass: '#5b5f94', trim: '#fff4f0', glow: .5 },
   tall: (x, y) => .95 + .5 * Math.floor(hash(x * 5, y + 3) * 2.5),
   glsl: `
@@ -99,30 +103,40 @@ vec3 shade(vec3 c, float e, vec3 n, vec3 nb, vec3 p, vec3 v, float sh){
   return mist(o+c*e);
 }
 vec3 ground(vec3 c, float e, vec3 n, vec3 nb, vec3 p, vec3 v, float sh){
-  if(e>1.5){ float h=fbm(p.xz*.16+11.)+.10*sin(length(p.xz)*.5), town=smoothstep(12.,8.,abs(p.x))*smoothstep(26.,17.,abs(p.z)); h=mix(h,.75,town*.8);
+  if(e>1.5){ float h=.8-.5*smoothstep(14.,20.,-p.x+5.*noise(vec2(p.z*.2,3.)));
     vec3 g=mix(vec3(.86,.70,.86),vec3(.93,.82,.92),noise(p.xz*1.3)); vec3 sea=mix(vec3(.30,.44,.86),vec3(.50,.68,.98),smoothstep(.2,.45,h)); sea+=smoothstep(.75,.9,noise(p.xz*2.6+vec2(uTime*.35,0.)))*.10; float foam=smoothstep(.03,.0,abs(h-.452+.012*sin(uTime*1.4+p.x)));
     c=mix(sea,vec3(1.,.95,.86),smoothstep(.44,.46,h)); c=mix(c,g,smoothstep(.485,.51,h)); c=mix(c,vec3(1.),foam*.8); }
   else c*=.985+.03*noise(p.xz*9.);
   return shade(c,0.,n,nb,p,v,sh);
 }`,
+  isle: `vec3 isle(float h, float coast, float lit, float glow, vec3 n, vec3 p, vec3 v, float line){
+      float d=dot(n,normalize(vec3(-.7,.55,-.4)))*.5+.5, l=smoothstep(.45,.92,d), cs=smoothstep(.5,.75,fbm((p.xz+vec2(1.6,1.2))*.13+vec2(uTime*.02,-uTime*.008))+.35*noise((p.xz+vec2(1.6,1.2))*.9+uTime*.03)-.17)*.35; l*=1.-cs;
+      vec3 c=mix(vec3(.80,.86,.60),vec3(.42,.66,.50),smoothstep(.004,.06,h)); c=mix(c,vec3(.40,.52,.62),smoothstep(.10,.38,h)); c=mix(c,vec3(.98,.96,1.),smoothstep(.50,.78,h)); c=mix(c,vec3(1.,.90,.80),smoothstep(.12,.55,lit)*.85);
+      c*=mix(vec3(.50,.48,.82),vec3(1.10,1.03,.93),l); float w=noise(p.xz*1.3+uTime*.25), dp=max(-coast,0.); vec3 s=mix(vec3(.45,.80,.92),vec3(.22,.45,.86),smoothstep(0.,.75,dp)); s+=smoothstep(.78,.9,w)*.10; s=mix(s,vec3(1.),smoothstep(.06,.0,abs(dp-.10-.05*sin(uTime*.9+w*3.)))*.55); s*=1.-cs*.5;
+      c=mix(vec3(1.,.95,.82),c,smoothstep(.0,.10,coast)); c=mix(s,c,smoothstep(-.03,.03,coast)); return mix(c,vec3(1.),line*.95); }
+    vec4 puffs(vec2 p){ float k=fbm(p*.13+vec2(uTime*.02,-uTime*.008))+.35*noise(p*.9+uTime*.03)-.17; k=smoothstep(.56,.72,k); return vec4(vec3(1.,.98,.98)-.08*(1.-k),k*.78); }`,
   sky: `vec3 sky(vec2 q){ float a=uRes.x/uRes.y, y=clamp((q.y-min(uHy,.0+uHy))/(1.-min(uHy,.8)),-1.,1.); vec2 u=vec2((q.x-.5)*a,q.y); if(uHy>1.05) y=q.y*1.1-.1;
-    vec3 c=mix(vec3(1.,.86,.82),vec3(.62,.74,1.),smoothstep(-.05,.95,y)); c=mix(c,vec3(.50,.60,.98),smoothstep(.7,1.4,y+.2)); vec2 s=u-vec2(-.13,uHy>1.05?.86:uHy+.10); c+=vec3(1.,.8,.6)*exp(-dot(s,s)*60.)*.55; c=mix(c,vec3(1.,.985,.95),smoothstep(.052,.049,length(s)));
-    float k=fbm(u*vec2(4.,9.)+vec2(uTime*.02,0.)); c=mix(c,vec3(1.,.97,.98),smoothstep(.5,.72,k)*.75); return c; }`,
-  final: `vec3 finish(vec2 q){ vec2 d=q-.5; vec3 c=texture2D(tMain,q).rgb; c+=texture2D(tBloom,q).rgb*uBloom*.10; c=mix(c,vec3(1.,.9,.88),uHit*.4); c=c/(1.+max(c-1.,0.)); c=mix(vec3(dot(c,vec3(.3,.59,.11))),c,1.14); c=pow(c,vec3(1.08)); c*=1.-dot(d,d)*.16; return c; }`,
+    vec3 c=mix(vec3(1.,.88,.84),vec3(.42,.66,1.),smoothstep(-.05,.75,y)); c=mix(c,vec3(.30,.52,.98),smoothstep(.7,1.4,y+.2)); vec2 s=u-vec2(-.13,uHy>1.05?.86:uHy+.10); c+=vec3(1.,.8,.6)*exp(-dot(s,s)*60.)*.55; c=mix(c,vec3(1.,.985,.95),smoothstep(.052,.049,length(s)));
+    float k=fbm(u*vec2(4.,9.)+vec2(uTime*.02,0.)); c=mix(c,vec3(1.,.97,.98),smoothstep(.5,.72,k)*.75); if(uHy<1.05){ float z=q.y-uHy; c=mix(c,vec3(.72,.76,.98),step(z,ridge(q.x*1.4,2.)*1.25)*.8); c=mix(c,vec3(.80,.80,.96),tower(q,uHy)); c=mix(c,vec3(.80,.80,.97),step(z,ridge(q.x*2.,7.)*.75)); } return c; }`,
+  final: `vec3 finish(vec2 q){ vec2 d=q-.5; vec3 c=texture2D(tMain,q).rgb; c+=texture2D(tBloom,q).rgb*uBloom*.10; c=mix(c,vec3(1.,.9,.88),uHit*.4); c=c/(1.+max(c-1.,0.)); c=mix(vec3(dot(c,vec3(.3,.59,.11))),c,1.26); c=pow(c,vec3(1.22)); c*=1.-dot(d,d)*.16; return c; }`,
+  // a townhouse as they are here: arcade below, balconies with plants, water tank or a tin shed on the flat roof
   house(k, o) {
-    const c = this.c, r = n => hash(o.seed, n + 11), w = pick(c.wall, r(1)), h = o.h, roof = pick(['#b7aee6', '#e7b3cf', '#c7bdf0', '#f0c3d2'], r(2));
-    k.add(box(.94, h, 1.2, .07), w, 0, h / 2, -.66); if (r(3) < .62) k.add(roofGeo(), roof, 0, h + .27, -.66, { sx: 1.04, sz: 1.3 }).add(box(.14, .3, .14, .03), w, .22, h + .38, -.8); else k.add(ball(.47, 18), roof, 0, h - .02, -.66, { sy: .8, sz: 1.2 }).add(cyl(.02, .02, .3, 6), '#ffffff', 0, h + .45, -.66).add(ball(.05, 8), '#ffffff', 0, h + .62, -.66);
-    k.add(box(.3, .5, .05, .02), roof, -.2, .27, -.05).add(ball(.15, 12), roof, -.2, .5, -.08, { sz: .3 }).add(box(.3, .3, .04, .02), '#ffffff', .22, .48, -.06).add(box(.22, .22, .05), '#9d97d2', .22, .48, -.05); k.add(box(.36, .1, .12, .03), '#ffffff', .22, .28, 0); for (let i = 0; i < 3; i++) k.add(ball(.065, 7), c.leaf[i], .12 + i * .1, .36, .01);
-    for (let y = 1.0; y < h - .15; y += .5) for (const x of [-.22, .22]) k.add(box(.26, .28, .04, .02), '#ffffff', x, y, -.06).add(box(.19, .21, .05), '#a7a1da', x, y, -.05);
+    const c = this.c, r = n => hash(o.seed, n + 11), w = pick(c.wall, r(1)), h = o.h, a = pick(['#c9bfee', '#e9bfd3', '#d6ccf4', '#f0cbd8'], r(2)), D = '#8f88bf';
+    k.add(box(.98, h, 1.3, .03), w, 0, h / 2, -.7).add(box(.84, .6, .03), D, 0, .34, -.04).add(box(.5, .56, .03), pick(['#efe9fb', '#d8d0f0', '#fbe9f0'], r(3)), -.14, .33, -.03); for (let i = 0; i < 4; i++) k.add(box(.5, .015, .02), '#c4bae4', -.14, .14 + i * .12, -.01); for (const s of [-.45, .45]) k.add(box(.09, .7, .12), w, s, .35, 0);
+    k.add(box(1, .2, .08, .02), a, 0, .8, .01).add(box(.6, .05, .02), '#ffffff', 0, .8, .055);
+    for (let y = 1.16, f = 0; y < h - .12; y += .5, f++) { k.add(box(.78, .3, .03), D, 0, y, -.045).add(box(.04, .3, .04), '#ffffff', 0, y, -.03).add(box(.86, .05, .2), '#ffffff', 0, y - .2, .03).add(box(.86, .02, .02), '#ffffff', 0, y - .06, .12); for (let i = 0; i < 5; i++) k.add(box(.015, .13, .015), '#ffffff', -.4 + i * .2, y - .12, .12); if (r(20 + f) < .7) for (let i = 0; i < 3; i++) k.add(ball(.07, 7), c.leaf[(i + f) & 3], (r(30 + f) - .5) * .5 + i * .1, y - .1, .07); if (r(40 + f) < .5) k.add(box(.8, .02, .2), a, 0, y + .2, .04, { rx: .4 }); }
+    k.add(box(1, .1, .05), '#ffffff', 0, h + .03, -.07).add(box(.05, .1, 1.3), '#ffffff', .475, h + .03, -.7).add(box(.05, .1, 1.3), '#ffffff', -.475, h + .03, -.7);
+    if (r(5) < .5) k.add(box(.8, .3, .7), '#efe8f8', 0, h + .15, -.85).add(box(.94, .04, .9), a, 0, h + .36, -.8, { rx: .16 }); else { k.add(cyl(.17, .17, .34, 14), '#e4e2f2', .16, h + .36, -.8).add(cyl(.02, .17, .08, 14), '#cfcbe8', .16, h + .57, -.8); for (const x of [-.1, .1]) k.add(box(.03, .2, .22), D, .16 + x, h + .1, -.8); k.add(ball(.13, 8), c.leaf[1], -.26, h + .1, -.4).add(ball(.1, 8), c.leaf[3], -.2, h + .1, -.62); }
   },
   low(k, o) { const h = Math.max(.14, Math.min(o.h, .8)); k.add(box(.96, h, .8, .06), '#ffffff', 0, h / 2, -.5); for (let i = 0; i < 5; i++) { const q = .7 + hash(o.seed, i) * .75; k.add(ball(.16, 9), this.c.leaf[(i + o.seed) & 3], -.36 + (i % 3) * .34 + hash(o.seed, i + 7) * .08, h + .04, -.28 - Math.floor(i / 3) * .4, { sx: q, sy: q, sz: q }); } if (hash(o.seed, 9) < .5) k.add(ball(.05, 6), '#ffffff', .1, h + .24, -.3); },
   lamp(k, x, y, z) { k.add(cyl(.025, .035, 1.1, 8), '#ffffff', x, y + .55, z).add(ball(.11, 12), '#fff2cf', x, y + 1.14, z, { e: .35 }); },
   fill(E, spots, o) {
-    const tree = c => { const k = new Kit(); k.add(cyl(.05, .07, .5, 6), '#b79bb8', 0, .25, 0).add(ball(.36, 10), c[0], 0, .72, 0).add(ball(.26, 9), c[1], .22, .58, .1).add(ball(.24, 9), c[2], -.2, .6, -.08).add(ball(.2, 8), c[3], .02, 1.0, .04); return k.bake(); }, pine = new Kit().add(cyl(.05, .06, .3, 6), '#b79bb8', 0, .15, 0).add(cyl(.02, .34, .6, 8), '#c9bdf0', 0, .55, 0).add(cyl(.01, .25, .5, 8), '#d9d0f7', 0, .88, 0).bake();
-    const land = ([x, z]) => landAt(x, z) > .53, far = spots.filter(land); copies([tree(this.c.leaf), pine, tree(['#fbd3e2', '#fff3f7', '#f5bcd2', '#ffe3ec'])], far.filter(s => s[2] > .3), ([x, z, j]) => { const s = .75 + hash(j * 999 | 0, 2) * .8; return [x, -.08, z, j * 9, s, s, s]; }, () => '#ffffff', SOLID, true);
-    const h = new Kit(); h.add(box(.95, .8, .95, .06), '#ffffff', 0, .4, 0).add(roofGeo(), '#ffffff', 0, 1.06, 0, { sx: 1.1, sz: 1.1 }).add(box(.24, .4, .03), '#a7a1da', 0, .22, .48); copies([h.bake()], far.filter(s => s[2] <= .3), ([x, z, j]) => [x, -.05, z, Math.floor(j * 40) * Math.PI / 2, 1, .8 + j * 1.6, 1], ([x, z, j]) => pick(['#fff6f2', '#ece4ff', '#ffe6ee', '#e6eaff'], j * 3.3), SOLID, true);
-    // windmills, drifting clouds, balloons and a flock of birds: the planet is never still
-    this.mv = []; for (const [x, z] of [[-o.span / 2 - 4.4, -5], [o.span / 2 + 4.6, -9], [-o.span / 2 - 6, 7]]) { new Kit().at(x, 0, z).add(cyl(.28, .5, 2.4, 12), '#ffffff', 0, 1.2, 0).add(ball(.32, 12), '#e7b3cf', 0, 2.45, 0).mesh(); const g = new THREE.Group(), b = new Kit(); for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; b.add(box(.2, 1.25, .04), '#ffffff', -Math.sin(a) * .72, Math.cos(a) * .72, 0, { rz: a }).add(box(.05, 1.4, .06), '#b7aee6', -Math.sin(a) * .7, Math.cos(a) * .7, .02, { rz: a }); } b.mesh(SOLID, g); g.position.set(x, 2.45, z + .42); world.add(g); this.mv.push(t => { g.rotation.z = t * .7 + x; }); }
+    const tree = c => { const k = new Kit(); k.add(cyl(.05, .07, .5, 6), '#b79bb8', 0, .25, 0).add(ball(.36, 10), c[0], 0, .72, 0).add(ball(.26, 9), c[1], .22, .58, .1).add(ball(.24, 9), c[2], -.2, .6, -.08).add(ball(.2, 8), c[3], .02, 1.0, .04); return k.bake(); };
+    const land = ([x]) => x > -14, far = spots.filter(land); copies([tree(this.c.leaf), tree(['#fbd3e2', '#fff3f7', '#f5bcd2', '#ffe3ec'])], far.filter(s => s[2] < .22), ([x, z, j]) => { const s = .75 + hash(j * 999 | 0, 2) * .8; return [x, -.08, z, j * 9, s, s, s]; }, () => '#ffffff', SOLID, true);
+    const kinds = [0, 1, 2].map(v => { const h = new Kit(); h.add(box(1.5, 1, 1.4), '#ffffff', 0, .5, 0).add(box(1.56, .05, 1.46), '#ffffff', 0, 1, 0); for (let s = 0; s < 4; s++) for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) { const a = s * Math.PI / 2, u = -.46 + x * .46, q = s % 2 ? .755 : .705; h.add(pane(.28, .16), '#a7a1da', Math.cos(a) * u + Math.sin(a) * q, .2 + y * .28, -Math.sin(a) * u + Math.cos(a) * q, { ry: a }); } if (v < 2) h.add(v ? box(1.1, .16, .8) : cyl(.25, .25, .22, 12), v ? '#dccdf2' : '#e4e2f2', .1, 1.1, 0); return h.bake(); });
+    copies(kinds, far.filter(s => s[2] >= .22 && s[2] < .97), ([x, z, j]) => [x, -.05, z, 0, 1, 1 + hash(j * 99 | 0, 3) * 2.1, 1], ([, , j]) => pick(['#fff6f2', '#ece4ff', '#ffe6ee', '#e6eaff', '#fff0e2'], j * 3.3), SOLID, true);
+    // wind turbines on the coast, drifting clouds, balloons and a flock of birds: the island is never still
+    this.mv = []; for (const [x, z] of [[-o.span / 2 - 11.5, -7], [-o.span / 2 - 11, -17], [-o.span / 2 - 12, 4]]) { new Kit().at(x, 0, z).add(cyl(.05, .11, 5, 10), '#ffffff', 0, 2.5, 0).add(box(.16, .16, .4, .05), '#ffffff', 0, 5, .05).mesh(); const g = new THREE.Group(), b = new Kit(); for (let i = 0; i < 3; i++) { const a = i * Math.PI * 2 / 3; b.add(box(.13, 1.9, .03), '#ffffff', -Math.sin(a) * .95, Math.cos(a) * .95, 0, { rz: a }); } b.mesh(SOLID, g); g.position.set(x, 5, z + .3); world.add(g); this.mv.push(t => { g.rotation.z = t * 1.1 + x; }); }
     const cl = i => { const k = new Kit(); for (let a = 0; a < 6; a++) k.add(ball(.5, 10), '#ffffff', (a - 2.5) * .46, hash(a, i) * .25, (hash(a, i + 4) - .5) * .5, { sx: .7 + hash(a, i + 8) * .5, sy: .55 + hash(a, i + 9) * .35, sz: .9, e: .1 }); const m = k.mesh(SOLID, world); return m; };
     for (let i = 0; i < 13; i++) { const m = cl(i), r = o.span / 2 + 4.5 + hash(i, 2) * 15, a0 = i * 2.4, y = 3.2 + hash(i, 5) * 3.4, s = .9 + hash(i, 7) * 1.3; m.scale.setScalar(s); this.mv.push(t => { const a = a0 + t * .016 * (i % 2 ? 1 : .7); let x = Math.cos(a) * r, z = Math.sin(a) * r - 2; if (Math.abs(x) < o.span / 2 + 2.6 && z > o.zv - 3) x = Math.sign(x || 1) * (o.span / 2 + 2.6); m.position.set(x, y + Math.sin(t * .4 + i) * .2, z); }); }
     ['#cdbcf5', '#f5b8d0', '#ffd9c4'].forEach((c, i) => { const g = new THREE.Group(), k = new Kit(); k.add(ball(.8, 18), c, 0, 1.5, 0, { sy: 1.12 }); for (let j = 0; j < 4; j++) k.add(ball(.806, 18), '#ffffff', 0, 1.5, 0, { sx: .28, sy: 1.12, ry: j * Math.PI / 4 }); k.add(box(.34, .26, .34, .05), '#c7a6a0', 0, .2, 0); for (const s of [-1, 1]) k.add(box(.015, .6, .015), '#ffffff', s * .15, .55, 0); k.mesh(SOLID, g); world.add(g); const p = [[-o.span / 2 - 2.2, 3.8, o.end - 7], [o.span / 2 + 3, 4.6, o.end - 10], [o.span / 2 + 6, 3.6, 2]][i]; this.mv.push(t => { g.position.set(p[0] + Math.sin(t * .13 + i) * .8, p[1] + Math.sin(t * .5 + i * 2) * .3, p[2]); g.rotation.y = t * .1; }); });
@@ -133,7 +147,7 @@ vec3 ground(vec3 c, float e, vec3 n, vec3 nb, vec3 p, vec3 v, float sh){
 
 // ---------- 3. comic: ink lines, dots and sound words. The town is printed in one ink; only the game is in colour ----------
 const COMIC = {
-  id: 'comic', name: '漫畫', tag: '墨線網點', R: 17, sun: [-.7, .75, .35], shadows: true, soft: .0004, jitter: 0, edges: true, round: 0, min: 1.25, gap: 2.2, wild: .4, words: true, pose: 12,
+  id: 'comic', name: '漫畫', tag: '墨線網點', veil: '#ffffff', R: 22, sun: [-.7, .75, .35], shadows: true, soft: .0004, jitter: 0, edges: true, round: 0, min: 1.25, gap: 2.2, wild: .4, words: true, pose: 12,
   signGlow: 0, trainGlow: 0, beam: ['#35ff9a', .45], hullYou: '#14142b', hullPush: '#ffffff', hullCar: '#14142b',
   signs: [['#ffffff', '#1b1c3a'], ['#1b1c3a', '#ffffff'], ['#d3dcf2', '#1b1c3a'], ['#ffffff', '#1b1c3a']],
   decal: { cR: ['#f5121f'], cR2: ['#ff6b5e'], cStep: ['#14142b'], cPush: ['#1479ff'], cYou: ['#ffcf00'], cGoal: ['#12c46b'] },
@@ -150,11 +164,16 @@ vec3 shade(vec3 c, float e, vec3 n, vec3 nb, vec3 p, vec3 v, float sh){
   o+=step(.93,dot(reflect(-v,nb),uSun))*.35*lit; return mist(o+c*e*.2);
 }
 vec3 ground(vec3 c, float e, vec3 n, vec3 nb, vec3 p, vec3 v, float sh){
-  if(e>1.5){ vec2 g=abs(fract(p.xz*.455)-.5); c=mix(c,vec3(.72,.78,.95),step(.42,max(g.x,g.y))); }
   float lit=n.y>.5?step(.5,sh):step(.5,sh)*step(.1,dot(n,uSun)); vec3 dk=c*vec3(.42,.46,.78); vec3 o=mix(mix(dk,c,dots(.42)*.35),c,lit); if(e>.8&&e<1.5) o=mix(o,o*.86,dots(.34)*lit); return mist(o);
 }`,
+  isle: `vec3 isle(float h, float coast, float lit, float glow, vec3 n, vec3 p, vec3 v, float line){
+      vec3 ink=vec3(.010,.011,.045); float d=dot(n,normalize(vec3(-.7,.5,-.45))), k=smoothstep(.62,.02,d)*smoothstep(.0,.02,h); vec2 q=mat2(.707,.707,-.707,.707)*gl_FragCoord.xy/(4.2*uDpr); float dt=smoothstep(-.12,.12,k*.95-length(fract(q)-.5));
+      vec3 c=mix(vec3(1.),vec3(.34,.40,.78),dt); c=mix(c,ink,smoothstep(.20,-.12,d)*.9*smoothstep(.02,.08,h)); vec2 g=abs(fract(p.xz*3.2)-.5); c=mix(c,ink,step(.30,lit)*step(max(g.x,g.y),.26));
+      float dp=max(-coast,0.), wv=sin(dp*26.-uTime*1.2+noise(p.xz)*3.); vec3 s=mix(vec3(.10,.50,.98),vec3(1.),smoothstep(.86,.95,wv)*exp(-dp*2.2)); s=mix(s,vec3(1.),smoothstep(-.12,.12,.30*(1.-dp)-length(fract(q*.6)-.5))*.5);
+      float px=fwidth(coast)+.006; c=mix(s,c,smoothstep(-px,px,coast)); c=mix(c,ink,smoothstep(.055+px,.055,abs(coast))); return mix(c,vec3(1.,.16,.12),line); }
+    vec4 puffs(vec2 p){ float k=fbm(p*.13+vec2(uTime*.02,-uTime*.008))+.35*noise(p*.9+uTime*.03)-.17; float a=smoothstep(.62,.63,k); return vec4(mix(vec3(.010,.011,.045),vec3(1.),smoothstep(.645,.65,k)),a*.96); }`,
   sky: `vec3 sky(vec2 q){ float a=uRes.x/uRes.y; vec2 u=vec2((q.x-.5)*a,q.y-(uHy>1.05?.5:uHy-.03)); float an=atan(u.x,u.y)+uTime*.04, r=length(u), s=step(.5,fract(an*3.8197)); vec3 c=mix(vec3(.06,.42,.95),vec3(.18,.62,1.),s);
-    vec2 g=mat2(.707,.707,-.707,.707)*gl_FragCoord.xy/(9.*uDpr); float d=length(fract(g)-.5); c=mix(c,vec3(1.),step(d,.62-r*1.7)); return c; }`,
+    vec2 g=mat2(.707,.707,-.707,.707)*gl_FragCoord.xy/(9.*uDpr); float d=length(fract(g)-.5); c=mix(c,vec3(1.),step(d,.62-r*1.7)); if(uHy<1.05){ float z=q.y-uHy, h=ridge(q.x*1.6,2.)*1.35, w=2.2*uDpr/uRes.y; if(z<h) c=mix(vec3(.80,.86,.98),vec3(.55,.64,.92),step(d,.30-z*2.)); if(abs(z-h)<w) c=vec3(.010,.011,.045); float t=tower(q,uHy); vec2 e=vec2(2.2*uDpr)/uRes; float o=max(max(tower(q+vec2(e.x,0.),uHy),tower(q-vec2(e.x,0.),uHy)),tower(q-vec2(0.,e.y),uHy)); if(o>.5) c=vec3(.010,.011,.045); if(t>.5) c=vec3(1.); } return c; }`,
   // ink: lines where depth or colour jumps, thicker near the camera, and a slightly misprinted colour plate
   final: `float lz(vec2 q){ float d=texture2D(tDepth,q).r*2.-1.; return 2.*uNear*uFar/(uFar+uNear-d*(uFar-uNear)); }
     vec3 finish(vec2 q){ vec2 px=uDpr*.9/uRes, d=q-.5; vec2 mis=d*length(d)*.006; vec3 c=texture2D(tMain,q).rgb; c.r=texture2D(tMain,q+mis).r; c.b=texture2D(tMain,q-mis).b;
@@ -179,5 +198,5 @@ vec3 ground(vec3 c, float e, vec3 n, vec3 nb, vec3 p, vec3 v, float sh){
   carTick(v, s) { const m = v.speed || (v.speed = v.g.getObjectByName('speed')); m.visible = s > .15; m.scale.z = Math.max(.05, s); },
   tick() {},
 };
-const LOOKS = [NIGHT, PLANET, COMIC];
+const LOOKS = [NIGHT, SUNNY, COMIC];
 if (typeof module !== 'undefined') module.exports = {};
