@@ -36,13 +36,26 @@ public static class ProjectTools
         EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(Main, true) }; AssetDatabase.SaveAssets(); Debug.Log("SCENE_OK");
     }
 
-    // writes the Xcode project to unity/Build/iOS; signing and installing happen in Xcode
+    // write an Xcode project to unity/Build; signing and installing happen in Xcode
     [MenuItem("Road Life/Export for iPhone")]
-    public static void ExportIPhone()
+    public static void ExportIPhone() => Export("Build/iOS", iOSSdkVersion.DeviceSDK);
+    [MenuItem("Road Life/Export for the iPhone simulator")]
+    public static void ExportSimulator() => Export("Build/Simulator", iOSSdkVersion.SimulatorSDK);
+
+    static void Export(string to, iOSSdkVersion sdk)
     {
         PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.iOS, "com.waitinghir.roadsurvival");
-        var r = BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes = new[] { Main }, locationPathName = "Build/iOS", target = BuildTarget.iOS, targetGroup = BuildTargetGroup.iOS }).summary;
-        Debug.Log($"EXPORT {r.result}, {r.totalErrors} errors"); if (Application.isBatchMode) EditorApplication.Exit(r.result == UnityEditor.Build.Reporting.BuildResult.Succeeded ? 0 : 1);
+        PlayerSettings.iOS.simulatorSdkArchitecture = AppleMobileArchitectureSimulator.ARM64; PlayerSettings.iOS.sdkVersion = sdk; bool ok = false;
+        try
+        {
+            var r = BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes = new[] { Main }, locationPathName = to, target = BuildTarget.iOS, targetGroup = BuildTargetGroup.iOS }).summary;
+            ok = r.result == UnityEditor.Build.Reporting.BuildResult.Succeeded; Debug.Log($"EXPORT {r.result}, {r.totalErrors} errors");
+#if UNITY_IOS
+            var plist = new UnityEditor.iOS.Xcode.PlistDocument(); plist.ReadFromFile(to + "/Info.plist"); plist.root.SetString("CFBundleDevelopmentRegion", "zh-Hant"); plist.root.CreateArray("CFBundleLocalizations").AddString("zh-Hant"); plist.WriteToFile(to + "/Info.plist"); // a Chinese app, not an English one
+#endif
+        }
+        finally { PlayerSettings.iOS.sdkVersion = iOSSdkVersion.DeviceSDK; AssetDatabase.SaveAssets(); }
+        if (Application.isBatchMode) EditorApplication.Exit(ok ? 0 : 1);
     }
 
     // ROAD_TOUR=<folder for the pictures>: plays the whole app by itself, then quits with 0 when nothing went wrong

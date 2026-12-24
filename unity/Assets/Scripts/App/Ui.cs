@@ -12,7 +12,7 @@ namespace RoadLife.App
         public static readonly Color Paper = Models.Hex("faf4e8"), Ink = Models.Hex("33302e"), Soft = Models.Hex("766e65"), Line = Models.Hex("e4d9c6"), Main = Models.Hex("33302e"), Plain = Models.Hex("ece2d0"), Star = Models.Hex("eeb021");
         static Font font;
         static readonly Dictionary<string, Sprite> icons = new Dictionary<string, Sprite>();
-        // the phone's own Chinese font for now
+        // the phone's own Chinese font for now. On an iPhone, Unity picks the Simplified one, which puts commas in the corner: ship our own font with the final art
         static Font F => font ? font : font = Font.CreateDynamicFontFromOSFont(new[] { "PingFang TC", "PingFangTC-Regular", "Heiti TC", "STHeiti" }, 32);
 
         // white shapes with soft edges; x and y run from -1 to 1
