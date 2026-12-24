@@ -575,7 +575,7 @@ function act(d) {
   anim = { from, t0: now, dur: pushed.length ? 250 : 210, pushed, d }; planCars(true); planMarks();
   if (pushed.length) { SFX.push(); const p = S.push[pushed[0]], v = vec(d); puff('dust', wx(p.y) - v[0] * .45, floorY(p.x, p.y) + .06, wz(p.x) - v[1] * .45, 5); if (hist.length % 3 === 1) word('嘿咻！', wx(p.y), 1.2, wz(p.x)); } else d ? SFX.step() : SFX.wait();
   // a car rushes past right beside you
-  for (const v of cars.values()) { const lane = L.lanes[v.lane]; for (let i = v.from; i < v.to; i++) { const [x, y] = lanePos(lane, i + .5); if (Math.abs(y - S.p.y) === 1 && Math.abs(x - S.p.x) <= .6 && isRoad(S.p.x, y)) { SFX.whoosh(); shake = CALM ? 0 : Math.max(shake, .05); word('咻—', wx(y), .9, wz(x)); puff('spray', wx(lerp(y, S.p.y, .5)), .1, wz(S.p.x), 7); } } }
+  for (const v of cars.values()) { const lane = L.lanes[v.lane]; for (let i = v.from; i < v.to; i++) { const [x, y] = lanePos(lane, i + .5); if (Math.abs(y - S.p.y) === 1 && Math.abs(x - S.p.x) <= .6 && isRoad(S.p.x, y)) { SFX.whoosh(); player.scare = now + 90; shake = CALM ? 0 : Math.max(shake, .05); word('咻—', wx(y), .9, wz(x)); puff('spray', wx(lerp(y, S.p.y, .5)), .1, wz(S.p.x), 7); } } }
   if (S.status === 'crash') { fx = { kind: 'crash', t0: now + anim.dur * .7, who: S.msg === 'stroller' ? 'stroller' : 'player' }; SFX.horn(); } else if (S.status === 'win') fx = { kind: 'win', t0: now + anim.dur };
   if (S.status !== 'play') { const at = S; setTimeout(() => { if (S === at) ending(); }, S.status === 'win' ? 2500 : 1400); }
   $('hint').hidden = true; hud();
@@ -642,6 +642,20 @@ let last = performance.now(), shake = 0, slow = [0, 0], dn = 0;
 function shout(t, good) { const e = $('shout'); e.textContent = t; e.className = 'shout' + (good ? ' good' : ''); e.hidden = false; e.t0 = performance.now(); }
 function mark(k, x, y, z, r, a, s = 1) { m1.compose(ps1.set(x, y, z), q1.setFromEuler(e1.set(0, r, 0)), sc1.set(s, 1, s)); decals.setMatrixAt(dn, m1); decals.setColorAt(dn++, col.setRGB(k, a, 0)); }
 function tag(el, show, x, y, z, bob = 0) { if (show) { const w = stage.clientWidth, [px, py] = toScreen(x, y, z); el.hidden = false; const hw = el.offsetWidth / 2; el.style.transform = `translate(${clamp(px, hw + 6, w - hw - 6)}px, ${Math.max(py, 118) + bob}px) translate(-50%, calc(-100% - 8px))`; } el.style.opacity = show ? 1 : 0; }
+// how the duck-raincoat hero acts: puts its whole weight behind a push, keeps its hands on the pram, jumps when a car shaves
+// past, and flaps and trembles with wide eyes when the next car would hit. Everything eases, nothing snaps
+function acting({ won, risk, moved, k, pushing, hitT, now, dt, pt, bored }) {
+  const p = player, glad = won > 0, fw = S.p.f && hist.length ? S.p.f : null, [vx, vy] = fw ? DIRS[fw] : [0, 0], hold = !!fw && S.push.some(o => o.k === 'stroller' && o.x === S.p.x + vx && o.y === S.p.y + vy);
+  const sc = (now - (p.scare || -9e9)) / 420, jump = sc >= 0 && sc < 1 && !CALM && hitT < 0, ez = (n, v, up, down = up) => { const c = p['e' + n] || 0; return p['e' + n] = lerp(c, v, 1 - Math.exp(-dt * (Math.abs(v) > Math.abs(c) ? up : down))); };
+  const lean = ez('lean', pushing ? .5 : risk ? -.16 : hold && !glad ? .1 : 0, 26, 9), reach = ez('reach', pushing ? 1 : hold && !glad && !risk ? .8 : 0, 30, 10), fear = ez('fear', risk || jump ? 1 : 0, 26, 8);
+  const face = smooth(clamp((Math.cos(p.face + (p.look || 0) - cam.turn - cam.yw * cam.win) + .5) / 1.3, 0, 1));
+  p.head.rotation.x = -.38 * face * (1 - .55 * cam.win) - lean * .55; p.body.rotation.x = lean; // the head stays level while the body leans in
+  if (pushing) { const s = Math.sin(k * Math.PI * 4) * .75; p.legs[0].rotation.x = s - lean; p.legs[1].rotation.x = -s - lean; p.body.rotation.z = Math.sin(k * Math.PI * 4) * .05; } else { for (const l of p.legs) l.rotation.x -= lean; if (moved) p.body.rotation.z += Math.sin(k * Math.PI * 2) * .09; }
+  p.arms.forEach((a, i) => { const s = i ? 1 : -1, up = fear * (1 - reach * .6); a.rotation.x = lerp(a.rotation.x * (1 - reach), -1.45, reach) * (1 - up); a.rotation.z = lerp(lerp(a.rotation.z, s * .1, reach), -s * (1.75 + (CALM ? 0 : Math.sin(now / 38) * .45)), up); if (bored && i && !glad && !reach) a.rotation.x += Math.sin(pt * 2.6) * .32; }); // hands on the handle, or flapping like a frightened duck
+  if (risk && !CALM) p.g.position.x += (Math.floor(now / 42) & 1 ? 1 : -1) * .012;
+  if (jump) p.g.position.y += Math.sin(sc * Math.PI) * .2;
+  p.happy.visible = glad; p.eyes.visible = p.mouth.visible = !glad; const wide = 1 + fear * .3; p.eyes.scale.x = 1 + fear * .1; p.eyes.scale.y = pushing ? .3 : fear > .3 ? wide : p.eyes.scale.y; if (fear > .3) p.mouth.scale.set(1.15, 1.7, 1); else if (pushing) p.mouth.scale.set(1.7, .4, 1);
+}
 function frame(now) {
   requestAnimationFrame(frame); if (!ready) return;
   const raw = (now - last) / 1000, dt = Math.min(.05, raw), tt = now / 1000; last = now; dn = 0;
@@ -662,7 +676,7 @@ function frame(now) {
   // to the player. Only at the start and at the end do you face them right away
   const won = fx && fx.kind === 'win' ? (now - fx.t0) / 1000 : -1; if (anim) player.still = anim.t0 + anim.dur; const rest = (now - (player.still || 0)) / 1000;
   { let a = S.p.f && hist.length ? angOf(S.p.f) : 0, hx = 0; const bored = rest > 4.5 && S.status === 'play'; if (won > 0) a = cam.yw; else if (bored) a = 0;
-    if (won < 0 && rest > .35 && !bored) { let near = 5; for (const v of cars.values()) { const x = v.g.position.x - X, z = v.g.position.z - Z, q = Math.hypot(x, z); if (q < near) { near = q; hx = turn(0, Math.atan2(x, z) - player.face, 1); } } hx = clamp(hx, -1.1, 1.1); }
+    if (won < 0 && rest > (player.happy ? .06 : .35) && !bored) { let near = 5; for (const v of cars.values()) { const x = v.g.position.x - X, z = v.g.position.z - Z, q = Math.hypot(x, z); if (q < near) { near = q; hx = turn(0, Math.atan2(x, z) - player.face, 1); } } hx = clamp(hx, -1.1, 1.1); }
     if (hitT < 0) { player.face = turn(player.face, a, 1 - Math.exp(-dt * (bored ? 4 : 18))); player.look = lerp(player.look || 0, hx, 1 - Math.exp(-dt * 7)); player.head.rotation.y = player.look; } }
   if (fx && fx.kind === 'bump') { const a = (now - fx.t0) / 200; if (a < 1) { const v = vec(fx.d), o = Math.sin(a * Math.PI) * .13; X += v[0] * o; Z += v[1] * o; player.face = turn(player.face, angOf(fx.d), .4); } else fx = null; }
   const fly = (x, y, z) => { if (!fx.go) { const c = [...cars.values()].map(v => ({ v, p: lanePos(L.lanes[v.lane], v.to) })).find(o => Math.abs(o.p[0] - vic.x) + Math.abs(o.p[1] - vic.y) < 1.1); fx.go = c ? laneDir(L.lanes[c.v.lane], c.v.to) : [0, 1]; shake = CALM ? 0 : .35; SFX.crash(); shout('叭！'); puff('star', x, .6, z, 14); if (navigator.vibrate) try { navigator.vibrate(120); } catch (e) {} }
@@ -675,13 +689,12 @@ function frame(now) {
   const sw = moved ? Math.sin(k * Math.PI * 2) * .8 : 0; player.legs[0].rotation.x = sw; player.legs[1].rotation.x = -sw; player.arms.forEach((a, i) => { a.rotation.x = won > 0 ? 0 : pushed.length ? -1.4 : (i ? sw : -sw); a.rotation.z = won > 0 ? (i ? -1 : 1) * (2.1 + Math.sin(tt * 14) * .35) : i ? -.35 : .35; });
   player.eyes.scale.y = pt % 3.4 < .12 ? .15 : 1;
   const risk = !anim && S.status === 'play' && (danger.get(S.p.x + ',' + S.p.y) === 1 || S.push.some(p => p.k === 'stroller' && danger.get(p.x + ',' + p.y) === 1)); player.mouth.scale.set(risk ? .9 : 1.2, risk ? 1.3 : .45, 1);
-  if (player.happy) { const glad = won > 0; // chin up when you face the camera, which looks down on you; level when you walk away
-    player.head.rotation.x = -.38 * smooth(clamp((Math.cos(player.face + (player.look || 0) - cam.turn - cam.yw * cam.win) + .5) / 1.3, 0, 1)) * (1 - .55 * cam.win); player.happy.visible = glad; player.eyes.visible = player.mouth.visible = !glad; if (risk) player.eyes.scale.set(1.0, 1.22, 1); else player.eyes.scale.x = 1; if (moved) player.body.rotation.z += Math.sin(k * Math.PI * 2) * .09; }
+  if (player.happy) acting({ won, risk: risk && hitT < 0, moved, k, pushing: pushed.length > 0 && k < 1, hitT, now, dt, pt, bored: rest > 4.5 });
   // what you push
   S.push.forEach((p, i) => { const v = movers[i], f = from.push[i], on = pushed.includes(i), b = on ? back(k) : 1, a0 = floorY(f.x, f.y), a1 = floorY(p.x, p.y); let x = lerp(wx(f.y), wx(p.y), b), z = lerp(wz(f.x), wz(p.x), b), y = lerp(a0, a1, clamp(k * 1.3, 0, 1)), roll = 0, tip = on ? Math.sin(k * Math.PI * 3) * (1 - k) * .13 : 0, spin = 0; if (LOOK.blob) mark(7, x, y + .015, z, 0, .8, .95);
     const next = !anim && Math.abs(p.x - S.p.x) + Math.abs(p.y - S.p.y) === 1; v.hop = lerp(v.hop || 0, next ? 1 : 0, .15); y += Math.abs(Math.sin(pt * 5)) * .045 * v.hop;
     if (hitT > 0 && fx.who === 'stroller' && p.k === 'stroller') { let t; [x, y, z, t] = fly(x, y, z); roll = t * 2.2; spin = t * 8; }
-    v.turned = v.turned == null ? v.face : turn(v.turned, won > 0 && v.baby ? cam.yw : v.face, 1 - Math.exp(-dt * 20)); v.g.position.set(x, y, z); v.g.rotation.set(v.baby ? -LEAN * .5 : 0, v.turned + spin, 0); v.body.rotation.set(tip, 0, roll); if (v.baby) v.baby.position.y = .56 + Math.sin(pt * 2.2) * .012 + (won > 0 ? Math.abs(Math.sin(won * 8)) * .06 : 0); });
+    v.turned = v.turned == null ? v.face : turn(v.turned, won > 0 && v.baby ? cam.yw : v.face, 1 - Math.exp(-dt * 20)); v.g.position.set(x, y, z); v.g.rotation.set(v.baby ? -LEAN * .5 : 0, v.turned + spin, 0); v.body.rotation.set(tip, 0, roll); if (v.baby) v.baby.position.y = .56 + Math.sin(pt * 2.2) * .012 + (won > 0 ? Math.abs(Math.sin(won * 8)) * .06 : 0); if (v.baby) v.baby.rotation.x = on ? -Math.sin(Math.PI * k) * .32 : 0; });
   if (LOOK.blob) for (const p of L.parked) mark(7, wx(p.y), SW + .012, wz(p.x), 0, .8, 1);
   mark(6, wx(goalAt.y), SW + .03, wz(goalAt.x), 0, 1); const show = anim ? clamp((k - .5) / .5, 0, 1) : 1; for (const m of marks) mark(m.k, m.x, m.y, m.z, m.r, show);
   decals.count = dn; decals.instanceMatrix.needsUpdate = true; decals.instanceColor.needsUpdate = true; beam.visible = won < 0;
@@ -696,6 +709,7 @@ function frame(now) {
   const f = isle ? 1 : 1 - smooth(clamp((a - .46) / .54, 0, 1)); U.uGrow.value = a >= 1 ? 99 : Math.max(0, (a - .43) * 15); U.uR.value = LOOK.R * (1 + 9 * f * f);
   const w = cam.win; let js = 0, jt = 0; if (shake > 0) { js = (Math.random() - .5) * shake; jt = (Math.random() - .5) * shake; shake = Math.max(0, shake - dt); }
   poseCamera(lerp(cam.s, -wz(goalAt.x) - (cam.door ? .1 : .5), w) + js, lerp(cam.t, wx(goalAt.y) * (cam.door ? .8 : .82), w) + jt, cam.D * 3.4 ** f * (1 - w * .52), lerp(lerp(cam.pitch, .52, w), 1.12, f), -.35 * w, f * .5 + cam.yw * w + cam.turn * (1 - w), 0); U.uFog.value = isle ? 1 : 1 - f; U.uFocus.value = isle ? 0 : camera.position.distanceTo(look); U.uHy.value = lerp(cam.hy, 1.2, clamp(f * 4, 0, 1)) - w * .0;
+  if (anim && k >= 1) settle(); // the step is over: from here on you stand still, look around and can be afraid
   // labels that live on the page but follow the scene
   const calm = S.status === 'play' && a > .9, fresh = calm && hist.length < 2, bob = Math.sin(tt * 3) * 3; tag($('pin'), calm, wx(goalAt.y), .5, wz(goalAt.x), bob);
   tag($('t-you'), fresh && !risk, X, Y + (player.happy ? 2.1 : 1.7), Z, bob); tag($('say'), risk && calm, X, Y + (player.happy ? 2.1 : 1.7), Z);
