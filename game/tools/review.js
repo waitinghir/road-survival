@@ -2,8 +2,8 @@
 // par: fewest steps; calm: the same without any cars; waits, pushes: in the shortest solution; swaps: how often it turns round
 // tight: steps of it where every other move costs 3 or more steps, or the game; trap: how often a careful wanderer (never steps on red) gets into a position that can't be won any more, within 60 steps
 // casual, planner: 30 simulated players who know the way as if there were no cars and look 3 or 6 steps ahead at the cars; how many get home within 150 steps, and in how many steps (median)
-const fs = require('fs'), path = require('path'), os = require('os'), C = require('../core.js'), { Worker, isMainThread, parentPort } = require('worker_threads');
-const MOVES = [null, 'left', 'up', 'down', 'right'], gcd = (a, b) => b ? gcd(b, a % b) : a, xy = a => (a || []).map(c => [c.x, c.y]);
+const fs = require('fs'), path = require('path'), os = require('os'), C = require('../core.js'), { Worker, isMainThread, parentPort, workerData } = require('worker_threads');
+const MOVES = [null, 'left', 'up', 'down', 'right'], gcd = (a, b) => b ? gcd(b, a % b) : a, xy = a => (a || []).map(c => Array.isArray(c) ? c : [c.x, c.y]);
 const parse = d => { const L = C.parseLevel({ ...d, who: 'ped', kids: xy(d.kids), light: d.light && d.light.g ? d.light : undefined, lanes: d.lanes.map(l => ({ ...l, path: xy(l.path), gateAxis: l.gateAxis || undefined })) }); const p = d.lanes.map(l => l.spawn.length); if (d.light && d.light.g) p.push(840); L.period = p.reduce((a, b) => a / gcd(a, b) * b, 1); return L; };
 // every position that can be reached, and how far each is from home (-1: can't be won)
 function graph(L, limit) {
@@ -24,8 +24,9 @@ function review(d) {
     took.sort((a, b) => a - b); r[name] = `${took.length}/30` + (took.length ? ` in ${took[took.length >> 1]}` : ''); }
   return r;
 }
-if (!isMainThread) parentPort.on('message', d => parentPort.postMessage(review(d)));
-else {
-  const res = f => JSON.parse(fs.readFileSync(path.join(__dirname, '../../unity/Assets/Resources', f), 'utf8')).levels, only = (process.argv[2] || '').split(',').filter(Boolean).map(Number), all = [...res('tutorial.json'), ...res('levels.json')].filter(l => !only.length || only.includes(l.id)), todo = [...all], got = {};
-  for (let i = 0; i < Math.min(5, os.cpus().length, all.length); i++) { const w = new Worker(__filename, { resourceLimits: { maxOldGenerationSizeMb: 6000 } }), next = () => todo.length ? w.postMessage(todo.shift()) : w.terminate(); w.on('message', r => { got[r.id] = r; next(); if (Object.keys(got).length === all.length) console.table(all.map(l => got[l.id])); }); w.on('error', e => { console.error(e); process.exitCode = 1; }); next(); }
+module.exports = { parse, graph, review };
+if (workerData === 'review') parentPort.on('message', d => parentPort.postMessage(review(d)));
+else if (isMainThread && require.main === module) {
+  const res = f => JSON.parse(fs.readFileSync(path.join(__dirname, '../../unity/Assets/Resources', f), 'utf8')).levels, only = (process.argv[2] || '').split(',').filter(Boolean).map(Number), all = [...res('path.json'), ...res('levels.json')].filter(l => !only.length || only.includes(l.id)), todo = [...all], got = {};
+  for (let i = 0; i < Math.min(5, os.cpus().length, all.length); i++) { const w = new Worker(__filename, { workerData: 'review', resourceLimits: { maxOldGenerationSizeMb: 6000 } }), next = () => todo.length ? w.postMessage(todo.shift()) : w.terminate(); w.on('message', r => { got[r.id] = r; next(); if (Object.keys(got).length === all.length) console.table(all.map(l => got[l.id])); }); w.on('error', e => { console.error(e); process.exitCode = 1; }); next(); }
 }

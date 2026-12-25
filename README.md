@@ -44,6 +44,33 @@
 
 最少步數由 `game/build.js` 在建置時用解題程式算出來，三星門檻是最少步數加 2。
 
+### 新手路線（Unity 版，20 關，永遠免費）
+
+| 關卡 | 新學到的事 | 最少步數 |
+|---|---|---|
+| 1 先學走路 | 滑一下走一步 | 5 |
+| 2 等車過去 | 紅色預告、等一步 | 6 |
+| 3 兩邊都有車 | 兩個方向的車 | 8 |
+| 4 開得快的車 | 一步走兩格的快車、機車推不動 | 10 |
+| 5 中間停一下 | 安全島 | 12 |
+| 6 看紅綠燈 | 紅綠燈 | 11 |
+| 7 推開招牌 | 推東西、店門口的空位 | 7 |
+| 8 兩塊招牌 | 推的順序 | 9 |
+| 9 從馬路上推 | 站在馬路上推 | 11 |
+| 10 對面堆滿了 | 過馬路之後再推 | 11 |
+| 11 上上下下 | 複習：看車加推東西 | 14 |
+| 12 手牽手 | 小朋友跟在後面 | 13 |
+| 13 一起過馬路 | 整隊過馬路 | 13 |
+| 14 帶隊推東西 | 帶著小朋友推東西 | 15 |
+| 15 推嬰兒車 | 嬰兒車只能推、不能拉 | 11 |
+| 16 過不了台階 | 嬰兒車過不了台階 | 17 |
+| 17 推車過馬路 | 推嬰兒車過馬路 | 12 |
+| 18 對面的招牌 | 嬰兒車加招牌 | 16 |
+| 19 繞過台階 | 嬰兒車、台階加馬路 | 19 |
+| 20 環島最後一站 | 全部用上：先為自己清出站的位置 | 23 |
+
+關卡資料在 `game/path-levels.js`，用 `game/tools/path-search.js` 找候選，用 `game/tools/review.js` 量難度。
+
 ## 資料夾
 
 ```
@@ -58,14 +85,15 @@ game/
   island.js       開場那座島的地形資料（由 tools/make-island.py 產生，不要手動改它）
   build.js       解出每一關的最少步數，把規則、關卡和畫面合成 index.html 和 clay3d.html
   proto-levels.js 車輛行為規則的原型關卡
+  path-levels.js  新手路線 20 關（只給 Unity 版用）
   index.html     建置好的 2D 遊戲，直接打開就能玩（不要手動改它）
   clay3d.html    建置好的 3D 版（不要手動改它）
   proto.html     建置好的原型關卡（不要手動改它）
-  tools/         檢查工具：危險預告是否準確（隨機亂走和往終點走兩種玩家）、模擬玩家通過率、搜尋路隊關卡（line-search.js）、在瀏覽器裡把每關的最短解跑一遍
-unity/           正式 APP 用的 Unity 專案（產品原型：首頁、教學、遊玩、結算、關卡列表、模擬付費、設定都能走通）
+  tools/         檢查工具：危險預告是否準確（隨機亂走和往終點走兩種玩家）、模擬玩家通過率、搜尋路隊關卡（line-search.js）、搜尋新手關卡（path-search.js）、量每關難度（review.js）、在瀏覽器裡把每關的最短解跑一遍
+unity/           正式 APP 用的 Unity 專案（產品原型：首頁、新手路線、遊玩、結算、關卡列表、模擬付費、設定都能走通）
   Assets/Scripts/Core/   遊戲規則的 C# 版，跟 game/core.js 一致
   Assets/Resources/levels.json  關卡資料，由 npm run build 產生（不要手動改它）
-  Assets/Resources/tutorial.json  三個新手教學關（手寫，格式跟 levels.json 一樣）
+  Assets/Resources/path.json  新手路線 20 關，由 npm run build 從 game/path-levels.js 產生（不要手動改它）
   Assets/Scripts/App/    畫面和流程：App（頁面）、Board（3D 棋盤和動畫）、Models（讀取模型）、Street（街景擺放）、Actors（角色動作）、Library（每日關卡、誰能玩、存檔）、Ui、Sound
   Assets/Scripts/App/Tour.cs  `npm run unity:tour`：讓 App 自己從第一次打開玩到最後一關，並沿路截圖（要先關掉 Unity）
   Assets/Resources/Art/  「巷口」的模型、招牌字和材質；模型由 `game/tools/unity-models.js` 從網頁版匯出

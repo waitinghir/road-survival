@@ -17,7 +17,7 @@ Shader "Road/Isle"
             CBUFFER_START(UnityPerMaterial)
             float _Puff;
             CBUFFER_END
-            float4 _Pin[15], _Way[28], _IsleBox; float _Zoom;
+            float4 _Pin[20], _Way[28], _IsleBox; float _Zoom;
             struct V { float4 cs:SV_POSITION; float3 p:TEXCOORD0; };
             V vert(float4 p:POSITION){ V o; float3 w=TransformObjectToWorld(p.xyz); o.cs=TransformWorldToHClip(w); o.p=float3(w.x,w.y,-w.z); return o; }
             float3 map(float2 m){ return SAMPLE_TEXTURE2D(_Map,sampler_Map,float2(m.x,1.-m.y)).rgb; }
@@ -35,14 +35,14 @@ Shader "Road/Isle"
                 if(_Puff>.5)
                 {
                     float k=fbm(p.xz*.12+float2(_Time.y*.015,-_Time.y*.006))+.3*noise(p.xz*1.1+_Time.y*.02)-.17, a=smoothstep(.60,.72,k)*.86; float3 w=float3(.90,.88,.82)*(.82+.2*noise(p.xz*3.));
-                    for(int j=0;j<15;j++) if(_Pin[j].z>1.5) a*=smoothstep(1.6,3.4,length(p.xz-_Pin[j].xy+float2(0.,-1.9))); clip(a-.004); return float4(Grade(w,uv),a);
+                    for(int j=0;j<20;j++) if(_Pin[j].z>1.5) a*=smoothstep(1.6,3.4,length(p.xz-_Pin[j].xy+float2(0.,-1.9))); clip(a-.004); return float4(Grade(w,uv),a);
                 }
                 float2 v=(p.xz-_IsleBox.xy)/_IsleBox.zw, m=clamp(v,.002,.998), e=1.2/float2(300.,380.); float3 t=map(m)*smoothstep(0.,.03,min(min(v.x,1.-v.x),min(v.y,1.-v.y)));
                 float2 s=float2(hgt(m-float2(e.x,0.))-hgt(m+float2(e.x,0.)),hgt(m-float2(0.,e.y))-hgt(m+float2(0.,e.y)))*(2.6/(2.4*36./380.)); float3 n=normalize(float3(s.x,1.,s.y)); float px=fwidth(p.x)+fwidth(p.z), way=0., along=0., k;
                 for(int j=0;j<27;j++){ float d=sg2(p.xz,_Way[j].xy,_Way[j+1].xy,k), L=length(_Way[j+1].xy-_Way[j].xy), w=max(.075,px*.55); way=max(way,smoothstep(w+px*.5,w-px*.5,d)*step(.42,frac((along+k*L)*1.35-_Time.y*.35))); along+=L; }
                 float3 c=isle(t.r*t.r,(t.g*255.-128.)/127.,t.b,n,p,way);
                 // the stops: white, yellow when you have been there; the one you are looking at is larger and rings
-                for(int q=0;q<15;q++)
+                for(int q=0;q<20;q++)
                 {
                     float d=length(p.xz-_Pin[q].xy), on=_Pin[q].z, r=(on>1.5?.52:.30)*lerp(1.,.35,_Zoom); float3 pc=on>.5?float3(1.,.62,.03):float3(.95,.93,.86); c=lerp(c,float3(.05,.045,.04),smoothstep(r*1.3+px,r*1.3,d)); c=lerp(c,pc,smoothstep(r+px,r,d));
                     if(on>1.5){ float f=frac(_Time.y*.7); c=lerp(c,float3(1.,.8,.2),smoothstep(.09+px,.05,abs(d-.6-f*1.7))*(1.-f)); }

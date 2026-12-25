@@ -4,12 +4,12 @@ using UnityEngine;
 
 namespace RoadLife.App
 {
-    // The title: an invented island seen from above, with one stop for each level along the road round it. No real place is named anywhere.
+    // The title: an invented island seen from above, with one stop for each of the 20 beginner levels along the road round it (the shader counts on 20). No real place is named anywhere.
     // Then the way down: over the town of this level, through a cloud and into the street. Same numbers as poseIsle() and frame() in game/template3d.html
     public class Isle
     {
         public const int Layer = 4; const float Scale = 36f / 380, High = 2.6f, Wide = 30;
-        static readonly (string name, int x, int y)[] Places = { ("車站前", 74, 112), ("廟口", 58, 150), ("舊市場", 90, 206), ("河堤", 104, 262), ("漁港", 150, 318), ("學校後門", 206, 326), ("岬角", 250, 290), ("溫泉口", 244, 212), ("海灣邊", 178, 152), ("山腳下", 188, 92), ("燈塔下", 140, 40), ("茶園邊", 100, 64), ("湖邊", 112, 146), ("吊橋頭", 126, 226), ("果園裡", 188, 258) };
+        static readonly (string name, int x, int y)[] Places = { ("車站前", 74, 112), ("廟口", 58, 150), ("舊市場", 90, 206), ("河堤", 104, 262), ("漁港", 150, 318), ("學校後門", 206, 326), ("岬角", 250, 290), ("風車旁", 250, 250), ("溫泉口", 244, 212), ("鐵橋邊", 212, 184), ("海灣邊", 178, 152), ("山腳下", 188, 92), ("步道口", 166, 56), ("燈塔下", 140, 40), ("茶園邊", 100, 64), ("湖邊", 112, 146), ("竹林裡", 116, 184), ("吊橋頭", 126, 226), ("花田邊", 156, 246), ("果園裡", 188, 258) };
         static readonly (int x, int y)[] Road = { (74, 112), (58, 150), (72, 184), (90, 206), (100, 232), (104, 262), (122, 292), (150, 318), (178, 330), (206, 326), (232, 312), (250, 290), (250, 250), (244, 212), (212, 184), (178, 152), (186, 122), (188, 92), (166, 56), (140, 40), (100, 64), (74, 112), (92, 130), (112, 146), (116, 184), (126, 226), (156, 246), (188, 258) };
         static Vector2 Geo(float x, float y) => new Vector2((x - 153) * Scale, (y - 186) * Scale); // y towards you
         readonly Color32[] map; readonly int w, h; readonly Vector4[] pins; readonly Renderer veil; float room = .5f;

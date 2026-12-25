@@ -11,7 +11,7 @@ namespace RoadLife.App
     public class SaveData
     {
         public List<int> ids = new List<int>(), best = new List<int>(); // fewest steps per level
-        public bool taught, premium, muted;
+        public bool premium, muted;
         public int dayShift; // prototype only: pretend it is this many days later
 
         public int Best(int id) { int i = ids.IndexOf(id); return i < 0 ? 0 : best[i]; }
@@ -33,35 +33,46 @@ namespace RoadLife.App
         public static void Reset() { Data = new SaveData { muted = Data.muted }; Write(); }
     }
 
-    // Which level belongs to which day, and who may play it. Placeholder rules: the levels take turns, and everybody gets the same one.
+    // The beginners' path (20 levels, from easy to hard, always free) and the daily levels: which one belongs to which day, and who may play it.
+    // Placeholder rules for the daily ones: they take turns, and everybody gets the same one.
     public static class Library
     {
         public const int FreeDays = 3;
         static readonly DateTime Epoch = new DateTime(2026, 12, 24);
         static readonly int[] PremiumOnly = { 214, 215, 216 };
-        public static LevelData[] Tutorial, Daily, Premium, All; // All: in the order of the stops on the island
+        // Easy, medium, hard, over and over (measured with game/tools/review.js), so that the three free days always have one of each
+        static readonly int[] Turns = { 201, 202, 211, 212, 213, 207, 204, 206, 208, 203, 205, 210 };
+        public static LevelData[] Path, Daily, Premium;
 
         public static void Load()
         {
             LevelData[] read(string f) => JsonUtility.FromJson<LevelBook>(Resources.Load<TextAsset>(f).text).levels;
-            var all = read("levels"); Tutorial = read("tutorial");
-            All = all; Daily = all.Where(l => !PremiumOnly.Contains(l.id)).ToArray(); Premium = all.Where(l => PremiumOnly.Contains(l.id)).ToArray();
+            var all = read("levels"); Path = read("path"); int turn(LevelData l) { int i = Array.IndexOf(Turns, l.id); return i < 0 ? 999 : i; }
+            Daily = all.Where(l => !PremiumOnly.Contains(l.id)).OrderBy(turn).ToArray(); Premium = all.Where(l => PremiumOnly.Contains(l.id)).ToArray();
         }
 
         public static DateTime Today => DateTime.Today.AddDays(Save.Data.dayShift);
         // 0 = today, 1 = yesterday ... The list goes back until the first level would come round again.
         public static LevelData DaysAgo(int n) { int k = (Today - Epoch).Days - n, c = Daily.Length; return Daily[(k % c + c) % c]; }
-        public static bool IsTutorial(LevelData d) => Tutorial.Contains(d);
+        public static bool OnPath(LevelData d) => Path.Contains(d);
+        static bool Solved(LevelData d) => Save.Data.Best(d.id) > 0;
+        public static int Walked => Path.Count(Solved);
+        // where you are on the path; null when all of it is done
+        public static LevelData Next => Path.FirstOrDefault(l => !Solved(l));
+        // what the front page shows first
+        public static LevelData Now => Next ?? DaysAgo(0);
         public static bool Open(LevelData d)
         {
-            if (Save.Data.premium || IsTutorial(d)) return true;
+            // one level may be left for later, so that nobody is stuck for good
+            int at = Array.IndexOf(Path, d); if (at >= 0) return Solved(d) || Path.Take(at).Count(l => !Solved(l)) <= 1;
+            if (Save.Data.premium) return true;
             for (int i = 0; i < FreeDays; i++) if (DaysAgo(i) == d) return true;
             return false;
         }
-        // what to play after this one: the next lesson, or else the newest open level that isn't solved yet
+        // what to play after this one: the next on the path (then the one you left), or else the newest open level that isn't solved yet
         public static LevelData After(LevelData d)
         {
-            int t = Array.IndexOf(Tutorial, d); if (t >= 0) return t + 1 < Tutorial.Length ? Tutorial[t + 1] : null;
+            int t = Array.IndexOf(Path, d); if (t >= 0) return t + 1 < Path.Length && Open(Path[t + 1]) ? Path[t + 1] : Next;
             for (int i = 0; i < Daily.Length; i++) { var l = DaysAgo(i); if (l != d && Open(l) && Save.Data.Best(l.id) == 0) return l; }
             return Premium.FirstOrDefault(l => l != d && Open(l) && Save.Data.Best(l.id) == 0);
         }

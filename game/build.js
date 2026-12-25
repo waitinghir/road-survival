@@ -4,7 +4,7 @@ const fs = require('fs'), path = require('path');
 const here = f => path.join(__dirname, f);
 const C = require('./core.js');
 const { LEVELS } = require('./levels.js');
-const PROTO = require('./proto-levels.js').LEVELS;
+const PROTO = require('./proto-levels.js').LEVELS, PATH = require('./path-levels.js').LEVELS;
 
 function solveAll(list, period) {
   const pars = {}, legal = {};
@@ -22,7 +22,7 @@ function solveAll(list, period) {
   }
   return { pars, legal };
 }
-const main = solveAll(LEVELS, 840), proto = solveAll(PROTO, 720);
+const main = solveAll(LEVELS, 840), proto = solveAll(PROTO, 720), beginners = solveAll(PATH, 2520);
 
 const strip = s => s.replace(/if \(typeof module !== 'undefined'\) module\.exports = .*\n/, '');
 const levelsJs = (file, { pars, legal }) => strip(fs.readFileSync(here(file), 'utf8')) +
@@ -43,8 +43,10 @@ for (const [src, out, file, sol] of [['template.html', 'index.html', 'levels.js'
 
 // the same levels for the Unity app (unity/Assets/Scripts/Core/LevelData.cs is the shape)
 const cell = ([x, y]) => ({ x, y });
-const forUnity = PROTO.map(d => ({ id: d.id, par: proto.pars[d.id], name: d.name, goal: d.goal, issue: d.issue, intro: d.intro, tip: d.tip, fact: d.fact, map: d.map, warm: d.warm ?? 24,
+const forUnity = (list, { pars }) => list.map(d => ({ id: d.id, par: pars[d.id], name: d.name, goal: d.goal, issue: d.issue, intro: d.intro, tip: d.tip, fact: d.fact, map: d.map, warm: d.warm ?? 24,
   lanes: d.lanes.map(l => ({ path: l.path.map(cell), spawn: l.spawn, speed: l.speed || 1, gateAxis: l.gateAxis || '' })), kids: (d.kids || []).map(cell),
   light: { g: 0, r: 0, offset: 0, ...d.light }, signals: d.signals || [] }));
-fs.writeFileSync(here('../unity/Assets/Resources/levels.json'), JSON.stringify({ levels: forUnity }, null, 1) + '\n');
-console.log('wrote unity/Assets/Resources/levels.json');
+for (const [out, list, sol] of [['levels.json', PROTO, proto], ['path.json', PATH, beginners]]) {
+  fs.writeFileSync(here('../unity/Assets/Resources/' + out), JSON.stringify({ levels: forUnity(list, sol) }, null, 1) + '\n');
+  console.log('wrote unity/Assets/Resources/' + out);
+}

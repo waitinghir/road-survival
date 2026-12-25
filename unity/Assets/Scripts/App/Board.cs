@@ -315,6 +315,7 @@ namespace RoadLife.App
         {
             Vector3 keepP = cam.transform.position; Quaternion keepR = cam.transform.rotation; atHome = false; var me = On(now.Player); off = 0;
             float tan = Mathf.Tan(Lens * Mathf.Deg2Rad / 2), need = Mathf.Clamp(L.H + (L.H < 6 ? -.15f : .45f), 5.2f, 9);
+            if (L.W <= 8 && (goal.Y == 0 || goal.Y == L.H - 1)) need += .8f; // the short levels of the path: a home at the side of the street must be in the picture
             goalShot = new Shot { R = Ball, D = Mathf.Clamp(need / (2 * tan * cam.aspect), 13, 26) * 1.13f * Close, Pitch = Mathf.Lerp(.76f, .88f, (L.H - 7) / 2f) - .07f, Turn = -side * .12f };
             // look down until the sky takes the top fifth
             while (goalShot.Tilt < 16 && Horizon(cam, goalShot) > .8f) goalShot.Tilt += .5f; goalShot.Hy = Horizon(cam, goalShot);

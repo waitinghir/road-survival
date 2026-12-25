@@ -15,9 +15,8 @@ static class Program
 
     static int Main(string[] args)
     {
-        var json = File.ReadAllText(Path.Combine("unity", "Assets", "Resources", "levels.json"));
-        var book = JsonSerializer.Deserialize<LevelBook>(json, new JsonSerializerOptions { IncludeFields = true });
-        var levels = book.levels.ToDictionary(d => d.id, d => new Level(d)); var count = new SortedDictionary<int, int[]>();
+        LevelData[] read(string f) => JsonSerializer.Deserialize<LevelBook>(File.ReadAllText(Path.Combine("unity", "Assets", "Resources", f)), new JsonSerializerOptions { IncludeFields = true }).levels;
+        var levels = read("levels.json").Concat(read("path.json")).ToDictionary(d => d.id, d => new Level(d)); var count = new SortedDictionary<int, int[]>();
         GameState s = null;
         foreach (var line in File.ReadLines(args[0]))
         {

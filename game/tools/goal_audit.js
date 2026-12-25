@@ -1,6 +1,6 @@
 // like audit.js + timeline_audit.js, but the random player mostly heads for the goal and never takes a ticket,
 // so levels where random play dies early (junctions, 待轉區) still get checked deep inside
-const C = require('../core.js'); const LEVELS = [...require('../levels.js').LEVELS, ...require('../proto-levels.js').LEVELS];
+const C = require('../core.js'); const LEVELS = [...require('../levels.js').LEVELS, ...require('../proto-levels.js').LEVELS, ...require('../path-levels.js').LEVELS];
 const RUNS = +(process.argv[2] || 600);
 for (const d of LEVELS) {
   const L = C.parseLevel(d); L.period = 840;

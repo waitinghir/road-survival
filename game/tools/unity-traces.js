@@ -1,7 +1,7 @@
 // Plays every level in game/core.js (the shortest solution, then many half-random games) and writes down each step,
 // so that unity/Tests~ can play the same moves with the C# rules and compare. Line: level|move|result
 const fs = require('fs'), path = require('path'), C = require('../core.js');
-const { levels } = require('../../unity/Assets/Resources/levels.json'), { LEVELS } = require('../proto-levels.js');
+const levels = ['levels', 'path'].flatMap(f => require(`../../unity/Assets/Resources/${f}.json`).levels), LEVELS = [...require('../proto-levels.js').LEVELS, ...require('../path-levels.js').LEVELS];
 let q = 12345; const r = () => (q = (Math.imul(q, 1664525) + 1013904223) >>> 0) / 4294967296; // same games every time
 const DIR = { U: 'up', D: 'down', L: 'left', R: 'right', '.': null }, out = [];
 const show = (L, s) => { const tl = C.dangerTimeline(L, s, 3);
