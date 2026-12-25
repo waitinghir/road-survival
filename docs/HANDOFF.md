@@ -382,3 +382,10 @@
 - **解題程式又修了一個錯**：`stateKey` 只用種類的第一個字母，招牌（sign）和嬰兒車（stroller）都是 s，會被當成同一個東西。改用完整名稱後，原本六關和 15 關的最少步數都沒有變。
 - 這台 Mac 沒有 .NET 和 Playwright：規則比對改用 Unity 內建的編譯器和執行環境跑同一支 `unity/Tests~/Program.cs`，35 關、18 萬多步全部一致；`play-all` 沒有跑。
 - 接下來：請真人試玩這 20 關，再做線上自動送關卡。
+
+### 準備 TestFlight（2026 年 12 月 25 日）
+
+- 使用者已有付費的 Apple 開發者帳號（上架過另一個 App），Xcode 已登入。簽署只用使用者自己的團隊；清單裡另一個團隊是前公司，**絕對不要用**。
+- App 圖示：`unity/Assets/Icon.png`，小鴨揮手。用 `ROAD_ICON=1 game/tools/unity-tour.sh <資料夾>` 拍出來，再裁切並補掉帽子邊緣的細縫。`ProjectTools.Export` 會設定圖示，並在 Info.plist 註明沒有使用需要申報的加密。
+- 手機版不簽署的打包在 Xcode 26.2 成功過，不需要另外下載東西。
+- 還沒做：簽署、在 App Store Connect 建立 App、上傳。

@@ -71,6 +71,9 @@ public static class ProjectTools
 
     static void Export(string to, iOSSdkVersion sdk)
     {
+        // the duck, for every size and for the store (made with ROAD_ICON, see Tour.cs)
+        var ic = (TextureImporter)AssetImporter.GetAtPath("Assets/Icon.png"); if (ic.textureCompression != TextureImporterCompression.Uncompressed) { ic.textureCompression = TextureImporterCompression.Uncompressed; ic.mipmapEnabled = false; ic.alphaSource = TextureImporterAlphaSource.None; ic.SaveAndReimport(); }
+        PlayerSettings.SetIcons(UnityEditor.Build.NamedBuildTarget.Unknown, new[] { AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Icon.png") }, IconKind.Any);
         PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.iOS, "com.waitinghir.roadsurvival");
         PlayerSettings.iOS.simulatorSdkArchitecture = AppleMobileArchitectureSimulator.ARM64; PlayerSettings.iOS.sdkVersion = sdk; bool ok = false;
         try
@@ -78,7 +81,7 @@ public static class ProjectTools
             var r = BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes = new[] { Main }, locationPathName = to, target = BuildTarget.iOS, targetGroup = BuildTargetGroup.iOS }).summary;
             ok = r.result == UnityEditor.Build.Reporting.BuildResult.Succeeded; Debug.Log($"EXPORT {r.result}, {r.totalErrors} errors");
 #if UNITY_IOS
-            var plist = new UnityEditor.iOS.Xcode.PlistDocument(); plist.ReadFromFile(to + "/Info.plist"); plist.root.SetString("CFBundleDevelopmentRegion", "zh-Hant"); plist.root.CreateArray("CFBundleLocalizations").AddString("zh-Hant"); plist.WriteToFile(to + "/Info.plist"); // a Chinese app, not an English one
+            var plist = new UnityEditor.iOS.Xcode.PlistDocument(); plist.ReadFromFile(to + "/Info.plist"); plist.root.SetString("CFBundleDevelopmentRegion", "zh-Hant"); plist.root.CreateArray("CFBundleLocalizations").AddString("zh-Hant"); plist.root.SetBoolean("ITSAppUsesNonExemptEncryption", false); plist.WriteToFile(to + "/Info.plist"); // a Chinese app, not an English one
 #endif
         }
         finally { PlayerSettings.iOS.sdkVersion = iOSSdkVersion.DeviceSDK; AssetDatabase.SaveAssets(); }

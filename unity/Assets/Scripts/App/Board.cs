@@ -177,6 +177,7 @@ namespace RoadLife.App
         }
         // you wave to whoever is playing: when you have just arrived, and when somebody taps you
         public bool Waving => you.Glad > .75f;
+        public Transform You => you.T;
         public void Greet() { if (now.Status != Status.Play || Risk) return; you.Glad = 1.9f; foreach (var d in kids) d.Glad = 1.9f; Burst(Bang.Heart, you.T.position + Vector3.up * 1.35f, 3); }
         public void Bump(Move way) { Settle(); bump = 0; bumpWay = way; rest = 0; face = Yaw(way); }
         public void Settle() { t = 1; bump = 1; foreach (var c in cars.Values) c.From = c.To; Place(0); }

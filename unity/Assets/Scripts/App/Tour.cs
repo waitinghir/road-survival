@@ -46,6 +46,20 @@ namespace RoadLife.App
                 Stop(null); yield break;
             }
 
+            // ROAD_ICON=1: the app icon, the duck close up on a plain colour; pick one of the pictures and copy it to Assets/Icon.png
+            if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("ROAD_ICON")))
+            {
+                at = "icon"; A.Play(Library.Path[0]); while (!A.Landed) yield return null; yield return Beat(.2f); FindFirstObjectByType<Canvas>().gameObject.SetActive(false); var pic = new RenderTexture(1024, 1024, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 4 };
+                for (int i = 0; i < 12; i++)
+                {
+                    foreach (var q in FindObjectsByType<Renderer>(FindObjectsSortMode.None)) if (!q.transform.IsChildOf(A.Board.You)) q.enabled = false; A.Cam.clearFlags = CameraClearFlags.SolidColor; A.Cam.backgroundColor = Models.Hex("58b7ae");
+                    if (!A.Board.Waving) A.Board.Greet(); yield return Beat(.13f); var cam = A.Cam; Vector3 face = A.Board.Wrap(A.Board.YouTop + Vector3.down * .74f), from = cam.transform.position; var way = from - face; way.y = 0; way = way.normalized; Quaternion rot = cam.transform.rotation; float lens = cam.fieldOfView;
+                    cam.targetTexture = pic; cam.aspect = 1; cam.fieldOfView = 17.5f; cam.transform.position = face + way * 3.9f + Vector3.up * (1.2f + i % 3 * .7f); cam.transform.LookAt(face); Shader.SetGlobalFloat("_Focus", (cam.transform.position - face).magnitude); cam.Render(); RenderTexture.active = pic; var o = new Texture2D(1024, 1024, TextureFormat.RGB24, false); o.ReadPixels(new Rect(0, 0, 1024, 1024), 0, 0); RenderTexture.active = null; File.WriteAllBytes(Path.Combine(dir, $"icon-{i:00}.png"), o.EncodeToPNG());
+                    cam.targetTexture = rt; cam.ResetAspect(); cam.fieldOfView = lens; cam.transform.SetPositionAndRotation(from, rot);
+                }
+                Stop(null); yield break;
+            }
+
             // ROAD_LOOK=212,303: only pictures of these levels, for working on the look
             var look = Environment.GetEnvironmentVariable("ROAD_LOOK"); if (!string.IsNullOrEmpty(look))
             {
