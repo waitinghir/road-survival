@@ -21,7 +21,7 @@ namespace RoadLife.App
         readonly Dictionary<string, CarView> cars = new Dictionary<string, CarView>(); readonly Dictionary<int, int> seeds = new Dictionary<int, int>();
         readonly List<CarView> gone = new List<CarView>(); readonly List<Bit> bits = new List<Bit>(); readonly List<(Transform red, Transform green, char axis)> lamps = new List<(Transform, Transform, char)>();
         GameState was, now; float t = 1, bump = 1, after, rest; Move bumpWay; bool ended;
-        public Vector3 GoalTop { get; private set; } Cell goal; Street street; Critters critters;
+        public Vector3 GoalTop { get; private set; } Cell goal; public Cell Door => goal; Street street; Critters critters;
         public Vector3 YouTop => you.T.position + Vector3.up * 1.76f;
 
         // ---- where things are ----
@@ -324,8 +324,9 @@ namespace RoadLife.App
             else
             {
                 // the nearest place you can walk to stays above the buttons
-                float near = float.MaxValue; for (int x = 0; x < L.W; x++) for (int y = 0; y < L.H; y++) if ("#HP".IndexOf(L.Tiles[x, y]) < 0) near = Mathf.Min(near, At(x, y).z);
-                for (off = -2; off < 7; off += .1f) { goalShot.Look = LookFor(new Vector3(0, 0, near)); if (Height(cam, goalShot, new Vector3(0, 0, near)) < bottom + .07f) break; }
+                // both when you stand there and when you stand one step before it
+                var walk = new List<Vector3>(); for (int x = 0; x < L.W; x++) for (int y = 0; y < L.H; y++) if ("#HP".IndexOf(L.Tiles[x, y]) < 0) walk.Add(At(x, y)); float near = walk.Min(p => p.z); walk.RemoveAll(p => p.z > near + .1f);
+                for (off = -2; off < 7; off += .1f) { goalShot.Look = LookFor(new Vector3(0, 0, near)); if (Height(cam, goalShot, new Vector3(0, 0, near)) < bottom + .07f) break; goalShot.Look = LookFor(new Vector3(0, 0, near + 1)); if (walk.Min(p => Height(cam, goalShot, p)) < bottom + .035f) break; }
             }
             goalShot.Look = LookFor(me); cam.transform.SetPositionAndRotation(keepP, keepR); if (now_ || shot.D == 0) shot = goalShot;
         }

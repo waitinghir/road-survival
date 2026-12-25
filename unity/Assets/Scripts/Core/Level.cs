@@ -88,6 +88,7 @@ namespace RoadLife.Core
         public char Tile(Cell c) => c.X < 0 || c.Y < 0 || c.X >= W || c.Y >= H ? '#' : Tiles[c.X, c.Y];
         public bool IsParked(Cell c) { foreach (var p in Parked) if (p.At == c) return true; return false; }
 
+        public int Cycle => Data.light == null || Data.light.g <= 0 ? 0 : 2 * Data.light.g + 2 * Data.light.r; // how long the light takes to come round
         // is the light green for traffic on this axis?
         public bool Green(int tick, char axis)
         {

@@ -44,7 +44,7 @@
 
 最少步數由 `game/build.js` 在建置時用解題程式算出來，三星門檻是最少步數加 2。
 
-### 新手路線（Unity 版，20 關，永遠免費）
+### 第 1～20 關：學會走路（Unity 版）
 
 | 關卡 | 新學到的事 | 最少步數 |
 |---|---|---|
@@ -69,6 +69,35 @@
 | 19 繞過台階 | 嬰兒車、台階加馬路 | 19 |
 | 20 環島最後一站 | 全部用上：先為自己清出站的位置 | 23 |
 
+### 第 21～40 關：真正上路
+
+不再教新東西，把學過的混在一起。每 5 關有一個比較難的挑戰關。順序在 `unity/Assets/Scripts/App/Library.cs`，由 `game/path-levels.js` 和 `game/proto-levels.js` 的關卡交錯組成。
+
+| 關卡 | 名稱 | 最少步數 |
+|---|---|---|
+| 21 | 推一格就好 | 13 |
+| 22 | 兩排雜物 | 16 |
+| 23 | 放學路隊 | 16 |
+| 24 | 騎樓的縫 | 15 |
+| 25（挑戰關） | 台階 | 21 |
+| 26 | 繞一圈再回家 | 15 |
+| 27 | 缺口在右邊 | 16 |
+| 28 | 門口的垃圾桶 | 15 |
+| 29 | 右轉車不讓 | 21 |
+| 30（挑戰關） | 一個都不能少 | 21 |
+| 31 | 中間要通 | 13 |
+| 32 | 對準家門 | 18 |
+| 33 | 排成直的 | 14 |
+| 34 | 嬰兒車掉頭 | 22 |
+| 35（挑戰關） | 騎樓塞車 | 29 |
+| 36 | 一推再推 | 16 |
+| 37 | 右邊要有位置 | 18 |
+| 38 | 讓出一條路 | 21 |
+| 39 | 回家的路 | 26 |
+| 40（挑戰關） | 家就在對面 | 27 |
+
+大師關（走完前 20 關打開，選玩）：先清出一條路（37 步）、長長的隊伍（20 步）、隔著台階（34 步）、才幾步路（33 步）、上面下面都要清（41 步）、快的、慢的（44 步）。
+
 關卡資料在 `game/path-levels.js`，用 `game/tools/path-search.js` 找候選，用 `game/tools/review.js` 量難度。
 
 ## 資料夾
@@ -90,11 +119,11 @@ game/
   clay3d.html    建置好的 3D 版（不要手動改它）
   proto.html     建置好的原型關卡（不要手動改它）
   tools/         檢查工具：危險預告是否準確（隨機亂走和往終點走兩種玩家）、模擬玩家通過率、搜尋路隊關卡（line-search.js）、搜尋新手關卡（path-search.js）、量每關難度（review.js）、在瀏覽器裡把每關的最短解跑一遍
-unity/           正式 APP 用的 Unity 專案（產品原型：首頁、新手路線、遊玩、結算、關卡列表、模擬付費、設定都能走通）
+unity/           正式 APP 用的 Unity 專案（產品原型：首頁、40 關的一條路、遊玩、提示、結算、選關卡、設定都能走通）
   Assets/Scripts/Core/   遊戲規則的 C# 版，跟 game/core.js 一致
   Assets/Resources/levels.json  關卡資料，由 npm run build 產生（不要手動改它）
-  Assets/Resources/path.json  新手路線 20 關，由 npm run build 從 game/path-levels.js 產生（不要手動改它）
-  Assets/Scripts/App/    畫面和流程：App（頁面）、Board（3D 棋盤和動畫）、Models（讀取模型）、Street（街景擺放）、Actors（角色動作）、Library（每日關卡、誰能玩、存檔）、Ui、Sound
+  Assets/Resources/path.json  第 1～31 號關卡（1～20 新手路線、21 起真正上路），由 npm run build 從 game/path-levels.js 產生（不要手動改它）
+  Assets/Scripts/App/    畫面和流程：App（頁面）、Board（3D 棋盤和動畫）、Models（讀取模型）、Street（街景擺放）、Actors（角色動作）、Library（關卡順序、誰能玩、存檔）、Ui、Sound
   Assets/Scripts/App/Tour.cs  `npm run unity:tour`：讓 App 自己從第一次打開玩到最後一關，並沿路截圖（要先關掉 Unity）
   Assets/Resources/Art/  「巷口」的模型、招牌字和材質；模型由 `game/tools/unity-models.js` 從網頁版匯出
   Assets/Editor/ProjectTools.cs  Unity 選單「Road Life」：重建起始場景、輸出 iPhone 專案

@@ -42,14 +42,14 @@ namespace RoadLife.App
             // ROAD_HIT=30: only get hit and step back, that many times
             if (int.TryParse(Environment.GetEnvironmentVariable("ROAD_HIT"), out int hits))
             {
-                Save.Data.premium = true; for (int i = 0; i < hits; i++) { var d = Library.Daily.First(l => l.id == 202); at = $"hit {i} on {d.id}"; A.Play(d); yield return Beat(.2f); yield return Tap("go"); yield return GetHit(); if (i < 60) yield return Shot("hit-" + d.id); yield return Tap("back"); Must(A.State.Status == Status.Play, "undo after a crash"); }
+                Save.Data.all = true; for (int i = 0; i < hits; i++) { var d = Library.Road.First(l => l.id == 202); at = $"hit {i} on {d.id}"; A.Play(d); yield return Beat(.2f); yield return Tap("go"); yield return GetHit(); if (i < 60) yield return Shot("hit-" + d.id); yield return Tap("back"); Must(A.State.Status == Status.Play, "undo after a crash"); }
                 Stop(null); yield break;
             }
 
             // ROAD_ICON=1: the app icon, the duck close up on a plain colour; pick one of the pictures and copy it to Assets/Icon.png
             if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("ROAD_ICON")))
             {
-                at = "icon"; A.Play(Library.Path[0]); while (!A.Landed) yield return null; yield return Beat(.2f); FindFirstObjectByType<Canvas>().gameObject.SetActive(false); var pic = new RenderTexture(1024, 1024, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 4 };
+                at = "icon"; A.Play(Library.Road[0]); while (!A.Landed) yield return null; yield return Beat(.2f); FindFirstObjectByType<Canvas>().gameObject.SetActive(false); var pic = new RenderTexture(1024, 1024, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 4 };
                 for (int i = 0; i < 12; i++)
                 {
                     foreach (var q in FindObjectsByType<Renderer>(FindObjectsSortMode.None)) if (!q.transform.IsChildOf(A.Board.You)) q.enabled = false; A.Cam.clearFlags = CameraClearFlags.SolidColor; A.Cam.backgroundColor = Models.Hex("58b7ae");
@@ -63,47 +63,64 @@ namespace RoadLife.App
             // ROAD_LOOK=212,303: only pictures of these levels, for working on the look
             var look = Environment.GetEnvironmentVariable("ROAD_LOOK"); if (!string.IsNullOrEmpty(look))
             {
-                Save.Data.premium = true; foreach (int id in look.Split(',').Select(int.Parse))
+                foreach (int id in look.Split(',').Select(int.Parse))
                 {
-                    var d = Library.Path.Concat(Library.Daily).Concat(Library.Premium).First(l => l.id == id); at = "look at " + id; if (Library.OnPath(d)) foreach (var l in Library.Path.TakeWhile(l => l != d)) Save.Data.Record(l.id, l.par); A.Home(); yield return Shot("home", .3f); A.Play(d); Time.captureDeltaTime = .05f; yield return Shot("dive-" + id, 0); for (int i = 0; !A.Landed; i++) if (i % 4 == 3) yield return Shot("dive-" + id, 0); else yield return null; Time.captureDeltaTime = 0; if (!Library.OnPath(d)) yield return Tap("go"); yield return Beat(1.5f); yield return Shot("look-" + id); yield return Beat(1.2f); { var e = new PointerEventData(EventSystem.current) { position = A.Cam.WorldToScreenPoint(A.Board.Wrap(A.Board.YouTop + Vector3.down * 1.1f)) }; var pad = Under(e); Must(!A.Board.Waving, "still waving"); ExecuteEvents.Execute(pad, e, ExecuteEvents.pointerDownHandler); ExecuteEvents.Execute(pad, e, ExecuteEvents.pointerUpHandler); Must(A.Board.Waving, "tapped the duck, but it doesn't wave"); } yield return Beat(.35f); yield return Shot("look-" + id + "-wave", 0); for (int i = 0; i < 2000 && Mathf.Abs(A.Board.Train) > 2; i++) yield return null; yield return Shot("look-" + id + "-train", 0); Time.captureDeltaTime = 1 / 15f; A.Act(Move.Wait); for (int i = 0; i < 6; i++) yield return Shot("look-" + id + "-move", 0); Time.captureDeltaTime = 0; yield return Tap("undo"); var full = way[id]; way[id] = full.Substring(0, full.Length / 2); yield return Solve(true, false); yield return Shot("look-" + id + "-half");
+                    var d = Library.Road.Concat(Library.Masters).First(l => l.id == id); at = "look at " + id; foreach (var l in Library.Road.TakeWhile(l => l != d)) Save.Data.Record(l.id, l.par); A.Home(); yield return Shot("home", .3f); A.Play(d); Time.captureDeltaTime = .05f; yield return Shot("dive-" + id, 0); for (int i = 0; !A.Landed; i++) if (i % 4 == 3) yield return Shot("dive-" + id, 0); else yield return null; Time.captureDeltaTime = 0; yield return Shot("card-" + id); yield return Tap("go"); yield return Beat(1.5f); yield return Shot("look-" + id); yield return Beat(1.2f); { var e = new PointerEventData(EventSystem.current) { position = A.Cam.WorldToScreenPoint(A.Board.Wrap(A.Board.YouTop + Vector3.down * 1.1f)) }; var pad = Under(e); Must(!A.Board.Waving, "still waving"); ExecuteEvents.Execute(pad, e, ExecuteEvents.pointerDownHandler); ExecuteEvents.Execute(pad, e, ExecuteEvents.pointerUpHandler); Must(A.Board.Waving, "tapped the duck, but it doesn't wave"); } yield return Beat(.35f); yield return Shot("look-" + id + "-wave", 0); for (int i = 0; i < 2000 && Mathf.Abs(A.Board.Train) > 2; i++) yield return null; yield return Shot("look-" + id + "-train", 0); Time.captureDeltaTime = 1 / 15f; A.Act(Move.Wait); for (int i = 0; i < 6; i++) yield return Shot("look-" + id + "-move", 0); Time.captureDeltaTime = 0; yield return Tap("undo"); var full = way[id]; way[id] = full.Substring(0, full.Length / 2); yield return Solve(true, false); yield return Shot("look-" + id + "-half");
                     way[id] = full.Substring(full.Length / 2); yield return Solve(true); yield return Shot("look-" + id + "-home"); way[id] = full;
                 }
                 Stop(null); yield break;
             }
 
             at = "first start"; Must(A.Page == "home", "no home page"); Debug.Log("FONTS " + string.Join(", ", Font.GetOSInstalledFontNames().Where(f => f.Contains("TC") || f.Contains("PingFang") || f.Contains("Hei")))); yield return Shot("home-first"); yield return Tap("play"); while (!A.Landed) yield return null;
-            // the path, one level after the other, the way a new player gets there
-            for (int i = 0; i < Library.Path.Length; i++)
+            // the road, one level after the other, the way a new player gets there
+            // ROAD_FROM=31: start at that level instead of the first
+            int.TryParse(Environment.GetEnvironmentVariable("ROAD_FROM"), out int start); if (start > 1) { foreach (var l in Library.Road.Take(start - 1)) Save.Data.Record(l.id, l.par); A.Play(Library.Road[start - 1]); while (!A.Landed) yield return null; Time.timeScale = 3; }
+            for (int i = Mathf.Max(0, start - 1); i < Library.Road.Length; i++)
             {
-                var d = Library.Path[i]; at = "path " + d.id; Must(A.Def == d, "the path should go on here"); yield return Beat(.3f); yield return Shot("path-" + d.id); yield return Solve(i > 0); Must(Save.Data.Best(d.id) == d.par && Library.Walked == i + 1, "record not kept"); if (i % 5 == 4) yield return Shot($"path-{d.id}-done");
-                if (i == 1) { yield return Tap("home"); Must(A.Stop == 2, "the front page should show level 3"); yield return Shot("home-path"); yield return Tap("levels"); yield return Shot("levels-path"); yield return Tap("level-5"); Must(A.Page == "home" && A.Stop == 4, "level 5 should be closed"); yield return Shot("home-closed"); yield return Tap("play"); yield return Tap("play"); while (!A.Landed) yield return null; Time.timeScale = 3; }
-                else yield return Tap("next");
+                var d = Library.Road[i]; at = $"road {i + 1}, {d.id} {d.name}"; Must(A.Def == d, "the road should go on here"); yield return Beat(.3f); yield return Shot("card-" + d.id); yield return Tap("go"); yield return Beat(.4f); yield return Shot("road-" + d.id);
+                if (i == 3) yield return Hints(); if (d.id == 25) yield return Hopeless(); int had = Save.Data.hints; yield return Solve(true); Must(Save.Data.Best(d.id) == d.par && Library.Walked == i + 1, "record not kept"); Must(Save.Data.hints == had + (i % 5 == 4 ? 1 : 0), "every fifth level brings a hint"); if (i % 5 == 4 || i == 1) yield return Shot($"done-{d.id}");
+                if (i == 1)
+                {
+                    yield return Tap("home"); Must(A.Stop == 2, "the front page should show level 3"); yield return Shot("home-road"); yield return Tap("levels"); yield return Shot("levels-road"); yield return Tap("level-5"); Must(A.Page == "home" && A.Stop == 4, "level 5 should be closed"); yield return Shot("home-closed"); yield return Tap("play"); yield return Tap("play"); while (!A.Landed) yield return null;
+                    Must(A.Def == Library.Road[2], "back to level 3"); yield return Tap("go"); yield return Tap("menu"); yield return Tap("tip"); yield return Shot("menu"); yield return Tap("skip"); Must(A.Def == Library.Road[3], "one level can be left for later"); yield return Tap("go"); yield return Tap("menu"); yield return Tap("home"); yield return Tap("play"); while (!A.Landed) yield return null; Time.timeScale = 3;
+                }
+                else if (i == 21) { yield return Tap("home"); Must(A.Stop == 2, "level 23 is on the second round"); yield return Shot("home-second"); yield return Tap("levels"); yield return Shot("levels-second"); yield return Tap("back"); yield return Tap("play"); while (!A.Landed) yield return null; }
+                else if (i == Library.Road.Length - 1) yield return Shot("road-end"); else yield return Tap("next");
             }
             Time.timeScale = 1;
 
-
-            at = "today"; var today = Library.DaysAgo(0); Must(A.Def == today, "the path should lead to today's level"); yield return Shot("intro"); yield return Tap("go");
-            at = "getting hit"; yield return GetHit(); yield return Shot("hit"); yield return Tap("back"); Must(A.State.Status == Status.Play, "undo after a crash"); yield return Tap("menu"); yield return Tap("tip"); yield return Shot("menu"); yield return Tap("again"); Must(A.State.Steps == 0, "start over");
-            at = "today solved"; yield return Solve(true); yield return Shot("won"); Must(Save.Data.Best(today.id) == today.par, "record not kept"); yield return Tap("share"); Must(GUIUtility.systemCopyBuffer.Contains(today.name), "nothing to share"); yield return Tap("home"); yield return Shot("home");
-            at = "saving"; Save.Load(); Must(Save.Data.Best(today.id) == today.par && Library.Next == null, "progress lost after a restart");
-
-            at = "locked level"; yield return Tap("levels"); yield return Shot("levels"); var locked = Library.DaysAgo(Library.FreeDays); Must(!Library.Open(locked), "old level should be locked");
-            yield return Tap("level-" + locked.id); Must(A.Page == "pay", "a locked level should lead to the pay page"); yield return Shot("pay"); yield return Tap("plan-month"); yield return Tap("buy"); yield return Shot("bought"); yield return Tap("go-on"); Must(A.Def == locked && A.Page == "play", "buying should lead to the wanted level");
-            yield return Tap("go"); yield return Tap("menu"); yield return Tap("home"); yield return Tap("settings"); yield return Shot("settings");
-            at = "next day"; var before = Library.DaysAgo(0); yield return Tap("tomorrow"); Must(Library.DaysAgo(1) == before, "tomorrow should bring a new level"); yield return Tap("today"); yield return Tap("premium"); Must(!Library.Open(locked), "cancelled, so locked again"); yield return Tap("premium");
-
-            at = "the map"; yield return Tap("back"); Must(A.Page == "home", "back on the island"); yield return Beat(.3f); foreach (int i in new[] { 12, 3, 19 }) { var e = new PointerEventData(EventSystem.current) { position = Vector2.Scale(A.StopOnScreen(i), new Vector2(rt.width, rt.height)) }; var top = Under(e); Must(top && top.GetComponent<TapPad>(), $"stop {i} is covered"); ExecuteEvents.Execute(top, e, ExecuteEvents.pointerClickHandler); yield return Beat(.3f); Must(A.Stop == i, $"tapped stop {i}, got {A.Stop}"); yield return Shot("map-" + i); }
+            at = "sharing"; yield return Tap("share"); Must(GUIUtility.systemCopyBuffer.Contains(A.Def.name), "nothing to share"); yield return Tap("home"); yield return Shot("home-end"); yield return Tap("masters"); yield return Shot("levels-end"); yield return Tap("back");
+            at = "saving"; int kept = Save.Data.hints; Save.Load(); Must(Library.Next == null && Save.Data.hints == kept, "progress lost after a restart");
+            at = "settings"; yield return Tap("settings"); yield return Tap("hints"); Must(Save.Data.hints == 10, "ten hints"); yield return Shot("settings"); yield return Tap("back");
+            at = "the map"; Must(A.Page == "home", "back on the island"); yield return Beat(.3f); foreach (int i in new[] { 12, 3, 19 }) { var e = new PointerEventData(EventSystem.current) { position = Vector2.Scale(A.StopOnScreen(i), new Vector2(rt.width, rt.height)) }; var top = Under(e); Must(top && top.GetComponent<TapPad>(), $"stop {i} is covered"); ExecuteEvents.Execute(top, e, ExecuteEvents.pointerClickHandler); yield return Beat(.3f); Must(A.Stop == i, $"tapped stop {i}, got {A.Stop}"); yield return Shot("map-" + i); }
+            at = "getting hit"; A.Play(Library.Road.First(l => l.id == 202)); while (!A.Landed) yield return null; yield return Tap("go"); yield return GetHit(); yield return Shot("hit"); yield return Tap("back"); Must(A.State.Status == Status.Play, "undo after a crash");
             Time.timeScale = 4;
-            foreach (var d in Library.Daily.Concat(Library.Premium).OrderBy(d => d.id))
-            {
-                at = $"level {d.id} {d.name}"; A.Play(d); yield return Beat(.2f); yield return Tap("go"); yield return Shot("level-" + d.id); yield return Solve(true); Must(Rules.Stars(d, A.State.Steps) == 3, "three stars");
-            }
+            foreach (var d in Library.Masters) { at = $"master {d.id} {d.name}"; A.Play(d); while (!A.Landed) yield return null; yield return Tap("go"); yield return Shot("level-" + d.id); yield return Solve(true); Must(Rules.Stars(d, A.State.Steps) == 3, "three stars"); }
             Time.timeScale = 1; at = "all solved"; yield return Shot("won-last"); yield return Tap("home"); yield return Tap("levels"); yield return Shot("levels-all");
 
             // other phones: nothing may sit under a button
-            foreach (var (w, h, name) in new[] { (750, 1334, "small"), (1536, 2048, "tablet") }) { at = name; Size(w, h); App.TestSafeArea = new Rect(0, 0, 1, .97f); A.Home(); yield return Beat(.3f); yield return Shot("home-" + name); A.Play(Library.Daily[2]); yield return Beat(.2f); yield return Shot("intro-" + name); yield return Tap("go"); yield return Shot("play-" + name); Covered(); A.Paywall(null); yield return Beat(.2f); yield return Shot("pay-" + name); }
+            foreach (var (w, h, name) in new[] { (750, 1334, "small"), (1536, 2048, "tablet") }) { at = name; Size(w, h); App.TestSafeArea = new Rect(0, 0, 1, .97f); A.Home(); yield return Beat(.3f); yield return Shot("home-" + name); A.Play(Library.Road[29]); while (!A.Landed) yield return null; yield return Shot("card-" + name); yield return Tap("go"); yield return Beat(.6f); yield return Shot("play-" + name); Covered(); A.List(); yield return Beat(.2f); yield return Shot("levels-" + name); }
             Stop(null);
         }
+
+        // asks for the way and follows it, wanders off it once, and runs out of hints
+        IEnumerator Hints()
+        {
+            float was = Time.timeScale; Time.timeScale = 1; int had = Save.Data.hints; yield return Tap("hint"); yield return Thought(); yield return Shot("hint"); Must(Save.Data.hints == had - 1, "a hint should cost one");
+            yield return Tap("wait"); yield return Thought(); Must(Save.Data.hints == had - 1, "wandering off costs nothing"); for (int i = 0; i < 12 && A.Showing != null && A.State.Status == Status.Play; i++) { var m = A.Showing.Value; if (m == Move.Wait) yield return Tap("wait"); else yield return Swipe(SwipeFor(m)); yield return Beat(.25f); yield return Thought(); }
+            Must(A.Showing == null, "the hint should end"); yield return Shot("hint-end"); if (A.State.Status == Status.Play) { Save.Data.hints = 0; yield return Tap("hint"); yield return Thought(); yield return Shot("shop"); yield return Tap("buy-5"); Must(Save.Data.hints == 5, "five hints"); }
+            Save.Data.hints = had; yield return Tap("menu"); yield return Tap("again"); Must(A.State.Steps == 0, "start over"); Time.timeScale = was;
+        }
+        // pushes a sign where it can't come back from, and asks
+        IEnumerator Hopeless()
+        {
+            float was = Time.timeScale; Time.timeScale = 1; int had = Save.Data.hints; var ask = new Solver(A.Board.L); List<Move> lost = null;
+            for (int seed = 0; seed < 200 && lost == null; seed++) { var random = new System.Random(seed); var s = A.State; var made = new List<Move>(); for (int i = 0; i < 25; i++) { var m = (Move)random.Next(5); var n = Rules.Step(A.Board.L, s, m); if (n == null || n.Status != Status.Play) continue; s = n; made.Add(m); if (ask.Find(s, 60000, out _) == Solver.Answer.Dead) { lost = made; break; } } }
+            Must(lost != null, "no way to get stuck"); foreach (var m in lost) { if (m == Move.Wait) yield return Tap("wait"); else yield return Swipe(SwipeFor(m)); yield return Beat(.25f); }
+            Must(ask.Find(A.State, 60000, out _) == Solver.Answer.Dead, "still not stuck"); int steps = A.State.Steps; yield return Tap("hint"); yield return Thought(); yield return Shot("stuck"); yield return Tap("rescue"); yield return Thought(); yield return Shot("rescued"); Must(A.State.Steps < steps && ask.Find(A.State, 60000, out _) == Solver.Answer.Found && Save.Data.hints == had, "the rescue should lead back to where it can be won, for nothing");
+            yield return Beat(2.2f); yield return Tap("menu"); yield return Tap("again"); Time.timeScale = was;
+        }
+        IEnumerator Thought() { yield return null; while (A.Thinking) yield return null; yield return Beat(.3f); }
 
         void Size(int w, int h) { var old = rt; rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 4 }; A.Cam.targetTexture = rt; if (old) old.Release(); }
         IEnumerator Beat(float secs) { for (float t = 0; t < secs; t += Time.deltaTime) yield return null; yield return null; yield return null; }
@@ -133,12 +150,13 @@ namespace RoadLife.App
 
         // the swipe that means this move, found by asking the board
         static Vector2 SwipeFor(Move m) => new[] { Vector2.up, Vector2.down, Vector2.left, Vector2.right }.First(v => A.Board.FromSwipe(v) == m);
+        readonly HashSet<string> noted = new HashSet<string>(); // ROAD_MEET: one picture of everything that is said on the way
         IEnumerator Solve(bool allSwiped, bool toEnd = true)
         {
             foreach (char c in way[A.Def.id])
             {
                 int n = A.State.Steps; if (c == '.') yield return Tap("wait"); else yield return Swipe(SwipeFor(c == 'U' ? Move.Up : c == 'D' ? Move.Down : c == 'L' ? Move.Left : Move.Right));
-                Must(A.State.Steps == n + 1, $"move {n + 1} ({c}) did nothing"); Covered(); yield return Beat(Board.StepTime * .6f);
+                Must(A.State.Steps == n + 1, $"move {n + 1} ({c}) did nothing"); Covered(); if (Meeting && A.Note != "" && noted.Add(A.Note)) yield return Shot("note", .2f); yield return Beat(Board.StepTime * .6f);
             }
             if (!toEnd) yield break; Must(A.State.Status == Status.Win, "the solution doesn't win"); if (Meeting) { yield return Beat(2.2f); Must(!A.Board.Veiled(), "a house hides the family"); yield return Shot("meet-" + A.Def.id, 0); yield return Beat(1.8f); } else { yield return Beat(1); Must(!A.Board.Veiled(), "a house hides the family"); yield return Beat(3); }
         }

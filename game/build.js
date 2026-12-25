@@ -7,12 +7,12 @@ const { LEVELS } = require('./levels.js');
 const PROTO = require('./proto-levels.js').LEVELS, PATH = require('./path-levels.js').LEVELS;
 
 function solveAll(list, period) {
-  const pars = {}, legal = {};
+  const pars = {}, legal = {}, ways = {};
   for (const d of list) {
     const L = C.parseLevel(d); L.period = period;
     const r = C.solve(L, 100, 4000000);
     if (r.steps < 0) throw new Error('level ' + d.id + ' is unsolvable');
-    pars[d.id] = r.steps; console.log(d.id, d.name, r.steps, r.path);
+    pars[d.id] = r.steps; ways[d.id] = r.path; console.log(d.id, d.name, r.steps, r.path);
     // softTickets levels: also the fewest steps without taking a single ticket
     if (d.softTickets) {
       const g = C.solve(L, 100, 4000000, { legal: true });
@@ -20,7 +20,7 @@ function solveAll(list, period) {
       legal[d.id] = g.steps; console.log(d.id, d.name, 'no tickets', g.steps, g.path);
     }
   }
-  return { pars, legal };
+  return { pars, legal, ways };
 }
 const main = solveAll(LEVELS, 840), proto = solveAll(PROTO, 720), beginners = solveAll(PATH, 2520);
 
@@ -43,7 +43,7 @@ for (const [src, out, file, sol] of [['template.html', 'index.html', 'levels.js'
 
 // the same levels for the Unity app (unity/Assets/Scripts/Core/LevelData.cs is the shape)
 const cell = ([x, y]) => ({ x, y });
-const forUnity = (list, { pars }) => list.map(d => ({ id: d.id, par: pars[d.id], name: d.name, goal: d.goal, issue: d.issue, intro: d.intro, tip: d.tip, fact: d.fact, map: d.map, warm: d.warm ?? 24,
+const forUnity = (list, { pars, ways }) => list.map(d => ({ id: d.id, par: pars[d.id], way: ways[d.id], name: d.name, goal: d.goal, issue: d.issue, intro: d.intro, tip: d.tip, fact: d.fact, map: d.map, warm: d.warm ?? 24,
   lanes: d.lanes.map(l => ({ path: l.path.map(cell), spawn: l.spawn, speed: l.speed || 1, gateAxis: l.gateAxis || '' })), kids: (d.kids || []).map(cell),
   light: { g: 0, r: 0, offset: 0, ...d.light }, signals: d.signals || [] }));
 for (const [out, list, sol] of [['levels.json', PROTO, proto], ['path.json', PATH, beginners]]) {

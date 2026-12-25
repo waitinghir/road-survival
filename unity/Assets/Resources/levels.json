@@ -3,6 +3,7 @@
   {
    "id": 201,
    "par": 15,
+   "way": "DLLU.DLLULDLLUL",
    "name": "騎樓的縫",
    "goal": "捷運",
    "issue": "騎樓被佔用",
@@ -44,6 +45,7 @@
   {
    "id": 202,
    "par": 21,
+   "way": "..LULDRDLLLLLDLUDRUUL",
    "name": "台階",
    "goal": "家",
    "issue": "騎樓高低差",
@@ -87,6 +89,7 @@
   {
    "id": 203,
    "par": 21,
+   "way": "..LDLLULDDDU....DDDDD",
    "name": "右轉車不讓",
    "goal": "家",
    "issue": "右轉車不讓行人",
@@ -174,6 +177,7 @@
   {
    "id": 204,
    "par": 22,
+   "way": ".LLDLURRRRRURRDLLLLLLL",
    "name": "嬰兒車掉頭",
    "goal": "家",
    "issue": "只能推不能拉",
@@ -216,6 +220,7 @@
   {
    "id": 205,
    "par": 26,
+   "way": "..LLULLDLURRRDLLULDDDD.DDD",
    "name": "回家的路",
    "goal": "家",
    "issue": "回家的路",
@@ -278,6 +283,7 @@
   {
    "id": 206,
    "par": 27,
+   "way": "..LDLLURRURRDLULDDDRDLUULDD",
    "name": "家就在對面",
    "goal": "家",
    "issue": "違停擋住",
@@ -337,6 +343,7 @@
   {
    "id": 207,
    "par": 37,
+   "way": ".....LDLLUDDRURULLLLULDDDLD.RRRRRRURD",
    "name": "先清出一條路",
    "goal": "家",
    "issue": "騎樓雜物",
@@ -396,6 +403,7 @@
   {
    "id": 208,
    "par": 34,
+   "way": "....RDRRRULURDDRRU..LULDDLDRRRURDD",
    "name": "隔著台階",
    "goal": "家",
    "issue": "騎樓高低差",
@@ -455,6 +463,7 @@
   {
    "id": 210,
    "par": 41,
+   "way": ".......LLDDDDLLLUULURRUDDDRRUUULDDDRDLULD",
    "name": "上面下面都要清",
    "goal": "家",
    "issue": "騎樓高低差",
@@ -514,6 +523,7 @@
   {
    "id": 211,
    "par": 44,
+   "way": "LDDDDURRUU..LLLLLLRULLDDDRULLLD.RD.RRRRRRURD",
    "name": "快的、慢的",
    "goal": "家",
    "issue": "雙向車道",
@@ -573,6 +583,7 @@
   {
    "id": 212,
    "par": 16,
+   "way": ".RRRDDLLLLLLLUUL",
    "name": "放學路隊",
    "goal": "家",
    "issue": "放學路隊",
@@ -620,6 +631,7 @@
   {
    "id": 213,
    "par": 21,
+   "way": "RDLLLLLLLDLLDRDDRRRRD",
    "name": "一個都不能少",
    "goal": "家",
    "issue": "過馬路的隊伍",
@@ -693,6 +705,7 @@
   {
    "id": 214,
    "par": 20,
+   "way": "..LLLLULLLDDDDRRRRRD",
    "name": "長長的隊伍",
    "goal": "家",
    "issue": "過馬路的隊伍",
@@ -765,6 +778,7 @@
   {
    "id": 215,
    "par": 29,
+   "way": "LLLLDDLULU...RDLDLLURRRULDLLL",
    "name": "騎樓塞車",
    "goal": "家",
    "issue": "騎樓雜物",
@@ -816,6 +830,7 @@
   {
    "id": 216,
    "par": 33,
+   "way": ".ULLLLLLLDDLURU.RDLLDLDRDDRRRRRRD",
    "name": "才幾步路",
    "goal": "家",
    "issue": "過馬路的隊伍",

@@ -24,6 +24,15 @@ const SPECS = {
   18: { rows: [top, side, side, R, top], nooks: [1, 2], at: [1, 2], kids: 2, goal: 'left', put: ['nbs', 3, 5], lanes: [[3, 1, [1, 2], 5, 8]], par: [13, 19], push: true, key: 2 },
   19: { rows: [top, side, side, R, side, top], nooks: [1, 2], at: [1, 2], pram: [1, 2], goal: 5, put: ['nbs', 2, 5], lanes: [[3, -1, [1], 4, 8]], par: [18, 25], push: true, key: 2 },
   20: { rows: ['#########', '#.......#', '#.......#', 'rrrrrrrrr', 'HHHHHHHHH', 'rrrrrrrrr', '#.......#', '#########'], gaps: [4, 2, 3], nooks: [1, 2], at: [1, 2], kids: 3, goal: 7, put: ['nbs', 2, 5], lanes: [[3, -1, [1, 2], 6, 9], [5, 1, [1, 2], 6, 9]], par: [19, 26], push: true, key: 2 },
+  // after the lessons (levels 21 and on): nothing new to learn, two known things together, on a little more ground
+  21: { rows: [top, side, side, R, side, top], nooks: [1, 2], at: [1, 2], goal: 5, put: ['nbs', 3, 5], lanes: [[3, -1, [1, 2], 4, 7]], par: [10, 14], push: true, key: 2 },
+  22: { rows: [top, side, side, R, side, top], at: [1, 2], kids: 1, goal: 5, put: ['nbs', 2, 4], nooks: [1, 2], lanes: [[3, 1, [1], 4, 7]], par: [11, 15], push: true, key: 2 },
+  23: { rows: [top, side, side, side, top], nooks: [1, 2], at: [1, 2, 3], goal: 'left', put: ['nbs', 5, 7], lanes: [], par: [13, 18], push: true, key: 4 },
+  24: { rows: [top, side, R, 'HHHHHHHH', R, side, side, top], gaps: [3, 1, 2], nooks: [1, 2], at: [1], goal: 7, put: ['nbs', 2, 5], lanes: [[2, -1, [1, 2], 4, 6], [4, 1, [1, 2], 4, 6]], par: [14, 19], push: true, key: 2 },
+  26: { rows: [top, side, side, R, R, side, top], at: [1, 2], kids: 2, goal: 6, put: ['s', 1, 4], lanes: [[3, -1, [1], 6, 9], [4, 1, [2], 6, 9]], par: [12, 17], key: 1 },
+  27: { rows: [top, side, side, R, side, side, top], nooks: [1, 2], at: [1, 2], pram: [1, 2], goal: 6, put: ['nbs', 2, 5], lanes: [[3, 1, [1], 5, 8]], par: [17, 22], push: true, key: 2 },
+  28: { rows: [top, side, side, R, top], nooks: [1, 2], at: [1, 2], kids: 2, goal: 'left', put: ['nbs', 4, 6], lanes: [[3, -1, [1], 5, 8]], par: [15, 21], push: true, key: 3 },
+  29: { rows: [top, side, side, R, R, side, top], nooks: [1, 2], at: [1, 2], pram: [1, 2], goal: 6, put: ['ns', 1, 4], lanes: [[3, -1, [1], 5, 8], [4, 1, [1], 5, 8]], par: [17, 23], key: 1 },
 };
 if (isMainThread) {
   const ids = (process.argv[2] || '').split(',').filter(Boolean), secs = +process.argv[3] || 50, seed = +process.argv[4] || 1, todo = (ids.length ? ids : Object.keys(SPECS)).map(Number), out = {}, count = todo.length;

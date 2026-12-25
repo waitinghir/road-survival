@@ -58,6 +58,7 @@ namespace RoadLife.App
             switch (name)
             {
                 case "star": return Draw(name, 96, InStar);
+                case "gift": return Draw(name, 64, (x, y) => Mathf.Abs(x) < .72f && y < .3f && y > -.8f && Mathf.Abs(x) > .1f && Mathf.Abs(y - .02f) > .07f || Mathf.Abs(new Vector2(Mathf.Abs(x) - .3f, y - .55f).magnitude - .22f) < .09f);
                 case "lock": return Draw(name, 64, InLock);
                 case "left": return Draw(name, 64, (x, y) => Mathf.Abs(Mathf.Abs(y) - (x + .45f)) < .2f && x < .42f);
                 default: return Draw("menu", 64, (x, y) => Mathf.Abs(x) < .62f && (Mathf.Abs(y) < .1f || Mathf.Abs(Mathf.Abs(y) - .46f) < .1f));
@@ -127,6 +128,24 @@ namespace RoadLife.App
             var c = side == 1 ? Main : Paper; var under = Panel(p, name + "-edge", new Color(c.r * .8f, c.g * .78f, c.b * .72f), d / 2, false); under.rectTransform.Pin(side, 0, side == 1 ? -20 : 20, 12, d, d);
             var b = Button(p, name, null, go); b.image.color = c; b.image.pixelsPerUnitMultiplier = 16 / d; b.image.rectTransform.Pin(side, 0, side == 1 ? -20 : 20, 18, d, d); Label(b.transform, label, size, Ink, true, TextAnchor.MiddleCenter).rectTransform.Fill(); return b;
         }
+        // the same in the middle, white, with a count
+        public static Button HintCoin(Transform p, Action go, out Text count)
+        {
+            const float d = 66; var c = Models.Hex("fdf8ec"); var under = Panel(p, "hint-edge", new Color(c.r * .8f, c.g * .78f, c.b * .72f), d / 2, false); under.rectTransform.Pin(.5f, 0, -13, 12, d, d);
+            var b = Button(p, "hint", null, go); b.image.color = c; b.image.pixelsPerUnitMultiplier = 16 / d; b.image.rectTransform.Pin(.5f, 0, -13, 18, d, d); Label(b.transform, "提示", 15, Ink, true, TextAnchor.MiddleCenter).rectTransform.Fill();
+            var n = Panel(b.transform, "count", Main, 12, false); n.rectTransform.Pin(1, 1, 5, 5, 24, 24); count = Label(n.transform, "", 14, Ink, true, TextAnchor.MiddleCenter); count.rectTransform.Fill(); return b;
+        }
+        // five steps to the next gift: which are done, which one is on
+        public static void Five(Transform p, int from, int at, Func<int, bool> done, bool hard)
+        {
+            var r = Row(p, "five", 0); r.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleCenter;
+            for (int i = 0; i < 5; i++)
+            {
+                bool on = from + i == at, was = done(from + i), last = i == 4; float d = last ? 40 : 32; if (i > 0) Panel(r, "line", was || on ? Main : Line, 0, false).rectTransform.Size(20, 4);
+                var ring = Panel(r, "stop", on ? Ink : was ? Main : Line, d / 2, false); ring.rectTransform.Size(d, d); var face = Panel(ring.transform, "face", on ? Color.white : was ? Main : Plain, d / 2 - 3, false); face.rectTransform.Fill(3, 3, 3, 3);
+                if (last) Pic(ring.transform, hard ? "star" : "gift", was || on ? Ink : Soft, 20).rectTransform.Pin(.5f, .5f, 0, 0, 20, 20); else Label(ring.transform, (from + i + 1).ToString(), 14, was || on ? Ink : Soft, true, TextAnchor.MiddleCenter).rectTransform.Fill();
+            }
+        }
         public static Button IconButton(Transform p, string name, string icon, Color back, Action go)
         {
             var b = Button(p, name, null, go); b.image.color = back; Pic(b.transform, icon, Ink, 20).rectTransform.Pin(.5f, .5f, 0, 0, 20, 20); return b;
@@ -150,6 +169,13 @@ namespace RoadLife.App
             var tail = Rect(i.transform, "tail").gameObject.AddComponent<Image>(); tail.sprite = Draw("tail", 64, (x, y) => Mathf.Abs(x) < (y + 1) / 2); tail.color = back; tail.raycastTarget = false; tail.rectTransform.Pin(.5f, 0, 0, 0, 14, 9); tail.rectTransform.pivot = new Vector2(.5f, 1); tail.rectTransform.anchoredPosition = new Vector2(0, 1);
             Label(i.transform, s, size, ink, true, TextAnchor.MiddleCenter).rectTransform.Fill(); i.gameObject.SetActive(false); return i;
         }
+        // a paper bubble with a point, one or two lines, that floats over the duck
+        public static Image Bubble(Transform p, string s, Color back, Color ink)
+        {
+            var lines = s.Split('\n'); float w = 0; foreach (var l in lines) w = Mathf.Max(w, Wide(l, 18)); var i = Tag(p, "bubble", s, back, ink, true); i.rectTransform.sizeDelta = new Vector2(w + 32, lines.Length * 24 + 16);
+            i.GetComponentInChildren<Text>(true).fontSize = 18; i.gameObject.SetActive(true); i.gameObject.AddComponent<Pop>(); return i;
+        }
+        public static void Rename(Image tag, string s) { var t = tag.GetComponentInChildren<Text>(true); if (t.text == s) return; t.text = s; tag.rectTransform.sizeDelta = new Vector2(Wide(s, t.fontSize) + 22, tag.rectTransform.sizeDelta.y); }
         public static void Flip(Image tag, bool up) { var r = (RectTransform)tag.transform.GetChild(0); r.localRotation = Quaternion.Euler(0, 0, up ? 180 : 0); r.anchorMin = r.anchorMax = new Vector2(.5f, up ? 1 : 0); r.anchoredPosition = new Vector2(0, up ? -1 : 1); }
         static float Wide(string s, float size) { float w = 0; foreach (char c in s) w += c < 128 ? .56f : 1; return w * size; }
     }

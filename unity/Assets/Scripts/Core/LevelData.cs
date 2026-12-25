@@ -11,6 +11,7 @@ namespace RoadLife.Core
     {
         public int id;
         public int par;          // fewest steps, found by the solver
+        public string way;       // the shortest solution, one letter per step (U D L R, . = wait)
         public string name, goal, issue, intro, tip, fact;
         public string[] map;
         public int warm = 24;    // ticks of traffic before the first move

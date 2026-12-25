@@ -32,6 +32,18 @@ static class Program
             count[id][0]++; if (got.StartsWith("win")) count[id][1]++;
         }
         foreach (var k in count) Console.WriteLine($"{k.Key}: {k.Value[0]} steps the same, {k.Value[1]} wins");
+        // the hints: from many moments of random play, a way that is found has to lead home
+        var random = new Random(5); var clock = new System.Diagnostics.Stopwatch();
+        foreach (var L in levels.Values)
+        {
+            var solver = new Solver(L); var n = new int[3]; double worst = 0; if (solver.Find(Rules.Begin(L), 60000, out var first) != Solver.Answer.Found || first.Count != L.Data.par) { Console.WriteLine($"{L.Data.id}: the hint from the start is off"); return 1; }
+            for (int g = 0; g < 12; g++)
+            {
+                var t = Rules.Begin(L); for (int i = 0; i < g * 2; i++) { var x = Rules.Step(L, t, i < g ? first[i % first.Count] : (Move)random.Next(5)); if (x != null && x.Status == Status.Play) t = x; }
+                clock.Restart(); var a = solver.Find(t, 60000, out var way); worst = Math.Max(worst, clock.Elapsed.TotalMilliseconds); n[(int)a]++; if (a != Solver.Answer.Found) continue; foreach (var m in way) { t = Rules.Step(L, t, m); if (t == null) break; } if (t == null || t.Status != Status.Win) { Console.WriteLine($"{L.Data.id}: a hint doesn't lead home"); return 1; }
+            }
+            Console.WriteLine($"{L.Data.id}: hints {n[0]} found, {n[1]} hopeless, {n[2]} unknown, slowest {worst:0} ms");
+        }
         return count.Count == levels.Count ? 0 : 1;
     }
 }
