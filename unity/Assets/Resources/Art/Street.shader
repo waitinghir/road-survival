@@ -96,7 +96,7 @@ Shader "Road/Street"
             #pragma fragment frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
             float3 _LightDirection;
-            float4 vert(A i):SV_POSITION { return ApplyShadowClamping(TransformWorldToHClip(ApplyShadowBias(TransformObjectToWorld(i.p.xyz),TransformObjectToWorldNormal(i.n),_LightDirection))); }
+            float4 vert(A i):SV_POSITION { float3 w=TransformObjectToWorld(i.p.xyz); w.y*=Rise(w); return ApplyShadowClamping(TransformWorldToHClip(ApplyShadowBias(w,TransformObjectToWorldNormal(i.n),_LightDirection))); }
             half4 frag():SV_Target { return 0; }
             ENDHLSL
         }

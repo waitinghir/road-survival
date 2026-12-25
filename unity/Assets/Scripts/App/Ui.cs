@@ -144,11 +144,22 @@ namespace RoadLife.App
             for (int i = 0; i <= 20; i++) { float a = i * Mathf.PI / 10; var t = Label(r, s, 60, i < 20 ? edge : Color.white, true, TextAnchor.MiddleCenter); t.rectTransform.Fill(); t.rectTransform.anchoredPosition = i < 20 ? new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 6 : Vector2.zero; }
             r.gameObject.AddComponent<Pop>(); return r;
         }
-        // a little name plate that follows something in the street
-        public static Image Tag(Transform p, string name, string s, Color back, Color ink)
+        // a little name plate with a point, that floats over something
+        public static Image Tag(Transform p, string name, string s, Color back, Color ink, bool big = false)
         {
-            var i = Panel(p, name, back, 9, false); i.rectTransform.anchorMin = i.rectTransform.anchorMax = Vector2.zero; i.rectTransform.sizeDelta = new Vector2(s.Length * 16 + 20, 27); Label(i.transform, s, 15, ink, true, TextAnchor.MiddleCenter).rectTransform.Fill(); i.gameObject.SetActive(false); return i;
+            float h = big ? 38 : 31, size = big ? 20 : 16; var i = Panel(p, name, back, 5, false); i.rectTransform.anchorMin = i.rectTransform.anchorMax = Vector2.zero; i.rectTransform.pivot = new Vector2(.5f, 0); i.rectTransform.sizeDelta = new Vector2(Wide(s, size) + 22, h);
+            var tail = Rect(i.transform, "tail").gameObject.AddComponent<Image>(); tail.sprite = Draw("tail", 64, (x, y) => Mathf.Abs(x) < (y + 1) / 2); tail.color = back; tail.raycastTarget = false; tail.rectTransform.Pin(.5f, 0, 0, 0, 14, 9); tail.rectTransform.pivot = new Vector2(.5f, 1); tail.rectTransform.anchoredPosition = new Vector2(0, 1);
+            Label(i.transform, s, size, ink, true, TextAnchor.MiddleCenter).rectTransform.Fill(); i.gameObject.SetActive(false); return i;
         }
+        public static void Flip(Image tag, bool up) { var r = (RectTransform)tag.transform.GetChild(0); r.localRotation = Quaternion.Euler(0, 0, up ? 180 : 0); r.anchorMin = r.anchorMax = new Vector2(.5f, up ? 1 : 0); r.anchoredPosition = new Vector2(0, up ? -1 : 1); }
+        static float Wide(string s, float size) { float w = 0; foreach (char c in s) w += c < 128 ? .56f : 1; return w * size; }
+    }
+
+    // tells where a finger touched it, 0..1 on the screen
+    public class TapPad : MonoBehaviour, IPointerClickHandler
+    {
+        public Action<Vector2> Tapped;
+        public void OnPointerClick(PointerEventData e) { var r = (RectTransform)transform; if (RectTransformUtility.ScreenPointToLocalPointInRectangle(r, e.position, e.enterEventCamera, out var p)) Tapped?.Invoke(new Vector2((p.x - r.rect.x) / r.rect.width, (p.y - r.rect.y) / r.rect.height)); }
     }
 
     // comes in larger than it is and settles

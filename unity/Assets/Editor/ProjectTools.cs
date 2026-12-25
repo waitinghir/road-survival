@@ -27,7 +27,11 @@ public static class ProjectTools
         Mat("Art/Street", "Road/Street"); Mat("Art/Moving", "Road/Street").SetFloat("_Local", 1); Mat("Art/Ground", "Road/Street", "_GROUND");
         Mat("Art/Print", "Road/Street", "_PRINT", 5, 10, -2, 2450).SetTexture("_Paper", AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Resources/Art/paper.png"));
         for (int i = 1; i <= 6; i++) Mat("Art/Mark" + i, "Road/Marks").SetFloat("_Kind", i);
-        Mat("Art/Sky", "Road/Sky");
+        Mat("Art/Sky", "Road/Sky"); Mat("Art/Veil", "Road/Veil");
+        // the island: a map of heights, not a picture, so nothing may be rounded off or turned into sRGB
+        var im = (TextureImporter)AssetImporter.GetAtPath("Assets/Resources/Art/island.png"); im.sRGBTexture = false; im.isReadable = true; im.npotScale = TextureImporterNPOTScale.None; im.mipmapEnabled = true; im.wrapMode = TextureWrapMode.Clamp; im.textureCompression = TextureImporterCompression.Uncompressed; im.anisoLevel = 4; im.SaveAndReimport();
+        var lo = (TextureImporter)AssetImporter.GetAtPath("Assets/Resources/Art/logo.png"); lo.alphaIsTransparency = true; lo.mipmapEnabled = true; lo.npotScale = TextureImporterNPOTScale.None; lo.wrapMode = TextureWrapMode.Clamp; lo.textureCompression = TextureImporterCompression.Uncompressed; lo.SaveAndReimport();
+        foreach (bool clouds in new[] { false, true }) { var m = Mat(clouds ? "Art/IsleClouds" : "Art/Isle", "Road/Isle", queue: clouds ? 3000 : 2000); m.SetTexture("_Map", AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Resources/Art/island.png")); m.SetFloat("_Puff", clouds ? 1 : 0); }
 
         var urp = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>("Assets/Settings/MobileURP.asset"); var o = new SerializedObject(urp); void set(string n, int v) { var q = o.FindProperty(n); if (q == null) throw new Exception("no setting " + n); if (q.propertyType == SerializedPropertyType.Float) q.floatValue = v; else if (q.propertyType == SerializedPropertyType.Boolean) q.boolValue = v != 0; else q.intValue = v; }
         set("m_MainLightShadowmapResolution", 2048); set("m_ShadowDistance", 46); set("m_SoftShadowsSupported", 1); set("m_SoftShadowQuality", 2); set("m_RequireDepthTexture", 1); o.ApplyModifiedPropertiesWithoutUndo(); EditorUtility.SetDirty(urp);
@@ -39,7 +43,7 @@ public static class ProjectTools
         // before the marks on the ground and the buttons: those stay sharp
         var lens = (FullScreenPassRendererFeature)rd.rendererFeatures.Find(f => f is FullScreenPassRendererFeature); lens.passMaterial = AssetDatabase.LoadAssetAtPath<Material>("Assets/Resources/Art/Lens.mat"); lens.injectionPoint = FullScreenPassRendererFeature.InjectionPoint.BeforeRenderingTransparents; lens.fetchColorBuffer = true; lens.requirements = ScriptableRenderPassInput.Depth; EditorUtility.SetDirty(lens); rd.SetDirty(); EditorUtility.SetDirty(rd);
         var so = new SerializedObject(rd.rendererFeatures.Find(f => f is ScreenSpaceAmbientOcclusion)); var st = so.FindProperty("m_Settings");
-        st.FindPropertyRelative("Source").enumValueIndex = 0; st.FindPropertyRelative("Downsample").boolValue = false; st.FindPropertyRelative("Intensity").floatValue = 2.2f; st.FindPropertyRelative("Radius").floatValue = .16f; st.FindPropertyRelative("Falloff").floatValue = 60; st.FindPropertyRelative("Samples").enumValueIndex = 1; st.FindPropertyRelative("BlurQuality").enumValueIndex = 0; so.ApplyModifiedPropertiesWithoutUndo();
+        st.FindPropertyRelative("Source").enumValueIndex = 0; st.FindPropertyRelative("Downsample").boolValue = true; st.FindPropertyRelative("Intensity").floatValue = 2.2f; st.FindPropertyRelative("Radius").floatValue = .16f; st.FindPropertyRelative("Falloff").floatValue = 60; st.FindPropertyRelative("Samples").enumValueIndex = 1; st.FindPropertyRelative("BlurQuality").enumValueIndex = 0; so.ApplyModifiedPropertiesWithoutUndo();
         AssetDatabase.SaveAssets();
     }
 

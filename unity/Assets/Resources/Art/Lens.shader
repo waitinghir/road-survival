@@ -17,8 +17,8 @@ Shader "Road/Lens"
             float3 col(float2 q){ return SAMPLE_TEXTURE2D_X_LOD(_BlitTexture,sampler_LinearClamp,q,0).rgb; }
             float4 frag(Varyings i):SV_Target
             {
-                float2 q=i.texcoord; float z=eye(q), b=soft(z), asp=_ScreenParams.y/_ScreenParams.x; float3 c=col(q);
-                if(b>.02){ float n=1., R=b*.0085, j=h21(floor(i.positionCS.xy)); for(int k=0;k<18;k++){ float a=k*2.4+j, r=R*sqrt((k+.5)/18.); float2 s=q+float2(cos(a)*asp,sin(a))*r; float zz=eye(s), w=zz<z-1.5?max(soft(zz),.05):1.; c+=col(s)*w; n+=w; } c/=n; }
+                float2 q=i.texcoord; float z=eye(q), b=_Focus>0.?soft(z):0., asp=_ScreenParams.y/_ScreenParams.x; float3 c=col(q);
+                if(b>.02){ float n=1., R=b*.0085, j=h21(floor(i.positionCS.xy)); for(int k=0;k<12;k++){ float a=k*2.4+j, r=R*sqrt((k+.5)/12.); float2 s=q+float2(cos(a)*asp,sin(a))*r; float zz=eye(s), w=zz<z-1.5?max(soft(zz),.05):1.; c+=col(s)*w; n+=w; } c/=n; }
                 return float4(c*(.98+.04*h21(floor(i.positionCS.xy/3.)+floor(_Time.y*12.))),1.);
             }
             ENDHLSL

@@ -50,6 +50,9 @@ namespace RoadLife.App
         static Mesh SolidOf(Model m, Node n) => n.SolidMesh ? n.SolidMesh : n.SolidMesh = Unpack(n.solid, m.name);
         static Mesh PrintOf(Model m, Node n) => n.PrintMesh ? n.PrintMesh : n.PrintMesh = Unpack(n.print, m.name + " lettering");
 
+        // unpack everything while you look at the island, a little every frame, so that no street and no car has to wait for it
+        public static System.Collections.IEnumerator Warm() { Get("you"); foreach (var m in models.Values) { foreach (var n in m.nodes) { SolidOf(m, n); PrintOf(m, n); } yield return null; } }
+
         // Street (houses), Moving (its texture stays on the object), Ground, Print (lettering), Mark1..6, Sky: made once by the editor (ProjectTools)
         public static Material Mat(string name) => mats.TryGetValue(name, out var m) && m ? m : mats[name] = Resources.Load<Material>("Art/" + name);
 
@@ -106,10 +109,10 @@ namespace RoadLife.App
                 }
                 return this;
             }
-            public Transform Build(Transform p, string name, string mat = "Street", bool shadow = true)
+            public Transform Build(Transform p, string name, string mat = "Street", bool shadow = true, bool keep = false)
             {
                 var g = Group(p, name); if (v.Count == 0) return g; var m = new Mesh { name = name, indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 }; m.SetVertices(v); m.SetNormals(n); m.SetColors(c); m.SetUVs(0, u); m.SetTriangles(t, 0); Show(g, m, Mat(mat), shadow);
-                g.gameObject.AddComponent<OwnMesh>().Mesh = m; return g;
+                if (!keep) g.gameObject.AddComponent<OwnMesh>().Mesh = m; return g;
             }
         }
         // a baked mesh goes away together with the street it was made for

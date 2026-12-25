@@ -41,6 +41,7 @@ namespace RoadLife.App
             var r = recipes;
             r["tap"] = () => new Synth(.4f, 1.3f).Voice(880, 660, .05f, W.Triangle, .09f).Air(2600, 1800, .02f, .08f);
             r["back"] = () => new Synth(.6f, 1.4f).Voice(420, 760, .1f, W.Triangle, .07f).Air(1200, 3200, .1f, .04f, up: .05f);
+            r["dive"] = () => new Synth(3f, 1.1f).Air(240, 900, 1.3f, .12f, up: .7f, q: .6f).Air(1000, 280, 1.2f, .12f, 1.2f, .3f, q: .6f); // down through the cloud
             r["wait"] = () => new Synth(.6f, 1.8f).Voice(1050, 1050, .05f, W.Triangle, .05f).Voice(790, 790, .07f, W.Triangle, .05f, .11f); // tick, tock
             // rubber boots: left and right differ a little; the road sounds duller than the tiles
             for (int i = 0; i < 6; i++) foreach (bool road in new[] { true, false }) { int k = i; bool on = road; r[$"step{k}{on}"] = () => { var s = new Synth(.4f, 1.25f, 20 + k); float p = (k % 2 == 1 ? 1 : .88f) * s.Vary(1, .05f); s.Air((on ? 520 : 1150) * p, 260, .06f, on ? .3f : .24f, q: 1.1f).Voice(300 * p, 150, .07f, vol: .11f); return on ? s : s.Voice(1500 * p, 1150 * p, .035f, W.Triangle, .022f); }; }
@@ -92,6 +93,7 @@ namespace RoadLife.App
         void Say(string k, float vol = 1, float pan = 0, float at = 0) { if (Save.Data.muted || vol < .02f) return; var m = Array.Find(mouths, x => !x.isPlaying); if (!m) m = mouths[mouth = (mouth + 1) % mouths.Length]; m.Stop(); m.clip = Get(k); m.volume = vol; m.panStereo = Mathf.Clamp(pan, -.9f, .9f); if (at > 0) m.PlayDelayed(at); else m.Play(); }
 
         public void Tap() => Say("tap");
+        public void Dive() => Say("dive");
         public void Step(bool road) => Say($"step{foot = (foot + 1) % 6}{road}");
         public void Wait() => Say("wait");
         public void Bump() => Say("bump");

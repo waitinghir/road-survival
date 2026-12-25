@@ -39,13 +39,13 @@ namespace RoadLife.App
         public const int FreeDays = 3;
         static readonly DateTime Epoch = new DateTime(2026, 12, 24);
         static readonly int[] PremiumOnly = { 214, 215, 216 };
-        public static LevelData[] Tutorial, Daily, Premium;
+        public static LevelData[] Tutorial, Daily, Premium, All; // All: in the order of the stops on the island
 
         public static void Load()
         {
             LevelData[] read(string f) => JsonUtility.FromJson<LevelBook>(Resources.Load<TextAsset>(f).text).levels;
             var all = read("levels"); Tutorial = read("tutorial");
-            Daily = all.Where(l => !PremiumOnly.Contains(l.id)).ToArray(); Premium = all.Where(l => PremiumOnly.Contains(l.id)).ToArray();
+            All = all; Daily = all.Where(l => !PremiumOnly.Contains(l.id)).ToArray(); Premium = all.Where(l => PremiumOnly.Contains(l.id)).ToArray();
         }
 
         public static DateTime Today => DateTime.Today.AddDays(Save.Data.dayShift);
@@ -65,6 +65,8 @@ namespace RoadLife.App
             for (int i = 0; i < Daily.Length; i++) { var l = DaysAgo(i); if (l != d && Open(l) && Save.Data.Best(l.id) == 0) return l; }
             return Premium.FirstOrDefault(l => l != d && Open(l) && Save.Data.Best(l.id) == 0);
         }
+        // when it was its turn
+        public static string When(LevelData d) { for (int i = 0; i < Daily.Length; i++) if (DaysAgo(i) == d) return DayName(i); return "付費專屬"; }
         public static string DayName(int ago) => ago == 0 ? "今天" : ago == 1 ? "昨天" : ago == 2 ? "前天" : Today.AddDays(-ago).ToString("M月d日");
     }
 }
