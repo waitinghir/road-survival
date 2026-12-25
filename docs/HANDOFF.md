@@ -390,4 +390,6 @@
 - 手機版不簽署的打包在 Xcode 26.2 成功過，不需要另外下載東西。
 - 團隊編號 `T64L35LXD9`（Wei Ting Ho），已寫進 ProjectSettings。版本 1.0（1）已簽署打包成功，之後每次上傳都要把 `buildNumber` 加 1。
 - 打包步驟：`ProjectTools.ExportIPhone` 輸出 → 在 `unity/` 用 `xcodebuild … CODE_SIGNING_ALLOWED=NO archive` 打包到 `Build/RoadLife.xcarchive` → `xcodebuild -exportArchive -archivePath Build/RoadLife.xcarchive -exportPath Build/Store -exportOptionsPlist Tools~/store-export.plist -allowProvisioningUpdates` 簽署。團隊沒有登記測試手機，所以不能在 archive 時用開發版簽署。
-- 還沒做：在 App Store Connect 建立 App、上傳、邀請試玩的人。
+- App Store Connect 已建立 App，1.0（1）已上傳，內部測試狀態是「正在測試」，但 TestFlight 的邀請信一直沒寄到（Hotmail 和 Gmail 都試過；別的開發者也有同樣回報）。給別人試玩要改用外部測試的公開連結，還沒送審。
+- 使用者的 iPhone 17 已登記到團隊並接線裝好 1.0。之後更新：`method` 改成 `release-testing` 匯出到 `Build/Phone`，再用 `xcrun devicectl device install app` 安裝。
+- 2027 年 4 月起，上傳的 App 必須用 Xcode 27 以上打包。
