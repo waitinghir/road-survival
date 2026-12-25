@@ -388,4 +388,6 @@
 - 使用者已有付費的 Apple 開發者帳號（上架過另一個 App），Xcode 已登入。簽署只用使用者自己的團隊；清單裡另一個團隊是前公司，**絕對不要用**。
 - App 圖示：`unity/Assets/Icon.png`，小鴨揮手。用 `ROAD_ICON=1 game/tools/unity-tour.sh <資料夾>` 拍出來，再裁切並補掉帽子邊緣的細縫。`ProjectTools.Export` 會設定圖示，並在 Info.plist 註明沒有使用需要申報的加密。
 - 手機版不簽署的打包在 Xcode 26.2 成功過，不需要另外下載東西。
-- 還沒做：簽署、在 App Store Connect 建立 App、上傳。
+- 團隊編號 `T64L35LXD9`（Wei Ting Ho），已寫進 ProjectSettings。版本 1.0（1）已簽署打包成功，之後每次上傳都要把 `buildNumber` 加 1。
+- 打包步驟：`ProjectTools.ExportIPhone` 輸出 → 在 `unity/` 用 `xcodebuild … CODE_SIGNING_ALLOWED=NO archive` 打包到 `Build/RoadLife.xcarchive` → `xcodebuild -exportArchive -archivePath Build/RoadLife.xcarchive -exportPath Build/Store -exportOptionsPlist Tools~/store-export.plist -allowProvisioningUpdates` 簽署。團隊沒有登記測試手機，所以不能在 archive 時用開發版簽署。
+- 還沒做：在 App Store Connect 建立 App、上傳、邀請試玩的人。
