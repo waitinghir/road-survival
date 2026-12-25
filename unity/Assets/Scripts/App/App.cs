@@ -47,7 +47,7 @@ namespace RoadLife.App
             var d = Save.Data.taught ? Library.DaysAgo(0) : Library.Tutorial[0]; Begin(d); Frame(.4f, .81f); Home();
             cover = Ui.Panel(canvas.transform, "cover", Models.Hex("5f929b")); cover.rectTransform.Fill();
         }
-        Image cover; int first = 5;
+        Image cover; int first = 5; bool greeted;
 
         // ---- the parts every page uses ----
         void Open(string name)
@@ -112,8 +112,9 @@ namespace RoadLife.App
         public void Play(LevelData d)
         {
             if (!Library.Open(d)) { Paywall(d); return; }
-            bool lesson = Library.IsTutorial(d), dive = title || !lesson; Open("play"); Begin(d); if (dive) { fly = 0; hurry = lesson; stop = lesson ? 0 : StopOf(d); Sound.Dive(); } Frame(lesson ? .17f : .4f, lesson ? .72f : .81f);
-            var pad = Ui.Panel(page, "pad", new Color(0, 0, 0, 0)); pad.rectTransform.Fill(); pad.gameObject.AddComponent<SwipePad>().Swiped = v => Act(Board.FromSwipe(v));
+            bool lesson = Library.IsTutorial(d), dive = title || !lesson; Open("play"); Begin(d); greeted = false; if (dive) { fly = 0; hurry = lesson; stop = lesson ? 0 : StopOf(d); Sound.Dive(); } Frame(lesson ? .17f : .4f, lesson ? .72f : .81f);
+            var pad = Ui.Panel(page, "pad", new Color(0, 0, 0, 0)); pad.rectTransform.Fill(); var swipe = pad.gameObject.AddComponent<SwipePad>(); swipe.Swiped = v => Act(Board.FromSwipe(v));
+            swipe.Tapped = p => { Vector2 you = Cam.WorldToScreenPoint(Board.Wrap(Board.YouTop + Vector3.down * 1.1f)); if (!sheet && fly >= .94f && State.Status == Status.Play && !Board.Risk && (you - p).magnitude < Screen.width * .13f) { Board.Greet(); Sound.Hello(); } }; // tap the duck
             goalBox = Ui.Tag(page, "goal", d.goal, Models.Goal, Color.white, true); youTag = Ui.Tag(page, "you", "你", Models.You, Ui.Ink); pushTag = Ui.Tag(page, "push", level.HasStroller ? "推我回家" : "推得動", Models.Push, Color.white); carTag = Ui.Tag(page, "car", "車來了！", Models.Red, Color.white); granTag = Ui.Tag(page, "gran", "回來啦！", Models.Goal, Color.white);
             flash = Ui.Panel(page, "flash", new Color(1, 1, 1, 0), 0, false); flash.rectTransform.Fill();
 
@@ -310,7 +311,7 @@ namespace RoadLife.App
         void LateUpdate()
         {
             Listen(); KeepUp(); var screen = ((RectTransform)canvas.transform).rect.size; float bob = Mathf.Sin(Time.time * 3) * 3;
-            if (!title && fly < 1) fly = Mathf.Min(1, fly + Mathf.Min(Time.deltaTime, .05f) / 2.9f * (hurry ? 1.8f : 1)); float a = title ? 0 : fly; isle.Cloud(a);
+            if (!title && fly < 1) fly = Mathf.Min(1, fly + Mathf.Min(Time.deltaTime, .05f) / 2.9f * (hurry ? 1.8f : 1)); if (!title && !greeted && fly >= 1 && Landed && State.Steps == 0 && !sheet) { greeted = true; Board.Greet(); } float a = title ? 0 : fly; isle.Cloud(a);
             if (!title && Mathf.Abs(Cam.aspect - aspect) > .001f && Board.L != null) Frame(frame.x, frame.y); // the window changed shape
             if (first > 0) { isle.Cloud(first > 3 ? .4f : a); Cam.cullingMask = ~(1 << Isle.Layer); Board.MoveCamera(Cam); if (--first == 0) Destroy(cover.gameObject); return; }
             if (Isle.Above(a))

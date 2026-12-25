@@ -36,7 +36,7 @@ Shader "Road/Street"
             struct V { float4 cs:SV_POSITION; float3 c:TEXCOORD0; float3 uv:TEXCOORD1; float3 ws:TEXCOORD2; float3 p:TEXCOORD3; float3 n:TEXCOORD4; float3 no:TEXCOORD5; float3 eye:TEXCOORD6; };
             V vert(A i)
             {
-                V o; o.ws=TransformObjectToWorld(i.p.xyz); float3 b=Bend(o.ws); o.cs=TransformWorldToHClip(b); o.eye=_WorldSpaceCameraPos-b;
+                V o; o.ws=TransformObjectToWorld(i.p.xyz); if(i.uv.z>-3.5&&i.uv.z<-2.5) o.ws+=float3(.022,.008,.012)*sin(_Time.y*2.1+o.ws.z*4.+o.ws.y*3.)*(.6+.4*sin(_Time.y*.7+o.ws.z)); float3 b=Bend(o.ws); o.cs=TransformWorldToHClip(b); o.eye=_WorldSpaceCameraPos-b;
                 o.n=TransformObjectToWorldNormal(i.n); o.p=lerp(o.ws,i.p.xyz,_Local); o.no=normalize(lerp(o.n,i.n,_Local)); o.c=SRGBToLinear(i.c.rgb); o.uv=i.uv; return o;
             }
             float3 bump(float3 p, float3 n, float s, float a){ float3 d=float3(noise(p.yz*s+3.)-noise(p.yz*s+3.35),noise(p.zx*s)-noise(p.zx*s+.35),noise(p.xy*s+7.)-noise(p.xy*s+7.35)); return normalize(n+d*a); }
@@ -44,6 +44,12 @@ Shader "Road/Street"
             {
                 float3 sun=_MainLightPosition.xyz; float w=saturate(dot(n,sun)*.86+.14), up=n.y*.5+.5; float3 l=lerp(float3(.215,.21,.215),float3(.37,.42,.475),up)+float3(1.14,1.02,.83)*w*sh;
                 float3 h=normalize(sun+v); float3 o=c*l+float3(1.,.93,.8)*pow(max(dot(n,h),0.),lerp(14.,70.,gloss))*lerp(.05,.55,gloss)*sh; float f=pow(1.-max(dot(n,v),0.),4.); return o+float3(.62,.66,.66)*f*lerp(.05,.35,gloss);
+            }
+            float3 doll(float3 c, float3 n, float3 v, float sh, float gloss)
+            {
+                float3 sun=_MainLightPosition.xyz; float d=dot(n,sun), w=smoothstep(-.55,1.,d), up=n.y*.5+.5; sh=lerp(.45,1.,sh); float y=dot(c,float3(.3,.59,.11)); c=lerp(c,y*float3(1.12,1.,.92),.08);
+                float3 l=lerp(float3(.37,.31,.29),float3(.45,.45,.47),up)+float3(.96,.85,.73)*w*sh; float3 deep=c*c*float3(.46,.2,.14)*(1.-abs(d))*sh; // warm where light turns into shade
+                float3 h=normalize(sun+v); float f=pow(1.-max(dot(n,v),0.),3.); return c*l+deep+float3(1.,.95,.85)*(pow(max(dot(n,h),0.),lerp(9.,70.,gloss))*lerp(.07,.6,gloss)*sh+f*lerp(.10,.3,gloss)*up);
             }
             // tile, tin, cloth, shutter, plaster, steel, paint, wood; 0 is clay with thumb marks in it
             float3 solid(float3 c, float e, float3 n, float3 nw, float3 p, float3 v, float sh)
@@ -56,9 +62,9 @@ Shader "Road/Street"
                 else if(m==6){ float r=noise(float2(dot(reflect(-v,nw),float3(3.1,2.3,1.7))*1.6,p.y*3.)); c*=.62+.7*r; g=.9; }
                 else if(m==7){ g=.85; }
                 else if(m==8){ c*=.82+.3*noise(float2(u*38.,p.y*2.5)); }
-                if(m==0||m==3) b=bump(p,b,m==0?17.:9.,m==0?.3:.26); else if(m==5) b=bump(p,b,9.,.26);
+                if(m==0||m==3) b=bump(p,b,m==0?17.:9.,m==0?(_Local>.5?.13:.3):.26); else if(m==5) b=bump(p,b,9.,.26);
                 if((m==5||m==1)&&flat_<.5){ float s=noise(float2(u*7.,p.y*.7))*noise(float2(u*19.,p.y*.4)+4.); c=lerp(c,c*float3(.55,.52,.47),smoothstep(.26,.6,s)*.85); c*=lerp(.74,1.,smoothstep(.0,.55,p.y)); }
-                return light(c,b,v,sh,g)+c*max(e,0.)*1.2;
+                return (_Local>.5?doll(c,b,v,sh,g):light(c,b,v,sh,g))+c*max(e,0.)*1.2;
             }
             // asphalt with patches and old paint; brick pavement with moss; earth
             float3 ground(float3 c, float e, float3 n, float3 p, float3 v, float sh)
@@ -82,7 +88,7 @@ Shader "Road/Street"
                 c=solid(i.c,i.uv.z,normalize(i.no),n,i.p,v,sh);
             #endif
             #if defined(_SCREEN_SPACE_OCCLUSION)
-                c*=lerp(float3(.27,.25,.26),1.,SampleAmbientOcclusion(uv));
+                c*=lerp(_Local>.5?float3(.55,.47,.43):float3(.27,.25,.26),1.,SampleAmbientOcclusion(uv));
             #endif
                 return float4(Grade(Mist(c,i.ws),uv),a);
             }

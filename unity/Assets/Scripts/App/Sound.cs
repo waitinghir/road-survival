@@ -55,6 +55,7 @@ namespace RoadLife.App
             // you stand where the next car goes: it honks once, and your heart is all you hear
             r["warn"] = () => Beep(Beep(new Synth(.9f, 2f), 0, .1f), .17f, .1f, .15f);
             r["heart"] = () => { var s = new Synth(.5f, 0.9f); foreach (var (t, v) in new[] { (0, 1f), (.19f, .7f) }) s.Voice(190, 80, .15f, vol: .24f * v, at: t).Voice(560, 300, .07f, W.Triangle, .17f * v, t).Air(900, 400, .05f, .3f * v, t); return s; };
+            r["quack"] = () => Quack(Quack(new Synth(.8f, 1.1f), 0, .11f, 1.35f), .17f, .13f, 1.55f);
             r["crash"] = () => { var s = Beep(new Synth(1.4f, 0.9f), 0, .3f, .55f).Air(1500, 160, .4f, .55f, .16f, low: true).Voice(170, 45, .35f, vol: .4f, at: .16f); Quack(Quack(s, .3f, .2f, 1.1f), .52f, .13f, .9f); for (int i = 0; i < 4; i++) s.Voice(s.Vary(2600, .3f), 1700, .09f, vol: .025f, at: .3f + i * .07f); return s; };
             r["brake"] = () => Quack(Beep(new Synth(1.4f, 0.7f), 0, .3f, .55f).Air(3400, 1700, .42f, .3f, .06f).Voice(1950, 1420, .4f, W.Saw, .05f, .06f).Voice(1310, 1010, .4f, W.Saw, .035f, .08f), .5f, .16f, 1.15f); // tyres, no thud
             r["lose"] = () => Box(Box(new Synth(2, 1f), 67, 0, .09f), 63, .22f, .09f, 1.4f);
@@ -93,6 +94,7 @@ namespace RoadLife.App
         void Say(string k, float vol = 1, float pan = 0, float at = 0) { if (Save.Data.muted || vol < .02f) return; var m = Array.Find(mouths, x => !x.isPlaying); if (!m) m = mouths[mouth = (mouth + 1) % mouths.Length]; m.Stop(); m.clip = Get(k); m.volume = vol; m.panStereo = Mathf.Clamp(pan, -.9f, .9f); if (at > 0) m.PlayDelayed(at); else m.Play(); }
 
         public void Tap() => Say("tap");
+        public void Hello() => Say("quack");
         public void Dive() => Say("dive");
         public void Step(bool road) => Say($"step{foot = (foot + 1) % 6}{road}");
         public void Wait() => Say("wait");

@@ -9,11 +9,10 @@ namespace RoadLife.App
     // Small helpers that build the interface in code. Sizes are in points on a phone 390 wide.
     public static class Ui
     {
-        public static readonly Color Paper = Models.Hex("f5eede"), Ink = Models.Hex("33302e"), Soft = Models.Hex("766e65"), Line = Models.Hex("e4d9c6"), Main = Models.Hex("edb93a"), Plain = Models.Hex("ece2d0"), Star = Models.Hex("eeb021");
-        static Font font, heavy;
+        public static readonly Color Paper = Models.Hex("f5eede"), Ink = Models.Hex("33302e"), Soft = Models.Hex("655d54"), Line = Models.Hex("e4d9c6"), Main = Models.Hex("edb93a"), Plain = Models.Hex("ece2d0"), Star = Models.Hex("eeb021");
         static readonly Dictionary<string, Sprite> icons = new Dictionary<string, Sprite>();
-        // our own Traditional Chinese font (game/tools/subset-font.py): with the phone's fonts, Unity picks the Simplified one, which puts commas in the corner
-        static Font F(bool bold) => bold ? heavy ? heavy : heavy = Resources.Load<Font>("Fonts/Bold") : font ? font : font = Resources.Load<Font>("Fonts/Medium");
+        // our own Traditional Chinese font, Iansui (handwriting, one weight; Unity thickens it for headings): with the phone's fonts, Unity picks the Simplified one, which puts commas in the corner
+        static Font font; static Font F => font ? font : font = Resources.Load<Font>("Fonts/Iansui-Regular");
 
         // white shapes with soft edges; x and y run from -1 to 1
         static Sprite Draw(string key, int n, Func<float, float, bool> inside, Vector4 border = default)
@@ -102,7 +101,7 @@ namespace RoadLife.App
         public static Text Label(Transform p, string s, float size, Color c, bool bold = false, TextAnchor at = TextAnchor.MiddleLeft)
         {
             var t = Rect(p, "text").gameObject.AddComponent<Text>();
-            t.font = F(bold); t.text = s; t.fontSize = Mathf.RoundToInt(size); t.color = c; t.alignment = at; t.lineSpacing = .92f;
+            t.font = F; t.fontStyle = bold ? FontStyle.Bold : FontStyle.Normal; t.text = s; t.fontSize = Mathf.RoundToInt(bold ? size : size + 1); t.color = c; t.alignment = at; t.lineSpacing = 1.16f;
             t.raycastTarget = false; t.horizontalOverflow = HorizontalWrapMode.Wrap; t.verticalOverflow = VerticalWrapMode.Overflow; t.gameObject.AddComponent<LineBreaks>(); return t;
         }
 
@@ -192,10 +191,10 @@ namespace RoadLife.App
     // A swipe is a step, the moment the thumb has said which way; it doesn't wait for the finger to lift.
     public class SwipePad : MonoBehaviour, IPointerDownHandler, IDragHandler, IPointerUpHandler, IInitializePotentialDragHandler
     {
-        public Action<Vector2> Swiped; Vector2 from; bool ready;
+        public Action<Vector2> Swiped; public Action<Vector2> Tapped; Vector2 from; bool ready;
         public void OnInitializePotentialDrag(PointerEventData e) { e.useDragThreshold = false; }
         public void OnPointerDown(PointerEventData e) { from = e.position; ready = true; }
-        public void OnPointerUp(PointerEventData e) { ready = false; }
+        public void OnPointerUp(PointerEventData e) { if (ready) Tapped?.Invoke(e.position); ready = false; }
         public void OnDrag(PointerEventData e)
         {
             var d = e.position - from; float far = 24 * GetComponentInParent<Canvas>().scaleFactor;

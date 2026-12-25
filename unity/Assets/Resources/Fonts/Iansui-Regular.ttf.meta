@@ -1,5 +1,5 @@
 fileFormatVersion: 2
-guid: be58f6f80e7c34c2d930d660e931100b
+guid: dfd8e370a1b924bc495c7c180e2ac0f9
 TrueTypeFontImporter:
   externalObjects: {}
   serializedVersion: 4
@@ -9,7 +9,7 @@ TrueTypeFontImporter:
   characterPadding: 1
   includeFontData: 1
   fontNames:
-  - Noto Sans CJK TC
+  - Iansui
   fallbackFontReferences: []
   customCharacters: 
   fontRenderingMode: 0

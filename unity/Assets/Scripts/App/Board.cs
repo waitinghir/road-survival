@@ -21,8 +21,8 @@ namespace RoadLife.App
         readonly Dictionary<string, CarView> cars = new Dictionary<string, CarView>(); readonly Dictionary<int, int> seeds = new Dictionary<int, int>();
         readonly List<CarView> gone = new List<CarView>(); readonly List<Bit> bits = new List<Bit>(); readonly List<(Transform red, Transform green, char axis)> lamps = new List<(Transform, Transform, char)>();
         GameState was, now; float t = 1, bump = 1, after, rest; Move bumpWay; bool ended;
-        public Vector3 GoalTop { get; private set; } Cell goal; Street street;
-        public Vector3 YouTop => you.T.position + Vector3.up * 1.6f;
+        public Vector3 GoalTop { get; private set; } Cell goal; Street street; Critters critters;
+        public Vector3 YouTop => you.T.position + Vector3.up * 1.76f;
 
         // ---- where things are ----
         public Vector3 At(float x, float y, float up = 0) => new Vector3(Dir * (y - (L.H - 1) / 2f), up, Dir * (x - (L.W - 1) / 2f));
@@ -53,6 +53,8 @@ namespace RoadLife.App
             pram = L.Pushables.FindIndex(p => p.Kind == Kind.Stroller);
             foreach (var _ in L.Kids) { kids.Add(new Duckling(world, true, kids.Count + 1)); ropes.Add(Models.Make(world, "rope")); }
             you = new Duckling(world, false, 0); ring = Models.Mark(world, 5, Vector3.zero, 0, 1.3f);
+            var free = new List<Vector3>(); for (int x = 0; x < L.W; x++) for (int y = 0; y < L.H; y++) { var c = new Cell(x, y); if (L.Tiles[x, y] == '.' && !L.IsParked(c) && !L.Pushables.Any(p => p.At == c)) free.Add(On(c)); }
+            critters = new Critters(world, free, street.Bushes.Count > 0 ? street.Bushes : free, street.Cat);
             Snap(s); if (Sound.Testing) Debug.Log($"STREET {L.Data.id} built in {clock.ElapsedMilliseconds} ms");
         }
 
@@ -153,7 +155,7 @@ namespace RoadLife.App
             var next = CarsOf(to);
             foreach (var k in next) { if (!cars.TryGetValue(k.Key, out var c)) cars[k.Key] = c = NewCar(k.Value.lane, k.Value.at - L.Lanes[k.Value.lane].Speed, k.Value.seed); c.To = k.Value.at; if (c.To > c.From) { c.Moved = 0; c.Start = c.Show; } }
             foreach (var k in cars.Keys.Where(k => !next.ContainsKey(k)).ToList()) { var c = cars[k]; cars.Remove(k); if (k[0] == 'g') { Destroy(c.T.gameObject); continue; } c.From = c.To = c.Show; c.Speed = L.Lanes[c.Lane].Speed / StepTime * .8f; gone.Add(c); }
-            if (to.Pushed >= 0) { var d = Rules.Delta(to.Facing); Burst(Bang.Dust, On(from.Pushables[to.Pushed].At) - (At(d.X, d.Y) - At(0, 0)) * .4f + Vector3.up * .06f, 5); }
+            if (to.Pushed >= 0) { var d = Rules.Delta(to.Facing); if (L.Pushables[to.Pushed].Kind == Kind.Stroller) { Burst(Bang.Heart, On(to.Pushables[to.Pushed].At) + Vector3.up * .95f, 2); you.Glad = .7f; } Burst(Bang.Dust, On(from.Pushables[to.Pushed].At) - (At(d.X, d.Y) - At(0, 0)) * .4f + Vector3.up * .06f, 5); }
             if (to.Pushed >= 0 && L.Pushables[to.Pushed].Kind == Kind.Stroller) things[to.Pushed].rotation = Quaternion.Euler(0, Yaw(to.Facing), 0);
             if (to.Status == Status.Crash && Gentle(to)) Brake(to); if (to.Status == Status.Play) Shave(); else Passed = 0;
             Marks();
@@ -173,6 +175,9 @@ namespace RoadLife.App
                 }
             }
         }
+        // you wave to whoever is playing: when you have just arrived, and when somebody taps you
+        public bool Waving => you.Glad > .75f;
+        public void Greet() { if (now.Status != Status.Play || Risk) return; you.Glad = 1.9f; foreach (var d in kids) d.Glad = 1.9f; Burst(Bang.Heart, you.T.position + Vector3.up * 1.35f, 3); }
         public void Bump(Move way) { Settle(); bump = 0; bumpWay = way; rest = 0; face = Yaw(way); }
         public void Settle() { t = 1; bump = 1; foreach (var c in cars.Values) c.From = c.To; Place(0); }
         public bool Moving => t < 1;
@@ -268,7 +273,7 @@ namespace RoadLife.App
         {
             if (L == null) return; float dt = Time.deltaTime; Train = (Time.time * 7 + 40) % 90 - 45; street.Train.localPosition = new Vector3(Train, street.Train.localPosition.y, street.Train.localPosition.z);
             if (t < 1) { t += dt / StepTime; if (t >= 1) foreach (var c in cars.Values) c.From = c.To; } if (bump < 1) bump += dt / .18f;
-            Place(dt);
+            Place(dt); critters.Move(dt, you.T.localPosition, cars.Values.Where(c => c.T.gameObject.activeSelf).Select(c => c.T.localPosition));
             for (int i = gone.Count - 1; i >= 0; i--) { var c = gone[i]; c.From += c.Speed * dt; if (c.From > L.Lanes[c.Lane].Cells.Length + Beyond - 2) { Destroy(c.T.gameObject); gone.RemoveAt(i); continue; } Clay(c, LanePos(L.Lanes[c.Lane], c.From, out float yaw), yaw, 1); }
             if (t >= 1 && now.Status != Status.Play) { if (!ended) { ended = true; if (now.Status == Status.Crash) { shake = .16f; if (!Gentle(now)) Burst(Bang.Star, (now.Hit == Hit.Stroller && Pram ? Pram : you.T).position + Vector3.up * .6f, 14); } else { Meet(); party = 0; } }
                 after += dt; if (now.Status == Status.Win && (party == 0 && after > .55f || party == 1 && after > 1.5f)) { party++; foreach (float s in new[] { -.55f, .55f }) Burst(Bang.Paper, welcome.Door + new Vector3(doorSide == 0 ? s : 0, .5f, doorSide == 0 ? -.3f : s), 22); }
@@ -276,15 +281,16 @@ namespace RoadLife.App
             for (int i = bits.Count - 1; i >= 0; i--) { var b = bits[i]; b.Life -= dt; if (b.Life < 0) { Destroy(b.T.gameObject); bits.RemoveAt(i); continue; } b.V.y = Mathf.Max(b.V.y - b.Pull * dt, b.Fall); var q = b.T.localPosition + b.V * dt; q.y = Mathf.Max(q.y, .04f); b.T.localPosition = q; b.T.localScale = Vector3.one * Mathf.Clamp01(b.Life / .2f); b.T.Rotate(b.Spin * dt); }
         }
 
-        enum Bang { Paper, Star, Dust } int party;
-        static readonly Color[][] Colors = { new[] { Models.You, Models.Cream, Models.Hex("d98a6a"), Models.Goal, Models.Push }, new[] { Models.Hex("ffd25a"), Color.white, Models.Hex("ff8a5c") }, new[] { Models.Hex("d8cfbb"), Models.Hex("c4bba8") } };
+        enum Bang { Paper, Star, Dust, Heart } int party;
+        static readonly Color[][] Colors = { new[] { Models.You, Models.Cream, Models.Hex("d98a6a"), Models.Goal, Models.Push }, new[] { Models.Hex("ffd25a"), Color.white, Models.Hex("ff8a5c") }, new[] { Models.Hex("d8cfbb"), Models.Hex("c4bba8") }, new[] { Models.Hex("ff9fa6"), Models.Hex("ffc4bd") } };
         readonly Dictionary<int, Transform> scraps = new Dictionary<int, Transform>();
         void Burst(Bang kind, Vector3 at, int n)
         {
             var c = Colors[(int)kind]; for (int i = 0; i < n; i++)
             {
-                float a = Random.value * 6.28f, s = kind == Bang.Dust ? .7f : .6f + Random.value * 1.4f; var key = (int)kind * 10 + i % c.Length; if (!scraps.TryGetValue(key, out var one)) { one = scraps[key] = new Models.Kit().Box(c[i % c.Length], Vector3.zero, kind == Bang.Paper ? new Vector3(.1f, .02f, .07f) : Vector3.one * (kind == Bang.Dust ? .07f : .1f)).Build(transform, "bit", "Moving", kind != Bang.Dust, true); one.gameObject.SetActive(false); }
-                var o = Instantiate(one, world); o.gameObject.SetActive(true); o.localPosition = at;
+                float a = Random.value * 6.28f, s = kind == Bang.Dust ? .7f : .6f + Random.value * 1.4f; var key = (int)kind * 10 + i % c.Length; if (!scraps.TryGetValue(key, out var one)) { one = scraps[key] = kind == Bang.Heart ? new Models.Kit().Ball(c[i % c.Length], Vector3.zero, new Vector3(.1f, .09f, .045f), .25f, d => new Vector3(d.x, d.y + Mathf.Abs(d.x) * .75f - .3f, d.z), 18, 12).Build(transform, "heart", "Moving", false, true) : new Models.Kit().Box(c[i % c.Length], Vector3.zero, kind == Bang.Paper ? new Vector3(.1f, .02f, .07f) : Vector3.one * (kind == Bang.Dust ? .07f : .1f)).Build(transform, "bit", "Moving", kind != Bang.Dust, true); one.gameObject.SetActive(false); }
+                one.gameObject.SetActive(false); var o = Instantiate(one, world); o.gameObject.SetActive(true); o.localPosition = at;
+                if (kind == Bang.Heart) { o.localPosition += new Vector3((i - (n - 1) / 2f) * .24f, i % 2 * .1f, 0); bits.Add(new Bit { T = o, V = new Vector3((i - (n - 1) / 2f) * .25f, .75f + i % 2 * .2f, 0), Life = 1.05f + i * .12f, Fall = -9 }); continue; }
                 bits.Add(new Bit { T = o, V = new Vector3(Mathf.Cos(a) * s, kind == Bang.Dust ? .7f : 3 + Random.value * 2, Mathf.Sin(a) * s), Spin = Random.insideUnitSphere * 500, Life = kind == Bang.Paper ? 2 + Random.value : kind == Bang.Star ? .8f : .4f, Pull = kind == Bang.Paper ? 5 : kind == Bang.Star ? 8 : 1, Fall = kind == Bang.Paper ? -.9f : -9 });
             }
         }

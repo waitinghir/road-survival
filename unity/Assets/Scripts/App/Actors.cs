@@ -8,26 +8,27 @@ namespace RoadLife.App
     {
         public readonly Transform T; readonly Dictionary<string, Transform> p = new Dictionary<string, Transform>(); readonly bool kid; readonly int no;
         public static float Viewer = 180; // the way to the camera
-        public float Face, Scare = 9; float look, lean, reach, fear;
-        public Duckling(Transform world, bool kid, int no) { this.kid = kid; this.no = no; T = Models.Make(world, kid ? "kid" : "you", true, p); p["happy"].gameObject.SetActive(false); }
+        public float Face, Scare = 9, Glad; readonly MeshFilter lips; readonly Mesh dot; float look, lean, reach, fear;
+        public Duckling(Transform world, bool kid, int no) { this.kid = kid; this.no = no; T = Models.Make(world, kid ? "kid" : "you", true, p); p["happy"].gameObject.SetActive(false); lips = p["mouth"].GetComponent<MeshFilter>(); dot = lips.sharedMesh; T.localScale = Vector3.one * (kid ? 1.08f : 1.12f); }
 
         public struct Act { public Vector3 At; public float Yaw, LookAt, Step, Won, Hit, Dt; public bool Moved, Pushing, Hold, Risk, Bored, HoldsRope; }
         static float Ease(float dt, float speed) => 1 - Mathf.Exp(-dt * speed);
         static Quaternion Turn(float x, float y, float z) => Quaternion.Euler(x * Mathf.Rad2Deg, y * Mathf.Rad2Deg, z * Mathf.Rad2Deg);
 
-        public void Snap(float yaw) { Face = yaw; look = lean = reach = fear = 0; Scare = 9; }
+        public void Snap(float yaw) { Face = yaw; look = lean = reach = fear = Glad = 0; Scare = 9; }
         public void Pose(Act a)
         {
-            float now = Time.time, step = Mathf.Floor((now + no * 1.1f) * 12) / 12, dt = a.Dt, k = a.Step; bool won = a.Won > 0, going = a.Moved && k < 1; // still poses change twelve times a second, like stop motion
+            float now = Time.time, step = Mathf.Floor((now + no * 1.1f) * 12) / 12, dt = a.Dt, k = a.Step; float at0 = 0; bool won = a.Won > 0, going = a.Moved && k < 1; // still poses change twelve times a second, like stop motion
             Scare += dt; bool jump = Scare >= 0 && Scare < .42f && !won && a.Hit < 0, risk = a.Risk || jump;
+            Glad = risk || a.Hit >= 0 ? 0 : Mathf.Max(0, Glad - dt); bool glad = Glad > 0 && !won && !(going && a.Pushing), wave = glad && Glad > .75f && !a.HoldsRope && !going && reach < .3f; if (wave) at0 = Mathf.Abs(Mathf.Sin(Glad * 8)) * .1f;
             Face = Mathf.LerpAngle(Face, a.Yaw, Ease(dt, a.Bored ? 4 : 18)); look = Mathf.Lerp(look, Mathf.Clamp(a.LookAt, -63, 63), Ease(dt, 7));
             float wantLean = going && a.Pushing ? .5f : risk ? -.16f : a.Hold && !won ? .1f : 0, wantReach = going && a.Pushing ? 1 : a.Hold && !won && !risk ? .8f : 0;
             lean = Mathf.Lerp(lean, wantLean, Ease(dt, wantLean > lean ? 26 : 9)); reach = Mathf.Lerp(reach, wantReach, Ease(dt, wantReach > reach ? 30 : 10)); fear = Mathf.Lerp(fear, risk ? 1 : 0, Ease(dt, risk ? 26 : 8));
 
-            Vector3 at = a.At; if (going) at.y += kid ? Mathf.Abs(Mathf.Sin(k * Mathf.PI * 2 + no)) * .07f : Mathf.Sin(k * Mathf.PI) * .16f; if (won) at.y += Mathf.Abs(Mathf.Sin(a.Won * 7 + no * 1.3f)) * .22f * Mathf.Max(.25f, 1 - a.Won / 2.6f); if (jump) at.y += Mathf.Sin(Scare / .42f * Mathf.PI) * .2f;
+            Vector3 at = a.At + Vector3.up * at0; if (going) at.y += kid ? Mathf.Abs(Mathf.Sin(k * Mathf.PI * 2 + no)) * .07f : Mathf.Sin(k * Mathf.PI) * .2f; if (won) at.y += Mathf.Abs(Mathf.Sin(a.Won * 7 + no * 1.3f)) * .22f * Mathf.Max(.25f, 1 - a.Won / 2.6f); if (jump) at.y += Mathf.Sin(Scare / .42f * Mathf.PI) * .2f;
             if (a.Risk) at.x += (Mathf.FloorToInt(now / .042f) & 1) == 0 ? .012f : -.012f;
             T.localPosition = at; T.localRotation = Quaternion.Euler(kid ? 8 : 14, 0, 0) * Quaternion.Euler(0, Face, 0); // leans back a little, so the face shows from above
-            float roll = going ? Mathf.Sin(k * Mathf.PI * (a.Pushing ? 4 : 2)) * (a.Pushing ? .05f : .1f) : Mathf.Sin(step * 2) * .025f, squash = 1 + Mathf.Sin(step * 3.4f) * .02f - (going && k > .7f ? Mathf.Sin((k - .7f) / .3f * Mathf.PI) * .12f : 0);
+            float roll = going ? Mathf.Sin(k * Mathf.PI * (a.Pushing ? 4 : 2)) * (a.Pushing ? .05f : .1f) : Mathf.Sin(now * 2 + no) * (a.Bored ? .07f : .035f), squash = 1 + Mathf.Sin(now * 3.4f + no) * .028f + (going ? Mathf.Sin(k * Mathf.PI) * .08f : 0) - (going && k > .7f ? Mathf.Sin((k - .7f) / .3f * Mathf.PI) * .2f : 0) + (wave ? Mathf.Sin(Glad * 16) * .06f : 0);
             p["body"].localRotation = Turn(lean, 0, -roll); p["body"].localScale = new Vector3(1 / Mathf.Sqrt(squash), squash, 1 / Mathf.Sqrt(squash));
             float toYou = Mathf.SmoothStep(0, 1, (Mathf.Cos((Face + look - Viewer) * Mathf.Deg2Rad) + .5f) / 1.3f); p["head"].localRotation = Quaternion.Euler(0, look, 0) * Turn(-.38f * toYou - lean * .55f, 0, 0);
 
@@ -36,11 +37,11 @@ namespace RoadLife.App
             {
                 float s = i == 0 ? 1 : -1, up = fear * (1 - reach * .6f), x = i == 0 ? -stride : stride, z = s * .35f; if (kid) x = i == 1 && a.HoldsRope ? -1.15f : x * .7f;
                 if (won) { x = 0; z = s * (2.1f + Mathf.Sin(now * 14 + no) * .35f); }
-                else { x = Mathf.Lerp(x, -1.45f, reach) * (1 - up); z = Mathf.Lerp(Mathf.Lerp(z, -s * .1f, reach), s * (1.75f + Mathf.Sin(now * 26 + no) * .45f), up); if (a.Bored && i == 1 && reach < .1f) x += Mathf.Sin(step * 2.6f) * .32f; }
+                else { x = Mathf.Lerp(x, -1.45f, reach) * (1 - up); z = Mathf.Lerp(Mathf.Lerp(z, -s * .1f, reach), s * (1.75f + Mathf.Sin(now * 26 + no) * .45f), up); if (wave && i == 0) z = s * (2.4f + Mathf.Sin(now * 15) * .4f); if (a.Bored && i == 1 && reach < .1f) x += Mathf.Sin(step * 2.6f) * .32f; }
                 p["arm" + i].localRotation = Turn(x, 0, -z);
             }
-            p["happy"].gameObject.SetActive(won); p["eyes"].gameObject.SetActive(!won); p["mouth"].gameObject.SetActive(!won);
-            bool blink = (step + no) % 3.4f < .12f; p["eyes"].localScale = new Vector3(1 + fear * .1f, going && a.Pushing ? .3f : fear > .3f ? 1 + fear * .3f : blink ? .15f : 1, 1); p["mouth"].localScale = fear > .3f ? new Vector3(1.15f, 1.7f, 1) : going && a.Pushing ? new Vector3(1.7f, .4f, 1) : new Vector3(1.2f, .45f, 1);
+            won |= glad; p["happy"].gameObject.SetActive(won); p["eyes"].gameObject.SetActive(!won); p["mouth"].gameObject.SetActive(!won); bool calm = fear <= .3f && !(going && a.Pushing); var want = calm ? Models.Smile(dot) : dot; if (lips.sharedMesh != want) lips.sharedMesh = want;
+            bool blink = (step + no) % 3.4f < .12f; p["eyes"].localScale = new Vector3(1 + fear * .1f, going && a.Pushing ? .3f : fear > .3f ? 1 + fear * .3f : blink ? .15f : 1, 1); p["mouth"].localScale = fear > .3f ? new Vector3(1.15f, 1.7f, 1) : going && a.Pushing ? new Vector3(1.7f, .4f, 1) : Vector3.one;
         }
     }
 

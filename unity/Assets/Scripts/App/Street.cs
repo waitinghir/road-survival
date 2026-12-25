@@ -30,7 +30,7 @@ namespace RoadLife.App
             for (int i = -Behind; i < L.W + Beyond; i++) for (int y = 0; y < L.H; y++) Tile(i, y);
             // each side of the street stands on the outer edge of the map
             foreach (int y in new[] { 0, L.H - 1 }) Houses(y, X(y) < 0 ? -1 : 1);
-            Stand("cat", new Vector3(side * (L.H / 2f - 1.4f), SW, end + 1.3f), side > 0 ? 205 : 155); Poles(); Paint(); Town(); Rails(); floor.Build(world, "ground", "Ground"); small.Build(world, "small things");
+            Cat = Stand("cat", new Vector3(side * (L.H / 2f - 1.4f), SW, end + 1.3f), side > 0 ? 205 : 155); Poles(); Paint(); Town(); Rails(); floor.Build(world, "ground", "Ground"); small.Build(world, "small things");
             foreach (var g in L.Data.signals ?? new SignalData[0])
             {
                 var p = Models.Make(world, "signal", false); p.localPosition = board.At(g.x, g.y) + new Vector3(.3f, SW, 0); var red = Models.Make(p, "red"); red.localPosition = new Vector3(0, 1.56f, -.09f); var green = Models.Make(p, "green"); green.localPosition = new Vector3(0, 1.32f, -.09f);
@@ -60,7 +60,7 @@ namespace RoadLife.App
             if (rows[y] == Row.Median)
             {
                 bool way = t == '.'; floor.Box(C(way ? "a09a90" : "8d8371"), at + Vector3.up * SW / 2, new Vector3(1, SW, 1), way ? .4f : .3f);
-                if (!way) small.Add("bush" + (x * 3 + y & 3), at + Vector3.up * SW, Hash(x, y) * 360, .95f); Kerb(i, y, at, inside); return;
+                if (!way) { string bush = "bush" + (x * 3 + y & 3); small.Add(bush, at + Vector3.up * SW, Hash(x, y) * 360, .95f); if (inside) { small.Flowers(bush, at + Vector3.up * SW, Hash(x, y) * 360, .95f, x * 3 + y); Bushes.Add(at); } } Kerb(i, y, at, inside); return;
             }
             if (rows[y] == Row.Wall && t == '#') { floor.Box(C("a09a90"), at + Vector3.up * (SW - .02f) / 2, new Vector3(1, SW - .02f, 1), .3f); return; }
             // pavement: four slabs to a cell
@@ -73,7 +73,7 @@ namespace RoadLife.App
                 small.Box(C("bdb4a0"), at + Vector3.up * (SW + .1f), new Vector3(1, .2f, .66f));
                 foreach (int e in new[] { -1, 1 }) small.Box(C("a89f8c"), at + new Vector3(0, SW + .05f, e * .41f), new Vector3(1, .1f, .17f)).Box(C("d9d5c6"), at + new Vector3(0, SW + .205f, e * .3f), new Vector3(1, .025f, .05f));
             }
-            if (t == '#' || t == 'H') small.Add("bed" + (x + y * 3 & 3), at + Vector3.up * SW);
+            if (t == '#' || t == 'H') { string bed = "bed" + (x + y * 3 & 3); small.Add(bed, at + Vector3.up * SW).Flowers(bed, at + Vector3.up * SW, 0, 1, x * 5 + y * 3); if (inside) Bushes.Add(at); }
             if (!inside && Hash(x, y * 3) > .72f && (i < -1 || i > L.W + 1)) { var o = Models.Make(world, "scooter" + (int)(Hash(x, y) * 7.99f), false); o.localPosition = at + Vector3.up * SW; o.localRotation = Quaternion.Euler(0, s * 90 + (Hash(x, 5) - .5f) * 26, 0); }
         }
         void Kerb(int i, int y, Vector3 at, bool inside)
@@ -126,6 +126,7 @@ namespace RoadLife.App
             foreach (var (x, z) in new[] { (X(roads[0]) + .2f, end + 10), (X(roads[0]) - .15f, begin - 1.4f), (X(roads[roads.Count - 1]) + .1f, end + 3.2f) }) Stand("manhole", new Vector3(x, .006f, z), 0);
         }
 
+        public Transform Cat { get; private set; } public readonly List<Vector3> Bushes = new List<Vector3>();
         public Transform Train { get; private set; }
         void Rails()
         {

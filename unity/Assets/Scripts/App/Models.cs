@@ -47,7 +47,19 @@ namespace RoadLife.App
             if (p.wide) { m.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32; m.SetIndices(Read<int>(p.at[4], p.tris, 4), MeshTopology.Triangles, 0); } else m.SetIndices(Read<ushort>(p.at[4], p.tris, 2), MeshTopology.Triangles, 0);
             return m;
         }
-        static Mesh SolidOf(Model m, Node n) => n.SolidMesh ? n.SolidMesh : n.SolidMesh = Unpack(n.solid, m.name);
+        static Mesh SolidOf(Model m, Node n) { if (n.SolidMesh) return n.SolidMesh; var o = Unpack(n.solid, m.name); if (o && (m.name == "you" || m.name == "kid" || n.name == "baby")) Cute(o, n.name); return n.SolidMesh = o; }
+        // larger eyes with a second light in them, rounder cheeks
+        static void Cute(Mesh m, string part)
+        {
+            var v = m.vertices; var c = m.colors32;
+            void grow(Predicate<int> which, float s) { foreach (int q in new[] { -1, 1 }) { Vector3 lo = Vector3.one * 9, hi = -lo; for (int i = 0; i < v.Length; i++) if (v[i].x * q > 0 && which(i)) { lo = Vector3.Min(lo, v[i]); hi = Vector3.Max(hi, v[i]); } var o = (lo + hi) / 2; for (int i = 0; i < v.Length; i++) if (v[i].x * q > 0 && which(i)) v[i] = o + (v[i] - o) * s; } }
+            if (part == "eyes") { grow(i => true, 1.3f); grow(i => c[i].r > 200, 1.45f); } else if (part == "head") { grow(i => c[i].r > 240 && Mathf.Abs(c[i].g - 156) < 8 && Mathf.Abs(c[i].b - 134) < 8, 1.35f); } else if (part == "baby") grow(i => c[i].r < 90 && c[i].g < 80 && v[i].z > .05f, 1.5f); else return; m.vertices = v; m.RecalculateBounds();
+        }
+        // the mouth when nothing is the matter: a small smile
+        static Mesh smile; public static Mesh Smile(Mesh dot)
+        {
+            if (smile) return smile; smile = UnityEngine.Object.Instantiate(dot); var v = smile.vertices; for (int i = 0; i < v.Length; i++) { float x = v[i].x / .02f; v[i] = new Vector3(x * .036f, v[i].y * .36f * (1.15f - x * x * .5f) + x * x * .017f - .008f, v[i].z); } smile.vertices = v; smile.RecalculateBounds(); return smile;
+        }
         static Mesh PrintOf(Model m, Node n) => n.PrintMesh ? n.PrintMesh : n.PrintMesh = Unpack(n.print, m.name + " lettering");
 
         // unpack everything while you look at the island, a little every frame, so that no street and no car has to wait for it
@@ -96,6 +108,31 @@ namespace RoadLife.App
                     Vector3 a = f.y != 0 ? Vector3.right : Vector3.up, b = Vector3.Cross(f, a); int i = v.Count;
                     foreach (var (x, y) in new[] { (-1, -1), (-1, 1), (1, 1), (1, -1) }) { v.Add(at + q * Vector3.Scale(f + a * x + b * y, h)); n.Add(q * f); u.Add(new Vector3(0, 0, e)); c.Add(col); }
                     t.AddRange(new[] { i, i + 2, i + 1, i, i + 3, i + 2 });
+                }
+                return this;
+            }
+            // a round thing; bend turns the ball into something else, such as a heart
+            public Kit Ball(Color col, Vector3 at, Vector3 r, float e = 0, Func<Vector3, Vector3> bend = null, int around = 14, int up = 9)
+            {
+                int i = v.Count; for (int y = 0; y <= up; y++) for (int x = 0; x <= around; x++)
+                {
+                    float a = x * Mathf.PI * 2 / around, b = y * Mathf.PI / up; var d = new Vector3(Mathf.Sin(b) * Mathf.Cos(a), Mathf.Cos(b), Mathf.Sin(b) * Mathf.Sin(a));
+                    v.Add(at + Vector3.Scale(bend == null ? d : bend(d), r)); n.Add(new Vector3(d.x / r.x, d.y / r.y, d.z / r.z).normalized); u.Add(new Vector3(0, 0, e)); c.Add(col); if (x == around || y == up) continue; int p = i + y * (around + 1) + x, q = p + around + 1; t.AddRange(new[] { p, p + 1, q, q, p + 1, q + 1 });
+                }
+                return this;
+            }
+            // little flowers on the upper side of a bush
+            public Kit Flowers(string name, Vector3 at, float yaw, float s, int seed)
+            {
+                var q = Quaternion.Euler(0, yaw, 0); var col = Hex(new[] { "ffc9c4", "fff4e6", "ffb3a6" }[seed % 3]);
+                foreach (var part in Get(name).nodes)
+                {
+                    var mesh = SolidOf(Get(name), part); if (!mesh) continue; var pv = mesh.vertices; var pn = mesh.normals; var pc = mesh.colors32; var put = new List<Vector3>();
+                    for (int k = 0; k < 160 && put.Count < 7; k++)
+                    {
+                        int o = (seed * 131 + k * 37) % pv.Length; var w = pv[o]; if (pn[o].y < .35f || pc[o].g <= pc[o].r + 12 || pc[o].g <= pc[o].b + 12 || put.Exists(z => (z - w).sqrMagnitude < .02f)) continue; put.Add(w);
+                        Vector3 up = q * pn[o], m = at + q * (w * s) + up * .012f; Vector3 a = Vector3.Cross(up, Vector3.right).normalized, b = Vector3.Cross(up, a); for (int f = 0; f < 5; f++) { float g = f * 1.2566f + k; Ball(col, m + (a * Mathf.Cos(g) + b * Mathf.Sin(g)) * .03f, new Vector3(.022f, .014f, .022f), .1f, null, 6, 4); } Ball(Hex("ffe9b0"), m + up * .014f, Vector3.one * .015f, .1f, null, 6, 4);
+                    }
                 }
                 return this;
             }

@@ -22,6 +22,6 @@ float ridge(float x, float s){ return .030+.055*noise(float2(x*2.2+s,s))+.022*no
 
 // the camera: exposure, film curve, a little more colour, darker corners
 float3 Grade(float3 c, float2 uv){
-  c*=1.62; c=c*(1.+c*.14)/(1.+c*.62); c=lerp(c,c*c*(3.-2.*c),.42); float l=dot(c,float3(.3,.59,.11)); c=max(0.,lerp(l.xxx,c,1.07));
-  c=lerp(c,c*float3(1.02,1.,.965),.7)+float3(.006,.007,.009); float2 d=uv-.5; return saturate(c*(1.-dot(d,d)*.5)); }
+  c*=1.62; c=c*(1.+c*.14)/(1.+c*.62); c=lerp(c,c*c*(3.-2.*c),.42); float l=dot(c,float3(.3,.59,.11)); c=max(0.,lerp(l.xxx,c,1.03));
+  c=lerp(c,c*float3(1.035,1.,.95),.7)+float3(.006,.007,.009); float2 d=uv-.5; return saturate(c*(1.-dot(d,d)*.5)); }
 #endif
