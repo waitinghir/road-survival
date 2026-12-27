@@ -21,7 +21,7 @@ namespace RoadLife.App
         readonly Dictionary<string, CarView> cars = new Dictionary<string, CarView>(); readonly Dictionary<int, int> seeds = new Dictionary<int, int>();
         readonly List<CarView> gone = new List<CarView>(); readonly List<Bit> bits = new List<Bit>(); readonly List<(Transform red, Transform green, char axis)> lamps = new List<(Transform, Transform, char)>();
         GameState was, now; float t = 1, bump = 1, after, rest; Move bumpWay; bool ended;
-        public Vector3 GoalTop { get; private set; } Cell goal; public Cell Door => goal; Street street; Critters critters;
+        public Vector3 GoalTop { get; private set; } Cell goal; public Cell Door => goal; public Vector3 LampTop { get; private set; } Street street; Critters critters;
         public Vector3 YouTop => you.T.position + Vector3.up * 1.76f;
 
         // ---- where things are ----
@@ -47,7 +47,7 @@ namespace RoadLife.App
             side = Mathf.Abs(goal.Y - (L.H - 1) / 2f) < .6f ? 1 : Mathf.Sign(At(0, goal.Y).x); // the side with the shops
             world = Models.Group(transform, "level"); marks = Models.Group(world, "marks");
             var sun = FindFirstObjectByType<Light>(); if (sun) sun.transform.rotation = Quaternion.LookRotation(-new Vector3(-side * .62f, .72f, -.5f));
-            street = new Street(this, world, side, houses, lamps); Goal(goal);
+            street = new Street(this, world, side, houses, lamps); Goal(goal); foreach (var g in lamps) if (g.axis == 'v') LampTop = g.red.parent.localPosition + Vector3.up * 1.75f;
             foreach (var p in L.Parked) { var o = Models.Make(world, "scooter" + (p.At.X * 3 + p.At.Y * 5) % 8, false); o.localPosition = On(p.At); o.localRotation = Quaternion.Euler(0, Dir * 90 + (p.At.X * 37 + p.At.Y * 11) % 24 - 12, 0); }
             foreach (var p in L.Pushables) { var parts = new Dictionary<string, Transform>(); things.Add(Models.Make(world, p.Kind == Kind.Stroller ? "stroller" : p.Kind == Kind.Sign ? "sign" : p.Kind == Kind.Bin ? "bin" : p.Kind == Kind.Cone ? "cone" : "plant", true, parts)); if (parts.TryGetValue("baby", out var child)) { baby = child; cot = child.localPosition; } }
             pram = L.Pushables.FindIndex(p => p.Kind == Kind.Stroller);

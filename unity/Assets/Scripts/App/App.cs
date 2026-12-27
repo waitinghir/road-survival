@@ -53,7 +53,7 @@ namespace RoadLife.App
         void Open(string name)
         {
             Page = name; title = false; cityTag = null; foreach (Transform t in root) Destroy(t.gameObject);
-            sheet = null; steps = null; lamp = null; undo = null; goalBox = null; bubble = null; ruleTag = null; StopGuide(); shout = null; flash = null;
+            sheet = null; steps = null; lamp = null; lightBox = null; undo = null; goalBox = null; bubble = null; ruleTag = null; StopGuide(); shout = null; flash = null;
             page = Ui.Rect(root, name).Fill();
         }
         static Rect SafeArea => TestSafeArea ?? new Rect(Screen.safeArea.x / Screen.width, Screen.safeArea.y / Screen.height, Screen.safeArea.width / Screen.width, Screen.safeArea.height / Screen.height);
@@ -125,7 +125,7 @@ namespace RoadLife.App
 
             var safe = Safe(); Ui.IconButton(safe, "menu", "menu", Ui.Paper, Menu).image.rectTransform.Pin(0, 1, 14, -8, 48, 48);
             var box = Ui.Panel(safe, "steps", Ui.Paper, 16, false); box.rectTransform.Pin(1, 1, -14, -8, 148, 48); steps = Ui.Label(box.transform, "", 14, Ui.Ink, true, TextAnchor.MiddleCenter); steps.rectTransform.Fill();
-            if (d.light != null && d.light.g > 0) { lightBox = Ui.Panel(safe, "light", Ui.Paper, 16, false); lightBox.rectTransform.Pin(0, 1, 70, -8, 112, 48); lamp = Ui.Label(lightBox.transform, "", 15, Ui.Ink, true, TextAnchor.MiddleCenter); lamp.rectTransform.Fill(); }
+            if (d.light != null && d.light.g > 0) { lightBox = Ui.Tag(page, "light", "可以走 99", Models.Goal, Color.white, true); lamp = lightBox.GetComponentInChildren<Text>(true); }
             undo = Ui.Coin(safe, "undo", "復原", 0, 66, 15, Undo); Ui.Coin(safe, "wait", "等一步", 1, 92, 19, () => Act(Move.Wait));
 
             hintCoin = Ui.HintCoin(safe, Hint, out hintCount); Hud(); Intro();
@@ -232,7 +232,7 @@ namespace RoadLife.App
         {
             steps.text = $"{Library.Title(Def)}\n{State.Steps} 步・最少 {Def.par}"; Coin(); undo.interactable = past.Count > 0; if (!lamp) return;
             bool g = level.Green(State.Tick, 'v'); int n = 1; while (n < 99 && level.Green(State.Tick + n, 'v') == g) n++;
-            lamp.text = (g ? "可以走 " : "紅燈 ") + n; lightBox.color = Models.Hex(g ? "cfe6d2" : "f1cfc6");
+            lamp.text = (g ? "可以走 " : "紅燈 ") + n; foreach (var i in lightBox.GetComponentsInChildren<Image>(true)) i.color = g ? Models.Goal : Models.Red;
         }
 
         void Menu()
@@ -375,7 +375,7 @@ namespace RoadLife.App
             else { Cam.cullingMask = ~(1 << Isle.Layer); Board.MoveCamera(Cam, Isle.Fall(a), Isle.Grow(a)); }
             if (!goalBox) return;
             bool play = !sheet && State.Status == Status.Play && a > .9f, fresh = play && State.Steps < 2 && !Board.Risk;
-            var g = Follow(goalBox, play, Board.GoalTop, 10 + bob); var y = Follow(youTag, fresh && !bubble, Board.YouTop, 10 + bob); Follow(carTag, play && Board.Risk && !bubble, Board.YouTop, 10); Rule(play); if (bubble) Follow(bubble, !sheet, Board.YouTop, 10);
+            var g = Follow(goalBox, play, Board.GoalTop, 10 + bob); var y = Follow(youTag, fresh && !bubble, Board.YouTop, 10 + bob); Follow(carTag, play && Board.Risk && !bubble, Board.YouTop, 10); Rule(play); if (lamp) Follow(lightBox, play, Board.LampTop, 4); if (bubble) Follow(bubble, !sheet, Board.YouTop, 10);
             bool thing = Board.Thing(out var top); var q = Follow(pushTag, fresh && thing && !ruleTag.gameObject.activeSelf, top, 10 - bob); if (!fresh || !thing) { Follow(granTag, Board.Gran(out top), top, 10); return; }
             // the thing stands in front of you: its plate goes under it, or it would cover your face
             bool under = Board.ThingInFront; Ui.Flip(pushTag, under); if (under) { q = Follow(pushTag, !ruleTag.gameObject.activeSelf, top + new Vector3(0, -1.05f, -.55f), -10 - pushTag.rectTransform.sizeDelta.y + bob); }
