@@ -24,7 +24,7 @@ public static class ProjectTools
     static void Art()
     {
         var ti = (TextureImporter)AssetImporter.GetAtPath("Assets/Resources/Art/paper.png"); ti.sRGBTexture = true; ti.alphaIsTransparency = true; ti.mipmapEnabled = true; ti.anisoLevel = 4; ti.maxTextureSize = 2048; ti.wrapMode = TextureWrapMode.Clamp; ti.textureCompression = TextureImporterCompression.CompressedHQ; ti.SaveAndReimport();
-        Mat("Art/Street", "Road/Street"); Mat("Art/Moving", "Road/Street").SetFloat("_Local", 1); Mat("Art/Ground", "Road/Street", "_GROUND");
+        Mat("Art/Street", "Road/Street"); { var m = Mat("Art/Moving", "Road/Street"); m.SetFloat("_Local", 1); m.SetFloat("_Cull", 0); } Mat("Art/Ground", "Road/Street", "_GROUND");
         Mat("Art/Print", "Road/Street", "_PRINT", 5, 10, -2, 2450).SetTexture("_Paper", AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Resources/Art/paper.png"));
         for (int i = 1; i <= 6; i++) Mat("Art/Mark" + i, "Road/Marks").SetFloat("_Kind", i);
         Mat("Art/Sky", "Road/Sky"); Mat("Art/Veil", "Road/Veil");

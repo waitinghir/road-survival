@@ -8,6 +8,7 @@ Shader "Road/Street"
         [Enum(UnityEngine.Rendering.BlendMode)] _Dst ("Dst", Float) = 0
         _Push ("Towards the camera", Float) = 0
         _ZW ("Depth", Float) = 1
+        [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull", Float) = 2 // Off for people and cars: thin things like the hood are seen from inside too
     }
     SubShader
     {
@@ -15,7 +16,7 @@ Shader "Road/Street"
         HLSLINCLUDE
         #include "Art.hlsl"
         CBUFFER_START(UnityPerMaterial)
-        float _Local, _Src, _Dst, _Push, _ZW;
+        float _Local, _Src, _Dst, _Push, _ZW, _Cull;
         CBUFFER_END
         struct A { float4 p:POSITION; float3 n:NORMAL; float4 c:COLOR; float3 uv:TEXCOORD0; UNITY_VERTEX_INPUT_INSTANCE_ID };
         ENDHLSL
@@ -23,7 +24,7 @@ Shader "Road/Street"
         Pass
         {
             Tags { "LightMode"="UniversalForward" }
-            Blend [_Src] [_Dst] ZWrite [_ZW] Offset [_Push], [_Push]
+            Cull [_Cull] Blend [_Src] [_Dst] ZWrite [_ZW] Offset [_Push], [_Push]
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
@@ -77,8 +78,9 @@ Shader "Road/Street"
                 else c*=.85+.25*fbm(p.xz*5.+p.y*4.);
                 return light(c,b,v,sh,0.);
             }
-            float4 frag(V i):SV_Target
+            float4 frag(V i, bool front:SV_IsFrontFace):SV_Target
             {
+                if(!front){ i.n=-i.n; i.no=-i.no; }
                 float3 n=normalize(i.n), v=normalize(i.eye); float sh=MainLightRealtimeShadow(TransformWorldToShadowCoord(i.ws)); float2 uv=GetNormalizedScreenSpaceUV(i.cs); float a=1.; float3 c;
             #if defined(_PRINT)
                 float4 t=SAMPLE_TEXTURE2D(_Paper,sampler_Paper,i.uv.xy); clip(t.a-.05); a=t.a; c=solid(LinearToSRGB(t.rgb)*.92,0.,normalize(i.no),n,i.p,v,sh);
@@ -108,7 +110,7 @@ Shader "Road/Street"
         }
         Pass
         {
-            Name "DepthOnly" Tags { "LightMode"="DepthOnly" } ColorMask R
+            Name "DepthOnly" Tags { "LightMode"="DepthOnly" } ColorMask R Cull [_Cull]
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
