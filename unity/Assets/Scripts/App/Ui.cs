@@ -128,12 +128,16 @@ namespace RoadLife.App
             var c = side == 1 ? Main : Paper; var under = Panel(p, name + "-edge", new Color(c.r * .8f, c.g * .78f, c.b * .72f), d / 2, false); under.rectTransform.Pin(side, 0, side == 1 ? -20 : 20, 12, d, d);
             var b = Button(p, name, null, go); b.image.color = c; b.image.pixelsPerUnitMultiplier = 16 / d; b.image.rectTransform.Pin(side, 0, side == 1 ? -20 : 20, 18, d, d); Label(b.transform, label, size, Ink, true, TextAnchor.MiddleCenter).rectTransform.Fill(); return b;
         }
-        // the same in the middle, white, with a count
-        public static Button HintCoin(Transform p, Action go, out Text count)
+        // the same in the middle, white: how many hints are left or, while one is showing the way, for how many more steps
+        public static Button HintCoin(Transform p, Action go, out Text label)
         {
-            const float d = 66; var c = Models.Hex("fdf8ec"); var under = Panel(p, "hint-edge", new Color(c.r * .8f, c.g * .78f, c.b * .72f), d / 2, false); under.rectTransform.Pin(.5f, 0, -13, 12, d, d);
-            var b = Button(p, "hint", null, go); b.image.color = c; b.image.pixelsPerUnitMultiplier = 16 / d; b.image.rectTransform.Pin(.5f, 0, -13, 18, d, d); Label(b.transform, "提示", 15, Ink, true, TextAnchor.MiddleCenter).rectTransform.Fill();
-            var n = Panel(b.transform, "count", Main, 12, false); n.rectTransform.Pin(1, 1, 5, 5, 24, 24); count = Label(n.transform, "", 14, Ink, true, TextAnchor.MiddleCenter); count.rectTransform.Fill(); return b;
+            const float d = 72; var under = Panel(p, "hint-edge", Color.white, d / 2, false); under.rectTransform.Pin(.5f, 0, -13, 12, d, d);
+            var b = Button(p, "hint", null, go); b.image.pixelsPerUnitMultiplier = 16 / d; b.image.rectTransform.Pin(.5f, 0, -13, 18, d, d); label = Label(b.transform, "", 16, Ink, true, TextAnchor.MiddleCenter); label.rectTransform.Fill(); return b;
+        }
+        public static void HintSays(Button b, Text label, string big, string small, bool on)
+        {
+            var c = on ? Models.Push : Models.Hex("fdf8ec"); b.image.color = c; b.transform.parent.Find("hint-edge").GetComponent<Image>().color = new Color(c.r * .8f, c.g * .78f, c.b * .72f);
+            label.color = on ? Color.white : Ink; label.text = $"{big}\n<size=13>{small}</size>";
         }
         // five steps to the next gift: which are done, which one is on
         public static void Five(Transform p, int from, int at, Func<int, bool> done, bool hard)

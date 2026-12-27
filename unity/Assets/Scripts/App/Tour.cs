@@ -107,7 +107,7 @@ namespace RoadLife.App
         IEnumerator Hints()
         {
             float was = Time.timeScale; Time.timeScale = 1; int had = Save.Data.hints; yield return Tap("hint"); yield return Thought(); yield return Shot("hint"); Must(Save.Data.hints == had - 1, "a hint should cost one");
-            yield return Tap("wait"); yield return Thought(); Must(Save.Data.hints == had - 1, "wandering off costs nothing"); for (int i = 0; i < 12 && A.Showing != null && A.State.Status == Status.Play; i++) { var m = A.Showing.Value; if (m == Move.Wait) yield return Tap("wait"); else yield return Swipe(SwipeFor(m)); yield return Beat(.25f); yield return Thought(); }
+            yield return Tap("hint"); Must(Save.Data.hints == had - 1, "asking again while it shows the way costs nothing"); yield return Tap("wait"); yield return Thought(); yield return Shot("hint-next"); Must(Save.Data.hints == had - 1, "wandering off costs nothing"); for (int i = 0; i < 12 && A.Showing != null && A.State.Status == Status.Play; i++) { var m = A.Showing.Value; if (m == Move.Wait) yield return Tap("wait"); else yield return Swipe(SwipeFor(m)); yield return Beat(.25f); yield return Thought(); }
             Must(A.Showing == null, "the hint should end"); yield return Shot("hint-end"); if (A.State.Status == Status.Play) { Save.Data.hints = 0; yield return Tap("hint"); yield return Thought(); yield return Shot("shop"); yield return Tap("buy-5"); Must(Save.Data.hints == 5, "five hints"); }
             Save.Data.hints = had; yield return Tap("menu"); yield return Tap("again"); Must(A.State.Steps == 0, "start over"); Time.timeScale = was;
         }

@@ -22,7 +22,7 @@ namespace RoadLife.App
 
         Level level; readonly List<GameState> past = new List<GameState>();
         Canvas canvas; RectTransform root, page, sheet;
-        Text steps, lamp, hintCount; Image bubble, ruleTag, goalBox, lightBox, youTag, pushTag, carTag, granTag, flash; RectTransform shout; Button undo;
+        Text steps, lamp, hintCount; Image bubble, ruleTag, goalBox, lightBox, youTag, pushTag, carTag, granTag, flash; RectTransform shout; Button undo, hintCoin;
         float bubbleTime, endTime, aspect; bool ended; Vector2 frame;
         Isle isle; bool title; float fly = 1; bool hurry; int stop; RectTransform card; Image cityTag; // the island, and where on the way down into the street you are (1: there)
         public int Stop => stop; public Vector2 StopOnScreen(int i) => isle.OnScreen(Cam, i);
@@ -128,7 +128,7 @@ namespace RoadLife.App
             if (d.light != null && d.light.g > 0) { lightBox = Ui.Panel(safe, "light", Ui.Paper, 16, false); lightBox.rectTransform.Pin(0, 1, 70, -8, 112, 48); lamp = Ui.Label(lightBox.transform, "", 15, Ui.Ink, true, TextAnchor.MiddleCenter); lamp.rectTransform.Fill(); }
             undo = Ui.Coin(safe, "undo", "復原", 0, 66, 15, Undo); Ui.Coin(safe, "wait", "等一步", 1, 92, 19, () => Act(Move.Wait));
 
-            Ui.HintCoin(safe, Hint, out hintCount); Hud(); Intro();
+            hintCoin = Ui.HintCoin(safe, Hint, out hintCount); Hud(); Intro();
         }
 
         // before every level, right above the button you have to press anyway: what is new here
@@ -184,7 +184,12 @@ namespace RoadLife.App
 
         // ---- hints: the way home from where you stand, a few steps at a time ----
         const int GuideSteps = 6, Look = 150000; Solver solver; List<Move> guide; int guideLeft, asked; bool thinking; public bool Thinking => thinking; public Move? Showing => guideLeft > 0 && guide != null ? guide[0] : (Move?)null;
-        void StopGuide() { guideLeft = 0; guide = null; asked++; thinking = false; }
+        void StopGuide() { guideLeft = 0; guide = null; asked++; thinking = false; Coin(); }
+        void Coin()
+        {
+            if (!hintCoin) return; int n = guide == null ? 0 : Mathf.Min(guideLeft, guide.Count);
+            if (n > 0) Ui.HintSays(hintCoin, hintCount, "帶路中", $"再 {n} 步", true); else Ui.HintSays(hintCoin, hintCount, "提示", $"剩 {Save.Data.hints} 個", false);
+        }
         async void Think(Action<Solver.Answer, List<Move>> then)
         {
             int mine = ++asked; thinking = true; var from = State; var l = level; var s = solver; Say("想一想……", 60);
@@ -193,14 +198,14 @@ namespace RoadLife.App
         }
         void Hint()
         {
-            if (sheet || thinking || guideLeft > 0 || State.Status != Status.Play || fly < .94f) return;
+            if (guideLeft > 0 && !thinking && !sheet) { Point(); return; } if (sheet || thinking || State.Status != Status.Play || fly < .94f) return;
             Think((a, p) =>
             {
                 if (a != Solver.Answer.Found) { Stuck(a); return; } if (Save.Data.hints <= 0) { Shop(); return; }
-                Save.Data.hints--; Save.Write(); guide = p; guideLeft = GuideSteps; Hud(); Point(); // paid for only when there is something to show
+                Save.Data.hints--; Save.Write(); guide = p; guideLeft = GuideSteps; Hud(); Point(true); // paid for only when there is something to show
             });
         }
-        void Point() { var m = guide[0]; string way = Way(m); Say(m == Move.Wait ? "按「等一步」" : $"往{way}{(State.Pushables.Exists(p => p.At == State.Player + Rules.Delta(m)) ? "推" : "走")}", 1e9f, true); }
+        void Point(bool begin = false) { Coin(); var m = guide[0]; string way = Way(m); Say((begin ? $"帶你走 {Mathf.Min(guideLeft, guide.Count)} 步\n先" : "") + (m == Move.Wait ? "按「等一步」" : $"往{way}{(State.Pushables.Exists(p => p.At == State.Player + Rules.Delta(m)) ? "推" : "走")}"), 1e9f, true); }
         // the street is turned a quarter on the screen, so the board knows which way is up
         string Way(Move m) => Board.FromSwipe(Vector2.up) == m ? "上" : Board.FromSwipe(Vector2.down) == m ? "下" : Board.FromSwipe(Vector2.left) == m ? "左" : "右";
         void Follow(Move done)
@@ -225,7 +230,7 @@ namespace RoadLife.App
 
         void Hud()
         {
-            steps.text = $"{Library.Title(Def)}\n{State.Steps} 步・最少 {Def.par}"; hintCount.text = Save.Data.hints.ToString(); undo.interactable = past.Count > 0; if (!lamp) return;
+            steps.text = $"{Library.Title(Def)}\n{State.Steps} 步・最少 {Def.par}"; Coin(); undo.interactable = past.Count > 0; if (!lamp) return;
             bool g = level.Green(State.Tick, 'v'); int n = 1; while (n < 99 && level.Green(State.Tick + n, 'v') == g) n++;
             lamp.text = (g ? "可以走 " : "紅燈 ") + n; lightBox.color = Models.Hex(g ? "cfe6d2" : "f1cfc6");
         }
@@ -278,8 +283,8 @@ namespace RoadLife.App
                 {
                     var r = Ui.Row(c, "stops", 8); for (int k = i; k < i + Library.Five; k++)
                     {
-                        if (k >= set.Length) { Ui.Rect(r, "none").Size(-1, 64); continue; }
-                        var l = set[k]; bool open = Library.Open(l), here = road && l == Library.Next; var b = Ui.Button(r, "level-" + l.id, null, () => { if (Library.Open(l)) Play(l); else if (road) Home(l); }, here, 64); if (open && !here) b.image.color = Color.white;
+                        if (k >= set.Length) { Ui.Rect(r, "none").Size(-1, 64).GetComponent<LayoutElement>().preferredWidth = 0; continue; }
+                        var l = set[k]; bool open = Library.Open(l), here = road && l == Library.Next; var b = Ui.Button(r, "level-" + l.id, null, () => { if (Library.Open(l)) Play(l); else if (road) Home(l); }, here, 64); b.GetComponent<LayoutElement>().preferredWidth = 0; if (open && !here) b.image.color = Color.white;
                         var t = Ui.Col(b.transform, "col", 1, 7).Fill(); Ui.Label(t, (nr + k + 1).ToString(), 18, open ? Ui.Ink : Ui.Soft, true, TextAnchor.MiddleCenter);
                         if (here) Ui.Label(t, "你在這", 12, Ui.Ink, true, TextAnchor.MiddleCenter); else if (!open) Ui.Pic(b.transform, "lock", Ui.Soft, 13).rectTransform.Pin(.5f, 0, 0, 11, 13, 13); else Ui.Stars(t, Library.Solved(l) ? Rules.Stars(l, Save.Data.Best(l.id)) : 0, 13);
                         if (road && Library.Gift(l)) { var m = Ui.Panel(b.transform, "mark", Library.Hard(l) ? Models.Red : Models.Goal, 10, false); m.rectTransform.Pin(1, 1, 4, 5, 20, 20); Ui.Pic(m.transform, Library.Hard(l) ? "star" : "gift", Color.white, 12).rectTransform.Pin(.5f, .5f, 0, 0, 12, 12); }
@@ -298,7 +303,7 @@ namespace RoadLife.App
         // out of hints. Nothing here is ever needed to go on: the tips are free, a level can be left for later, and every fifth level brings a hint
         void Shop()
         {
-            var c = Sheet(); Ui.Label(c, "提示用完了", 24, Ui.Ink, true); Ui.Label(c, "每走 5 關會送 1 個。現在就想要的話：", 16, Ui.Ink);
+            var c = Sheet(); Ui.Label(c, "提示用完了", 24, Ui.Ink, true); Ui.Label(c, $"1 個提示會帶你走 {GuideSteps} 步。每走 5 關送 1 個，現在就想要的話：", 16, Ui.Ink);
             foreach (int k in new[] { 5, 20 }) { var b = Ui.Button(c, "buy-" + k, null, () => { Save.Data.hints += k; Save.Write(); Sound.Unlock(); Close(); Hud(); Say($"多了 {k} 個提示", 2); }, false, 60); var r = Ui.Row(b.transform, "row", 8, 16).Fill(); Ui.Label(r, $"{k} 個提示", 18, Ui.Ink, true).rectTransform.Size(-1, -1); Ui.Label(r, "價格未定", 15, Ui.Soft, false, TextAnchor.MiddleRight).rectTransform.Size(100, 28); }
             Ui.Label(c, "測試版：不會真的收費。", 14, Ui.Soft, false, TextAnchor.MiddleCenter); Ui.Button(c, "back", "先不用，我自己想", Close, true, 56);
         }
