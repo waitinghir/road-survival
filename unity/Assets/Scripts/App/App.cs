@@ -18,6 +18,8 @@ namespace RoadLife.App
         public Sound Sound { get; private set; }
         public GameState State { get; private set; }
         public LevelData Def { get; private set; }
+        // the goal is a front door across the street, or a metro exit at the end of the pavement (its lift, when you push a pram)
+        bool Metro => Def.goal == "捷運"; string GoalName => Metro && level.HasStroller ? "捷運電梯" : Def.goal;
         public string Page { get; private set; }
 
         Level level; readonly List<GameState> past = new List<GameState>();
@@ -120,7 +122,7 @@ namespace RoadLife.App
             bool dive = Page != "play"; Open("play"); Begin(d); greeted = false; if (dive) { fly = 0; hurry = true; stop = StopOf(d); Sound.Dive(); } Frame(.44f, .83f);
             var pad = Ui.Panel(page, "pad", new Color(0, 0, 0, 0)); pad.rectTransform.Fill(); var swipe = pad.gameObject.AddComponent<SwipePad>(); swipe.Swiped = v => Act(Board.FromSwipe(v));
             swipe.Tapped = p => { Vector2 you = Cam.WorldToScreenPoint(Board.Wrap(Board.YouTop + Vector3.down * 1.1f)); if (!sheet && fly >= .94f && State.Status == Status.Play && !Board.Risk && (you - p).magnitude < Screen.width * .13f) { Board.Greet(); Sound.Hello(); } }; // tap the duck
-            goalBox = Ui.Tag(page, "goal", d.goal, Models.Goal, Color.white, true); youTag = Ui.Tag(page, "you", "你", Models.You, Ui.Ink); pushTag = Ui.Tag(page, "push", level.HasStroller ? "推我回家" : "推得動", Models.Push, Color.white); carTag = Ui.Tag(page, "car", "車來了！", Models.Red, Color.white); granTag = Ui.Tag(page, "gran", "回來啦！", Models.Goal, Color.white); ruleTag = Ui.Tag(page, "rule", "嬰兒車過不去", Ui.Paper, Ui.Ink);
+            goalBox = Ui.Tag(page, "goal", GoalName, Models.Goal, Color.white, true); youTag = Ui.Tag(page, "you", "你", Models.You, Ui.Ink); pushTag = Ui.Tag(page, "push", level.HasStroller ? Metro ? "推我去電梯" : "推我回家" : "推得動", Models.Push, Color.white); carTag = Ui.Tag(page, "car", "車來了！", Models.Red, Color.white); granTag = Ui.Tag(page, "gran", Metro ? "你來啦！" : "回來啦！", Models.Goal, Color.white); ruleTag = Ui.Tag(page, "rule", "嬰兒車過不去", Ui.Paper, Ui.Ink);
             flash = Ui.Panel(page, "flash", new Color(1, 1, 1, 0), 0, false); flash.rectTransform.Fill();
 
             var safe = Safe(); Ui.IconButton(safe, "menu", "menu", Ui.Paper, Menu).image.rectTransform.Pin(0, 1, 14, -8, 48, 48);
@@ -216,7 +218,7 @@ namespace RoadLife.App
         // no way home from here. Saying so costs nothing, and neither does going back to where there still was one
         void Stuck(Solver.Answer a)
         {
-            bool dead = a == Solver.Answer.Dead; var c = Sheet(); Ui.Label(c, dead ? "這樣走，回不了家了" : "這裡有點複雜", 24, Ui.Ink, true);
+            bool dead = a == Solver.Answer.Dead; var c = Sheet(); Ui.Label(c, dead ? "這樣走，到不了終點了" : "這裡有點複雜", 24, Ui.Ink, true);
             Ui.Label(c, dead ? "有東西卡住了，再走也到不了。退回還走得通的地方，再試一次。這次不會用掉提示。" : "從這裡看不出好走法。多退幾步再按提示，這次不會用掉提示。", 17, Ui.Ink);
             if (dead) Ui.Button(c, "rescue", "退回走得通的地方", Rescue, true, 56); else Ui.Button(c, "again", "從頭來", Again, true, 56); Ui.Button(c, "back", "我再想想", Close);
         }
@@ -252,7 +254,7 @@ namespace RoadLife.App
         void Won()
         {
             int n = State.Steps, st = Rules.Stars(Def, n), at = Library.At(Def), old = Save.Data.Record(Def.id, n), left = n - Def.par; bool gift = old == 0 && at >= 0 && Library.Gift(Def); if (gift) Save.Data.hints++; Save.Write(); var next = Library.After(Def);
-            Board.FrameHome(Cam, .5f, .88f); var c = Sheet(true); Ui.Stars(c, st, 46); var row = c.Find("stars"); for (int i = 0; i < st; i++) { int k = i; var pop = row.GetChild(i).gameObject.AddComponent<Pop>(); pop.Wait = .3f + i * .26f; pop.Then = () => Sound.Star(k); } Ui.Label(c, $"平安到{Def.goal}！", 26, Ui.Ink, true, TextAnchor.MiddleCenter);
+            Board.FrameHome(Cam, .5f, .88f); var c = Sheet(true); Ui.Stars(c, st, 46); var row = c.Find("stars"); for (int i = 0; i < st; i++) { int k = i; var pop = row.GetChild(i).gameObject.AddComponent<Pop>(); pop.Wait = .3f + i * .26f; pop.Then = () => Sound.Star(k); } Ui.Label(c, $"平安到{(Metro ? "捷運站" : Def.goal)}！", 26, Ui.Ink, true, TextAnchor.MiddleCenter);
             string s = $"用了 {n} 步，最少可以 {Def.par} 步。" + (left <= 0 ? "最短走法！" : left <= 2 ? $"只差 {left} 步！" : "") + (old > n ? $"\n比上次少 {old - n} 步" : ""); Ui.Label(c, s, 16, Ui.Ink, false, TextAnchor.MiddleCenter);
             if (!string.IsNullOrEmpty(Def.fact)) { var f = Ui.Panel(c, "fact", Ui.Plain, 14, false).transform; Ui.Flow(f, true, 0, new RectOffset(14, 14, 11, 12)); Ui.Label(f, Def.fact, 14, Ui.Soft); }
             if (at >= 0) Progress(c, at, -1); if (gift) Ui.Label(c, "送你 1 個提示！", 17, Ui.Ink, true, TextAnchor.MiddleCenter);
@@ -336,7 +338,7 @@ namespace RoadLife.App
                 if (!ended) { ended = true; if (won) Sound.Win(Rules.Stars(Def, State.Steps), Def.goal == "捷運", State.Kids.Count > 0 || level.Pushables.Exists(p => p.Kind == Kind.Stroller)); else Sound.Crash(Board.Gentle(State), Side(Board.Place(State.Player))); }
                 // first the family, then the numbers; a tap goes on sooner
                 float was = endTime; endTime += Time.deltaTime; bool at(float secs) => was <= secs && endTime > secs;
-                if (won && was == 0) { Board.FrameHome(Cam, .12f, .7f); Clear(false); } if (won && !sheet && at(.55f)) shout = Ui.Shout(page, $"到{Def.goal}了！", Models.Goal);
+                if (won && was == 0) { Board.FrameHome(Cam, .12f, .7f); Clear(false); } if (won && !sheet && at(.55f)) shout = Ui.Shout(page, $"到{(Metro ? "捷運站" : Def.goal)}了！", Models.Goal);
                 if (!won && was == 0) { shout = Ui.Shout(page, "叭！", Models.Red); flash.color = new Color(1, .97f, .9f, .4f); }
                 if (!sheet && (endTime > (won ? 3 : 1.4f) || won && endTime > .9f && Input.GetMouseButtonDown(0))) { if (shout) Destroy(shout.gameObject); if (!won) Lost(); else Won(); }
             }
@@ -386,7 +388,7 @@ namespace RoadLife.App
         // rules that belong to a place are written on that place: the step a pram can't cross, the door that waits for everybody
         void Rule(bool play)
         {
-            var door = Board.Door; Ui.Rename(goalBox, !bubble && Outside && Math.Abs(State.Player.X - door.X) + Math.Abs(State.Player.Y - door.Y) <= 2 ? "等小朋友上來" : Def.goal);
+            var door = Board.Door; Ui.Rename(goalBox, !bubble && Outside && Math.Abs(State.Player.X - door.X) + Math.Abs(State.Player.Y - door.Y) <= 2 ? "等小朋友上來" : GoalName);
             Cell? step = null; if (play && !bubble && !Board.Risk && level.HasStroller) { var b = State.Pushables.Find(p => p.Kind == Kind.Stroller).At; foreach (var m in new[] { Move.Up, Move.Down, Move.Left, Move.Right }) if (level.Tile(b + Rules.Delta(m)) == '^') step = b + Rules.Delta(m); }
             Follow(ruleTag, step != null, step != null ? Board.Place(step.Value) + Vector3.up * .3f : default, 8);
         }

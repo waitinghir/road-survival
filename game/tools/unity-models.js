@@ -9,7 +9,7 @@ const out = path.join(__dirname, '../../unity/Assets/Resources/Art'), PORT = 812
 const inPage = async () => {
   const say = t => { document.title = t; document.body.dataset.models = t; };
   try {
-    setLook('street'); loadLevel(LEVELS.findIndex(l => l.id === 212), true); // builds the street once: materials, lettering, instanced town
+    setLook('street'); loadLevel(LEVELS.findIndex(l => l.id === 213), true); // builds the street once: materials, lettering, instanced town
     const models = [], blobs = []; let size = 0;
     const put = a => { const b = new Uint8Array(a.buffer, a.byteOffset, a.byteLength), at = size; blobs.push(b); size += b.length; const pad = (4 - size % 4) % 4; if (pad) { blobs.push(new Uint8Array(pad)); size += pad; } return at; };
     const S8 = v => Math.max(-127, Math.min(127, Math.round(v * 127))), enc = c => Math.round(255 * Math.min(1, Math.max(0, c <= .0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - .055)));
@@ -38,7 +38,7 @@ const inPage = async () => {
     // grandma behind the door
     homeM = new THREE.Matrix4(); makeWelcome(); { const G = welcome.gran; G.g.position.set(0, 0, 0); tree('gran', G.g, new Map([[G.g, 'root'], [G.body, 'body'], [G.arms[0], 'arm0'], [G.arms[1], 'arm1']])); }
     for (const s of [-1, 1]) kit(s < 0 ? 'door0' : 'door1', k => LOOK.doors(k, s));
-    kit('home', k => LOOK.home(k, false)); kit('metro', k => LOOK.home(k, true));
+    kit('home', k => LOOK.home(k, false)); kit('metro', k => LOOK.home(k, 'stairs')); kit('lift', k => LOOK.home(k, 'lift')); kit('slide', k => LOOK.slide(k));
     for (let i = 0; i < 8; i++) kit('scooter' + i, k => streetScooter(k, 0, 0, 0, i * .73 + .1, 0));
     ['taxi', 'sedan', 'truck', 'mini'].forEach(t => LOOK.car.body.forEach((c, i) => kit('car-' + t + i, k => streetCar(k, t, c))));
     for (const w of [2, 3]) for (const t of ['noodle', 'tools', 'moto']) [2.0, 2.76].forEach((h, i) => kit(`shop-${t}-${w}-${i}`, k => SHOPS[t](k, w, h, w * 3 + i * 5 + 4)));

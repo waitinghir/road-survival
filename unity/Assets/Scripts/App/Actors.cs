@@ -49,24 +49,26 @@ namespace RoadLife.App
     public class Homecoming
     {
         readonly Transform home, gran; readonly Transform[] doors = new Transform[2]; readonly Dictionary<string, Transform> p = new Dictionary<string, Transform>();
-        Vector3 spot, baby; float viewer = 180; bool right;
+        Vector3 spot, baby; float viewer = 180; bool right, stairs, lift;
         public bool HasGran => gran; public Vector3 GranTop => gran.position + Vector3.up * 1.25f;
-        public Homecoming(Transform home, bool metro)
+        public Homecoming(Transform home, bool metro, bool pram)
         {
-            this.home = home; if (metro) return;
-            for (int i = 0; i < 2; i++) { float s = i == 0 ? -1 : 1; doors[i] = Models.Make(home, "door" + i, false); doors[i].localPosition = new Vector3(-s * .268f, 0, -.42f); }
+            this.home = home; stairs = metro && !pram; lift = metro && pram;
+            if (!stairs) for (int i = 0; i < 2; i++) { float s = i == 0 ? -1 : 1; doors[i] = Models.Make(home, lift ? "slide" : "door" + i, false); doors[i].localPosition = lift ? Shut(i, 0) : new Vector3(-s * .268f, 0, -.42f); }
             gran = Models.Make(home, "gran", true, p); Hide();
         }
+        // the two glass leaves of a lift slide apart
+        static Vector3 Shut(int i, float open) => new Vector3((i == 0 ? 1 : -1) * (.155f + open * .27f), 0, -.1f - i * .012f);
         public Vector3 Door => home.TransformPoint(new Vector3(0, Board.Pavement, .05f));
         // spot: where grandma waits; baby: whom she bends down to; viewer: the way to the camera
         public void Meet(Vector3 spot, Vector3 baby, float viewer) { this.spot = spot; this.baby = baby; this.viewer = viewer; right = Vector3.Dot(Quaternion.Euler(0, viewer, 0) * Vector3.right, spot - baby) > 0; }
-        public void Hide() { if (!gran) return; gran.gameObject.SetActive(false); foreach (var d in doors) d.localRotation = Quaternion.identity; }
+        public void Hide() { if (!gran) return; gran.gameObject.SetActive(false); if (!stairs) for (int i = 0; i < 2; i++) if (lift) doors[i].localPosition = Shut(i, 0); else doors[i].localRotation = Quaternion.identity; }
         public void Pose(float w)
         {
             if (!gran) return; float ease(float at, float secs) => Mathf.SmoothStep(0, 1, (w - at) / secs); float o = ease(.1f, .4f), a = Mathf.Clamp01((w - .35f) / .3f), b = ease(.6f, .5f), bend = ease(2.1f, .4f); bool walk = w > .35f && w < 1.1f, wave = w > 1.05f;
-            for (int i = 0; i < 2; i++) doors[i].localRotation = Quaternion.Euler(0, (i == 0 ? 1 : -1) * o * 110, 0);
+            if (!stairs) for (int i = 0; i < 2; i++) if (lift) doors[i].localPosition = Shut(i, o); else doors[i].localRotation = Quaternion.Euler(0, (i == 0 ? 1 : -1) * o * 110, 0);
             gran.gameObject.SetActive(w > .35f); float hop = walk ? Mathf.Abs(Mathf.Sin(w * 15)) * .06f : wave ? Mathf.Abs(Mathf.Sin(w * 7)) * .035f * (1 - bend) : 0; var to = baby - spot;
-            gran.position = Vector3.Lerp(home.TransformPoint(new Vector3(0, Board.Pavement, Mathf.Lerp(-.8f, -.2f, a))), spot, b) + Vector3.up * hop;
+            gran.position = Vector3.Lerp(home.TransformPoint(new Vector3(0, Board.Pavement - (stairs ? .6f * (1 - a) : 0), Mathf.Lerp(lift ? -.5f : -.8f, -.2f, a))), spot, b) + Vector3.up * hop;
             float yaw = Mathf.LerpAngle(home.eulerAngles.y, viewer, b); yaw = Mathf.LerpAngle(yaw, Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg, bend * .45f); gran.rotation = Quaternion.Euler(12 * b, 0, 0) * Quaternion.Euler(0, yaw, 0);
             p["body"].localRotation = Quaternion.Euler(bend * 15, 0, walk ? Mathf.Sin(w * 15) * 4.5f : 0);
             for (int i = 0; i < 2; i++) { float s = i == 0 ? 1 : -1, z = Mathf.Lerp(.3f, (i == 0) == right ? 2.45f + Mathf.Sin(w * 13) * .35f : 1.1f + Mathf.Sin(w * 6) * .1f, wave ? ease(1.05f, .2f) * (1 - bend * .6f) : 0); p["arm" + i].localRotation = Quaternion.Euler(-28 * bend, 0, s * z * Mathf.Rad2Deg); }

@@ -22,6 +22,8 @@ function solveAll(list, period) {
   }
   return { pars, legal, ways };
 }
+// nobody lives in the middle of a pavement: at the end of one the goal is a metro exit, a front door only fits in the row of houses
+for (const d of [...PROTO, ...PATH]) if (d.goal === '家' && d.map.some(r => r[0] === 'G' || r[r.length - 1] === 'G')) throw new Error('level ' + d.id + ': the front door stands on the pavement, use 捷運');
 const main = solveAll(LEVELS, 840), proto = solveAll(PROTO, 720), beginners = solveAll(PATH, 2520);
 
 const strip = s => s.replace(/if \(typeof module !== 'undefined'\) module\.exports = .*\n/, '');

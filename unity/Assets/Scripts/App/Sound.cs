@@ -110,7 +110,7 @@ namespace RoadLife.App
         public void Heart() => Say("heart");
         public void Crash(bool gentle, float pan) => Say(gentle ? "brake" : "crash", 1, pan * .6f);
         public void Lose() => Say("lose");
-        public void Win(int stars, bool metro, bool child) { Say(metro ? "chime" : "door"); Say("win" + stars, 1, 0, .3f); Say("paper", 1, 0, .55f); if (!metro) Say("hello", 1, .3f, .95f); if (child) Say("giggle", 1, 0, 1.75f); }
+        public void Win(int stars, bool metro, bool child) { Say(metro ? "chime" : "door"); Say("win" + stars, 1, 0, .3f); Say("paper", 1, 0, .55f); Say("hello", 1, .3f, .95f); if (child) Say("giggle", 1, 0, 1.75f); }
         public void Star(int i) => Say("star" + i);
         public void Unlock() => Say("unlock");
 

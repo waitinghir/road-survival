@@ -474,7 +474,7 @@ const LEVELS = [
     id: 202,
     who: "ped",
     name: "台階",
-    goal: "家",
+    goal: "捷運",
     issue: "騎樓高低差",
     proto: true,
     intro: "嬰兒車過不了台階，只能推下車道繞過去。車子跟你同方向，只要一直往前推就不會被追上；停下來轉方向的那幾步最危險。",
@@ -528,10 +528,10 @@ const LEVELS = [
     id: 204,
     who: "ped",
     name: "嬰兒車掉頭",
-    goal: "家",
+    goal: "捷運",
     issue: "只能推不能拉",
     proto: true,
-    intro: "你站在嬰兒車的另一邊，得繞到它後面才能往家的方向推。騎樓被機車擋住，只能從車道繞；家門口還擋著一塊招牌。",
+    intro: "你站在嬰兒車的另一邊，得繞到它後面才能往捷運電梯的方向推。騎樓被機車擋住，只能從車道繞；電梯門口還擋著一塊招牌。",
     tip: "順序很重要：先處理招牌，還是先把嬰兒車掉頭？推錯了可以按復原。",
     fact: "嬰兒車、輪椅只能往前推，騎樓一被佔用，就得冒險走車道繞路。",
     map: [
@@ -709,11 +709,11 @@ const LEVELS = [
     id: 212,
     who: "ped",
     name: "放學路隊",
-    goal: "家",
+    goal: "捷運",
     issue: "放學路隊",
     proto: true,
-    intro: "換你帶小朋友放學。小朋友手牽手跟在你後面，你走過哪裡，他們就走哪裡。家就在你背後，可是小朋友站在中間，你不能穿過去。",
-    tip: "你沒辦法原地回頭。先往反方向走，繞一圈再回家；招牌推得動，機車推不動。",
+    intro: "換你帶小朋友放學。小朋友手牽手跟在你後面，你走過哪裡，他們就走哪裡。捷運站就在你背後，可是小朋友站在中間，你不能穿過去。",
+    tip: "你沒辦法原地回頭。先往反方向走，繞一圈再走回來；招牌推得動，機車推不動。",
     fact: "帶一排小朋友走路，轉身比自己一個人難得多：騎樓一窄，整隊就只能繞到車道上。",
     map: [
       "###########",
@@ -788,10 +788,10 @@ const LEVELS = [
     id: 215,
     who: "ped",
     name: "騎樓塞車",
-    goal: "家",
+    goal: "捷運",
     issue: "騎樓雜物",
     proto: true,
-    intro: "家就在騎樓的另一頭，中間塞滿招牌、垃圾桶和機車。推東西的時候，小朋友一直跟在你後面，所以推完也不能直接退回來。",
+    intro: "捷運站就在騎樓的另一頭，中間塞滿招牌、垃圾桶和機車。推東西的時候，小朋友一直跟在你後面，所以推完也不能直接退回來。",
     tip: "店門口有一個空位。先想好哪一個東西要塞進去，再想你和小朋友推完之後要從哪裡出來。",
     fact: "騎樓被雜物塞滿，帶著小朋友的人只能在騎樓和車道之間一直上上下下。",
     map: [
@@ -1554,9 +1554,19 @@ vec3 ground(vec3 c, float e, vec3 n, vec3 nb, vec3 p, vec3 v, float sh){
   nook(k, side, X, Z) { k.add(box(1, .5, .1), '#a39b88', 0, .25, -.95, { e: M_WALL }).add(box(.9, .02, .5), '#8f6048', 0, .56, -.75, { rx: .15, e: M_TIN }); },
   // the goal is the only green front in the street
   home(k, metro) { const g = '#3f8f5c', g2 = '#2f6f47';
-    if (metro) { k.add(box(1.5, .1, 1.05, .02), g, 0, 1.45, -.5, { e: M_PAINT }).add(box(1.3, 1.36, .06), '#cfc9b8', 0, .72, -.95, { e: M_TILE }); for (const s of [-1, 1]) k.add(cyl(.045, .05, 1.44, 10), '#b9b6aa', s * .62, .72, -.06, { e: M_STEEL }).add(box(.05, .5, .8), '#a9b3ac', s * .62, .4, -.52, { e: M_PAINT }); for (let i = 0; i < 4; i++) k.add(box(1.1, .05, .16), '#8d8778', 0, SW + .02 - i * .03, -.25 - i * .16, { e: M_WALL }); k.add(box(1.36, .34, .07, .01), g2, 0, 1.6, -.02); addSign(goalSign(true, 1.24, .3), k.M, 0, 1.6, .03); return; }
+    // an exit on the pavement: stairs that go down into the light, with glass at the sides
+    if (metro && metro !== 'lift') { k.add(box(1.24, .02, 1.02), '#4a4a46', 0, SW + .004, -.55, { e: M_WALL }); const st = ['#a39c8b', '#878173', '#6b675d', '#514f49', '#3b3a37']; for (let i = 0; i < 5; i++) k.add(box(1.02, .012, .17), st[i], 0, SW + .016, -.13 - i * .18, { e: M_WALL }).add(box(1.02, .014, .03), '#efe8d6', 0, SW + .018, -.055 - i * .18);
+      k.add(box(1.3, 1.2, .06), '#cfc9b8', 0, SW + .6, -1.06, { e: M_TILE }).add(box(1.0, .62, .02), '#ffe6ae', 0, SW + .42, -1.02, { e: .6 }).add(box(1.0, .16, .024), g2, 0, SW + .86, -1.018, { e: M_PAINT });
+      for (const s of [-1, 1]) { k.add(box(.07, .26, 1.04, .01), '#bdb6a4', s * .62, SW + .13, -.54, { e: M_TILE }).add(box(.02, .46, .92), '#a9c6c0', s * .62, SW + .5, -.54, { e: .12 }).add(cyl(.022, .022, 1.04, 8), '#c9ccc8', s * .55, SW + .56, -.52, { rx: Math.PI / 2, e: M_STEEL }); for (const z of [-.04, -.54, -1.04]) k.add(cyl(.026, .026, 1.22, 8), '#b9bcb8', s * .62, SW + .61, z, { e: M_STEEL }); }
+      k.add(box(1.5, .07, 1.24, .02), g, 0, SW + 1.25, -.52, { e: M_PAINT }).add(box(1.3, .02, 1.04), '#efe6cf', 0, SW + 1.205, -.54, { e: .25 }).add(box(1.4, .36, .07, .01), g2, 0, 1.6, .06); addSign(goalSign(true, 1.28, .31), k.M, 0, 1.6, .1); return; }
+    // the lift beside it, for prams: its two glass doors are models of their own (slide)
+    if (metro) { k.add(box(1.12, .03, 1.0), '#b8b1a0', 0, SW + .005, -.55, { e: M_TILE }).add(box(1.0, 1.24, .05), '#e6dcc4', 0, SW + .62, -1.0, { e: .18 }).add(box(.6, .025, .03), '#b9bcb8', 0, SW + .42, -.96, { e: M_STEEL });
+      for (const s of [-1, 1]) { k.add(box(.02, 1.06, .84), '#a9c6c0', s * .5, SW + .62, -.55, { e: .12 }).add(box(.03, .05, .9), '#b9bcb8', s * .5, SW + .5, -.55, { e: M_STEEL }).add(box(.19, 1.2, .05), '#c3c5bf', s * .43, SW + .6, -.06, { e: M_STEEL }); for (const z of [-.06, -1.0]) k.add(box(.07, 1.26, .07, .01), '#a4a8a3', s * .51, SW + .63, z, { e: M_STEEL }); }
+      k.add(box(.085, .2, .02), '#3f423f', .43, SW + .5, -.028).add(cyl(.024, .024, .02, 12), '#ffe6ae', .43, SW + .54, -.015, { rx: Math.PI / 2, e: .9 }).add(cyl(.024, .024, .02, 12), '#cfcabb', .43, SW + .46, -.015, { rx: Math.PI / 2 });
+      k.add(box(1.2, .1, 1.14, .02), g, 0, SW + 1.3, -.53, { e: M_PAINT }).add(box(.94, .02, .84), '#fff0cc', 0, SW + 1.235, -.55, { e: .5 }).add(box(1.14, .34, .07, .01), g2, 0, 1.62, .02); addSign(goalSign(true, 1.06, .29), k.M, 0, 1.62, .06); return; }
     k.add(box(1.0, 1.2, 1.1), '#cfc3a9', 0, .6, -1.0, { e: M_TILE }).add(box(.98, SW + .012, .5), '#a8a08d', 0, (SW + .012) / 2, -.25, { e: M_WALL }).add(box(1.1, .03, .8), g, 0, 1.12, -.28, { rx: .24, e: M_TIN }).add(box(1.04, .06, 1.1), '#b3ab98', 0, 1.22, -1.0, { e: M_WALL }); for (const s of [-1, 1]) k.add(cyl(.018, .018, 1.0, 6), '#9b978a', s * .5, .55, -.03); k.add(box(.54, .82, .006), '#ffdf9a', 0, SW + .42, -.447, { e: .55 }).add(box(.05, .86, .06), g2, .29, SW + .43, -.43, { e: M_PAINT }).add(box(.05, .86, .06), g2, -.29, SW + .43, -.43, { e: M_PAINT }); k.add(box(.76, .46, .035), '#2a4f38', 0, 1.36, -.02, { rx: -.62, e: M_WOOD }); paper(k, 'home', .72, .41, 0, 1.375, .0, { rx: -.62 }); for (const [x, s] of [[-.36, 1], [.38, 5]]) plant(k, x, SW, -.3, 1.3, s); for (const a of [-.05, .05]) k.add(ball(.032, 7), '#5a4a3e', .3 + a, SW + .03, -.12, { sz: 1.9, sy: .7 }); },
   // two green leaves that open outwards; x = 0 is the hinge
+  slide: k => k.add(box(.3, 1.1, .012), '#b9d2cc', 0, SW + .57, 0, { e: .1 }).add(box(.3, .05, .022), '#a4a8a3', 0, SW + 1.1, 0, { e: M_STEEL }).add(box(.3, .06, .022), '#a4a8a3', 0, SW + .05, 0, { e: M_STEEL }).add(box(.024, 1.1, .022), '#a4a8a3', .14, SW + .57, 0, { e: M_STEEL }).add(box(.024, 1.1, .022), '#a4a8a3', -.14, SW + .57, 0, { e: M_STEEL }),
   doors: (k, s) => k.add(box(.262, .8, .03), '#2f6f47', -s * .133, SW + .42, 0, { e: M_PAINT }).add(box(.18, .3, .012), '#e9d7a4', -s * .133, SW + .56, .014, { e: .25 }).add(ball(.018, 8), '#d9c79a', -s * .23, SW + .38, .03),
   scooter: streetScooter, player: streetPlayer, carShape: streetCar, sheet: paintPaper,
   // a concrete pole with too many cables, and on some corners the orange mirror
@@ -1670,7 +1680,7 @@ function buildStreet() {
       for (const d of [-1, 1]) if (y + d >= 0 && y + d < H && isRoad(x, y + d)) floor.add(box(.1, SW + .015, .985), c.kerb, X + dir * d * .46, SW / 2, Z, { e: .3 });
       if (t === '^') { k.add(box(1, .2, .66, rd), c.stepTop, X, SW + .1, Z); for (const s of [-1, 1]) k.add(box(1, .1, .17), c.step, X, SW + .05, Z + s * .41).add(box(1, .025, .05), c.line, X, SW + .205, Z + s * .3); }
       if (t === '#' || t === 'H') { k.add(box(.84, .24, .84, rd), c.bed, X, SW + .12, Z); bush(k, X, SW + .24, Z, 1.15, seed); }
-      if (t === 'G') { const zz = Z - .55; k.at(X, 0, zz); homeFront(k, L.goal === '捷運'); k.at(0, 0, 0); }
+      if (t === 'G') { const zz = Z - .55; k.at(X, 0, zz); homeFront(k, L.goal === '捷運' && (S.push.some(p => p.k === 'stroller') ? 'lift' : 'stairs')); k.at(0, 0, 0); }
       if (!inside && !far && !under && hash(x, y * 3) > .72 && (dir > 0 ? x >= W + 1 || x < -2 : x < -2 || x > W + 1)) scooterInto(k, X, SW, Z, hash(x, y) * 6);
       if (!inside && y + 1 < H && (isRoad(x, y + 1) || (y && isRoad(x, y - 1))) && ((x % 4) + 4) % 4 === 1 && LOOK.lamp) { const lx = X + (isRoad(x, y + 1) ? dir : -dir) * .34; LOOK.lamp(k, lx, SW, Z, isRoad(x, y + 1) ? dir : -dir); }
     }

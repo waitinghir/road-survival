@@ -375,7 +375,7 @@ function buildStreet() {
       for (const d of [-1, 1]) if (y + d >= 0 && y + d < H && isRoad(x, y + d)) floor.add(box(.1, SW + .015, .985), c.kerb, X + dir * d * .46, SW / 2, Z, { e: .3 });
       if (t === '^') { k.add(box(1, .2, .66, rd), c.stepTop, X, SW + .1, Z); for (const s of [-1, 1]) k.add(box(1, .1, .17), c.step, X, SW + .05, Z + s * .41).add(box(1, .025, .05), c.line, X, SW + .205, Z + s * .3); }
       if (t === '#' || t === 'H') { k.add(box(.84, .24, .84, rd), c.bed, X, SW + .12, Z); bush(k, X, SW + .24, Z, 1.15, seed); }
-      if (t === 'G') { const zz = Z - .55; k.at(X, 0, zz); homeFront(k, L.goal === '捷運'); k.at(0, 0, 0); }
+      if (t === 'G') { const zz = Z - .55; k.at(X, 0, zz); homeFront(k, L.goal === '捷運' && (S.push.some(p => p.k === 'stroller') ? 'lift' : 'stairs')); k.at(0, 0, 0); }
       if (!inside && !far && !under && hash(x, y * 3) > .72 && (dir > 0 ? x >= W + 1 || x < -2 : x < -2 || x > W + 1)) scooterInto(k, X, SW, Z, hash(x, y) * 6);
       if (!inside && y + 1 < H && (isRoad(x, y + 1) || (y && isRoad(x, y - 1))) && ((x % 4) + 4) % 4 === 1 && LOOK.lamp) { const lx = X + (isRoad(x, y + 1) ? dir : -dir) * .34; LOOK.lamp(k, lx, SW, Z, isRoad(x, y + 1) ? dir : -dir); }
     }

@@ -62,8 +62,10 @@ namespace RoadLife.App
         void Goal(Cell c)
         {
             var from = new[] { new Cell(1, 0), new Cell(-1, 0), new Cell(0, 1), new Cell(0, -1) }.First(d => ".rZ^".IndexOf(L.Tile(c + d)) >= 0);
-            Models.Mark(world, 6, On(c) + Vector3.up * .03f); bool metro = L.Data.goal == "捷運"; var home = Models.Make(world, metro ? "metro" : "home", false); home.localPosition = At(c.X - from.X * .5f, c.Y - from.Y * .5f); home.localRotation = Quaternion.Euler(0, Yaw(from.X, from.Y), 0);
-            var out_ = home.localRotation * Vector3.forward; doorSide = Mathf.Abs(out_.x) > .5f ? -Mathf.Sign(out_.x) : 0; welcome = new Homecoming(home, metro); GoalTop = home.localPosition + home.localRotation * new Vector3(0, 1.75f, -.1f);
+            Models.Mark(world, 6, On(c) + Vector3.up * .03f); bool metro = L.Data.goal == "捷運"; var home = Models.Make(world, metro ? L.HasStroller ? "lift" : "metro" : "home", false); home.localPosition = At(c.X - from.X * .5f, c.Y - from.Y * .5f); home.localRotation = Quaternion.Euler(0, Yaw(from.X, from.Y), 0);
+            // the cat of the street sleeps where an exit now stands: then it lies on the roof
+            if (metro && street.Cat && (street.Cat.localPosition - home.localPosition).magnitude < 1.6f) street.Cat.localPosition = home.localPosition + home.localRotation * new Vector3(.42f, Pavement + (L.HasStroller ? 1.35f : 1.285f), -.42f);
+            var out_ = home.localRotation * Vector3.forward; doorSide = Mathf.Abs(out_.x) > .5f ? -Mathf.Sign(out_.x) : 0; welcome = new Homecoming(home, metro, L.HasStroller); GoalTop = home.localPosition + home.localRotation * new Vector3(0, 1.75f, -.1f);
         }
 
         // ---- home: where everybody stands, so that you see the baby, yourself and grandma, and nobody stands in the road ----
