@@ -63,7 +63,7 @@ namespace RoadLife.App
         void LateUpdate()
         {
             if (you == null || !you.T.gameObject.activeSelf) return; float dt = Mathf.Min(Time.deltaTime, .05f), viewer = Duckling.Viewer; glad += dt; show -= dt; turn = Mathf.LerpAngle(turn, show > 0 ? 150 : Mathf.Sin(Time.time * .7f) * 24, 1 - Mathf.Exp(-dt * 7)); Duckling.Viewer = 180;
-            you.Pose(new Duckling.Act { At = Vector3.zero, Yaw = 180 + turn, Step = 1, Won = glad < 1.6f ? glad + .01f : 0, Hit = -1, Dt = dt }); Duckling.Viewer = viewer; Take(glass, back, new Vector3(0, 3.15f, -4.3f), new Vector3(0, .68f, 0));
+            you.Pose(new Duckling.Act { At = Vector3.zero, Yaw = 180 + turn, Step = 1, Won = glad < 1.6f ? glad + .01f : 0, Hit = -1, Dt = dt }); Duckling.Viewer = viewer; Take(glass, back, new Vector3(0, 3.75f, -4.95f), new Vector3(0, .86f, 0));
         }
     }
 }
