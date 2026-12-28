@@ -122,7 +122,7 @@ namespace RoadLife.App
             bool dive = Page != "play"; Open("play"); Begin(d); greeted = false; if (dive) { fly = 0; hurry = true; stop = StopOf(d); Sound.Dive(); } Frame(.44f, .83f);
             var pad = Ui.Panel(page, "pad", new Color(0, 0, 0, 0)); pad.rectTransform.Fill(); var swipe = pad.gameObject.AddComponent<SwipePad>(); swipe.Swiped = v => Act(Board.FromSwipe(v));
             swipe.Tapped = p => { Vector2 you = Cam.WorldToScreenPoint(Board.Wrap(Board.YouTop + Vector3.down * 1.1f)); if (!sheet && fly >= .94f && State.Status == Status.Play && !Board.Risk && (you - p).magnitude < Screen.width * .13f) { Board.Greet(); Sound.Hello(); } }; // tap the duck
-            goalBox = Ui.Tag(page, "goal", GoalName, Models.Goal, Color.white, true); youTag = Ui.Tag(page, "you", "你", Models.You, Ui.Ink); pushTag = Ui.Tag(page, "push", level.HasStroller ? Metro ? "推我去電梯" : "推我回家" : "推得動", Models.Push, Color.white); carTag = Ui.Tag(page, "car", "車來了！", Models.Red, Color.white); granTag = Ui.Tag(page, "gran", Metro ? "你來啦！" : "回來啦！", Models.Goal, Color.white); ruleTag = Ui.Tag(page, "rule", "嬰兒車過不去", Ui.Paper, Ui.Ink);
+            goalBox = Ui.Tag(page, "goal", GoalName, Models.Goal, Color.white, true); youTag = Ui.Tag(page, "you", "你", Models.You, Ui.Ink); pushTag = Ui.Tag(page, "push", level.HasStroller ? Metro ? "推我去電梯" : "推我回家" : "推得動", Models.Push, Color.white); carTag = Ui.Tag(page, "car", "車來了！", Models.Red, Color.white); granTag = Ui.Tag(page, "gran", "回來啦！", Models.Goal, Color.white); ruleTag = Ui.Tag(page, "rule", "嬰兒車過不去", Ui.Paper, Ui.Ink);
             flash = Ui.Panel(page, "flash", new Color(1, 1, 1, 0), 0, false); flash.rectTransform.Fill();
 
             var safe = Safe(); Ui.IconButton(safe, "menu", "menu", Ui.Paper, Menu).image.rectTransform.Pin(0, 1, 14, -8, 48, 48);
@@ -257,7 +257,16 @@ namespace RoadLife.App
             Board.FrameHome(Cam, .5f, .88f); var c = Sheet(true); Ui.Stars(c, st, 46); var row = c.Find("stars"); for (int i = 0; i < st; i++) { int k = i; var pop = row.GetChild(i).gameObject.AddComponent<Pop>(); pop.Wait = .3f + i * .26f; pop.Then = () => Sound.Star(k); } Ui.Label(c, $"平安到{(Metro ? "捷運站" : Def.goal)}！", 26, Ui.Ink, true, TextAnchor.MiddleCenter);
             string s = $"用了 {n} 步，最少可以 {Def.par} 步。" + (left <= 0 ? "最短走法！" : left <= 2 ? $"只差 {left} 步！" : "") + (old > n ? $"\n比上次少 {old - n} 步" : ""); Ui.Label(c, s, 16, Ui.Ink, false, TextAnchor.MiddleCenter);
             if (!string.IsNullOrEmpty(Def.fact)) { var f = Ui.Panel(c, "fact", Ui.Plain, 14, false).transform; Ui.Flow(f, true, 0, new RectOffset(14, 14, 11, 12)); Ui.Label(f, Def.fact, 14, Ui.Soft); }
-            if (at >= 0) Progress(c, at, -1); if (gift) Ui.Label(c, "送你 1 個提示！", 17, Ui.Ink, true, TextAnchor.MiddleCenter);
+            if (at >= 0) Progress(c, at, -1); if (gift) Ui.Button(c, "open-gift", "打開禮物", () => Present(n, st, at, next), true, 56); else Onward(c, n, st, at, next);
+        }
+        // every fifth level: a box you open yourself, with a hint in it that looks like the button it belongs to
+        void Present(int n, int st, int at, LevelData next)
+        {
+            var c = Sheet(true); int now = Save.Data.hints; Ui.Present(c, now, () => Sound.Unlock()); Ui.Label(c, $"得到 1 個提示！現在有 {now} 個", 22, Ui.Ink, true, TextAnchor.MiddleCenter);
+            Ui.Label(c, $"卡住的時候，按畫面下方的「提示」，\n會帶你走 {GuideSteps} 步。", 16, Ui.Ink, false, TextAnchor.MiddleCenter); Onward(c, n, st, at, next);
+        }
+        void Onward(Transform c, int n, int st, int at, LevelData next)
+        {
             if (next != null) Ui.Button(c, "next", (Library.At(next) >= 0 && Library.Hard(next) ? "挑戰關：" : Library.At(next) < at ? "回到跳過的：" : "下一關：") + next.name, () => Play(next), true, 56);
             else { Ui.Label(c, at >= 0 ? "整條路都走完了！還想更難，就去大師關。" : "大師關全部走完了，太厲害了！", 16, Ui.Ink, false, TextAnchor.MiddleCenter); Ui.Button(c, "more", "選關卡", List, true, 56); }
             var r = Ui.Row(c, "row", 8); Ui.Button(r, "again", "再走一次", Again); Text share = null;
