@@ -37,6 +37,10 @@ namespace RoadLife.App
             return up > 0 ? Move.Right : up < 0 ? Move.Left : right > 0 ? Move.Down : Move.Up;
         }
 
+        // show: it has just come out of the box, so there is paper in the air and you turn round once to show it
+        float spin = 9;
+        public void Dress(bool show = false) { you.Dress(Closet.Outfit); if (!show) return; spin = 0; foreach (float s in new[] { -.5f, .5f }) Burst(Bang.Paper, you.T.position + new Vector3(s, .6f, 0), 18); }
+
         public void Load(Level level, GameState s)
         {
             if (world && L.Data == level.Data) { seeds.Clear(); Snap(s); return; } // the same street again: it is still standing
@@ -242,7 +246,7 @@ namespace RoadLife.App
             bool risk = red(now.Player) || pram >= 0 && red(now.Pushables[pram].At) || now.Kids.Any(red); Risk = risk && still && play;
             var ahead = Rules.Delta(now.Facing); bool hold = now.Steps > 0 && pram >= 0 && now.Pushables[pram].At == now.Player + ahead;
             Vector3 at = Vector3.Lerp(On(was.Player), On(now.Player), k) + slip; if (bump < 1) { var d = Rules.Delta(bumpWay); at += (At(d.X, d.Y) - At(0, 0)) * (Mathf.Sin(bump * Mathf.PI) * .13f); } if (won > 0) at = Vector3.Lerp(at, meetYou, Mathf.SmoothStep(0, 1, won * 3));
-            float yawNow = won > 0 ? Duckling.Viewer : bored || now.Steps == 0 && still && rest > 0 && bump >= 1 && face == 180 ? 180 : face, look = still && play && !bored && now.Steps > 0 ? Traffic(at, you.Face, out _) : 0;
+            spin += dt; float yawNow = won > 0 ? Duckling.Viewer + (spin < 2.4f ? Mathf.SmoothStep(0, 360, spin / 2.4f) : 0) : bored || now.Steps == 0 && still && rest > 0 && bump >= 1 && face == 180 ? 180 : face, look = still && play && !bored && now.Steps > 0 ? Traffic(at, you.Face, out _) : 0;
             bool gentle = Gentle(now);
             you.Pose(new Duckling.Act { At = at, Yaw = yawNow, LookAt = look, Step = t, Won = won, Hit = hit, Dt = dt, Moved = was.Player != now.Player, Pushing = now.Pushed >= 0, Hold = hold, Risk = risk && still || hit >= 0 && gentle, Bored = bored });
             ring.gameObject.SetActive(won <= 0 && hit < 0); ring.localPosition = at + Vector3.up * .028f;

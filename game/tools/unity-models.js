@@ -39,6 +39,7 @@ const inPage = async () => {
     homeM = new THREE.Matrix4(); makeWelcome(); { const G = welcome.gran; G.g.position.set(0, 0, 0); tree('gran', G.g, new Map([[G.g, 'root'], [G.body, 'body'], [G.arms[0], 'arm0'], [G.arms[1], 'arm1']])); }
     for (const s of [-1, 1]) kit(s < 0 ? 'door0' : 'door1', k => LOOK.doors(k, s));
     kit('home', k => LOOK.home(k, false)); kit('metro', k => LOOK.home(k, 'stairs')); kit('lift', k => LOOK.home(k, 'lift')); kit('slide', k => LOOK.slide(k));
+    for (const n in WEAR) kit('wear-' + n, WEAR[n]);
     for (let i = 0; i < 8; i++) kit('scooter' + i, k => streetScooter(k, 0, 0, 0, i * .73 + .1, 0));
     ['taxi', 'sedan', 'truck', 'mini'].forEach(t => LOOK.car.body.forEach((c, i) => kit('car-' + t + i, k => streetCar(k, t, c))));
     for (const w of [2, 3]) for (const t of ['noodle', 'tools', 'moto']) [2.0, 2.76].forEach((h, i) => kit(`shop-${t}-${w}-${i}`, k => SHOPS[t](k, w, h, w * 3 + i * 5 + 4)));

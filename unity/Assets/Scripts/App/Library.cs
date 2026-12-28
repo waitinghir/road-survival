@@ -12,6 +12,7 @@ namespace RoadLife.App
     {
         public List<int> ids = new List<int>(), best = new List<int>(); // fewest steps per level
         public bool muted;
+        public List<string> wear = new List<string>(), seen = new List<string>(); // what the duckling has on, and which things you have looked at (see Closet)
         public int hints = 3; // how many times you can still be shown the way
         public bool all; // prototype only: every level is open
 

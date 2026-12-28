@@ -60,6 +60,17 @@ namespace RoadLife.App
                 Stop(null); yield break;
             }
 
+            // ROAD_WEAR=1: pictures of everything the duckling can wear
+            if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("ROAD_WEAR")))
+            {
+                at = "wearing"; A.Home(); yield return Tap("closet"); yield return Shot("closet-none"); yield return Tap("wear-crown"); yield return Shot("closet-locked"); yield return Tap("back"); foreach (var l in Library.Road.Take(20)) Save.Data.Record(l.id, l.par); A.Home(); yield return Shot("home-news"); yield return Tap("closet"); yield return Beat(1); yield return Shot("closet-half"); yield return Tap("back"); Save.Data.all = true;
+                foreach (var (a, b) in new[] { ("straw", "satchel"), ("flowers", "scarf"), ("crown", "cape"), ("parasol", "satchel"), ("helmet", "cape") })
+                {
+                    A.Home(); yield return Tap("closet"); foreach (var id in new[] { a, b }) if (!Save.Data.wear.Contains(id)) yield return Tap("wear-" + id); yield return Beat(.8f); yield return Shot("closet-" + a); yield return Beat(2.4f); yield return Shot("closet-" + a + "-front"); yield return Tap("back"); A.Play(Library.Road[7]); while (!A.Landed) yield return null; yield return Tap("go"); yield return Beat(.6f); yield return Shot("play-" + a); yield return Swipe(Vector2.up); yield return Beat(.08f); yield return Shot("walk-" + a, 0); yield return Beat(.6f); yield return Shot("away-" + a);
+                }
+                Stop(null); yield break;
+            }
+
             // ROAD_LOOK=212,303: only pictures of these levels, for working on the look
             var look = Environment.GetEnvironmentVariable("ROAD_LOOK"); if (!string.IsNullOrEmpty(look))
             {
@@ -78,7 +89,7 @@ namespace RoadLife.App
             for (int i = Mathf.Max(0, start - 1); i < Library.Road.Length; i++)
             {
                 var d = Library.Road[i]; at = $"road {i + 1}, {d.id} {d.name}"; Must(A.Def == d, "the road should go on here"); yield return Beat(.3f); yield return Shot("card-" + d.id); yield return Tap("go"); yield return Beat(.4f); yield return Shot("road-" + d.id);
-                if (i == 3) yield return Hints(); if (d.id == 25) yield return Hopeless(); int had = Save.Data.hints; yield return Solve(true); Must(Save.Data.Best(d.id) == d.par && Library.Walked == i + 1, "record not kept"); Must(Save.Data.hints == had + (i % 5 == 4 ? 1 : 0), "every fifth level brings a hint"); if (i % 5 == 4 || i == 1) yield return Shot($"done-{d.id}"); if (i % 5 == 4) { yield return Tap("open-gift"); yield return Beat(2.2f); yield return Shot($"gift-{d.id}"); }
+                if (i == 3) yield return Hints(); if (d.id == 25) yield return Hopeless(); int had = Save.Data.hints; yield return Solve(true); Must(Save.Data.Best(d.id) == d.par && Library.Walked == i + 1, "record not kept"); Must(Save.Data.hints == had + (i % 5 == 4 ? 1 : 0), "every fifth level brings a hint"); if (i % 5 == 4 || i == 1) yield return Shot($"done-{d.id}"); if (i % 5 == 4) { yield return Tap("open-gift"); yield return Beat(2.2f); yield return Shot($"gift-{d.id}"); Must(Closet.Worn(Closet.From(d)) && Closet.All.Count(Closet.Owned) == i / 5 + 1, "the gift should be on the duckling"); }
                 if (i == 1)
                 {
                     yield return Tap("home"); Must(A.Stop == 2, "the front page should show level 3"); yield return Shot("home-road"); yield return Tap("levels"); yield return Shot("levels-road"); yield return Tap("level-5"); Must(A.Page == "home" && A.Stop == 4, "level 5 should be closed"); yield return Shot("home-closed"); yield return Tap("play"); yield return Tap("play"); while (!A.Landed) yield return null;
@@ -90,6 +101,7 @@ namespace RoadLife.App
             Time.timeScale = 1;
 
             at = "sharing"; yield return Tap("share"); Must(GUIUtility.systemCopyBuffer.Contains(A.Def.name), "nothing to share"); yield return Tap("home"); yield return Shot("home-end"); yield return Tap("masters"); yield return Shot("levels-end"); yield return Tap("back");
+            at = "the wardrobe"; yield return Tap("closet"); yield return Beat(1); yield return Shot("closet"); foreach (var w in Closet.All) { bool on = Closet.Worn(w); yield return Tap("wear-" + w.Id); Must(Closet.Worn(w) != on, w.Name + " should change"); if (on) yield return Tap("wear-" + w.Id); Must(Closet.Outfit.Count(o => o.Head) <= 1 && Closet.Outfit.Count(o => !o.Head) <= 1, "one on the head, one on the body"); } yield return Tap("back"); Must(!Closet.News, "everything has been seen");
             at = "saving"; int kept = Save.Data.hints; Save.Load(); Must(Library.Next == null && Save.Data.hints == kept, "progress lost after a restart");
             at = "settings"; yield return Tap("settings"); yield return Tap("hints"); Must(Save.Data.hints == 10, "ten hints"); yield return Shot("settings"); yield return Tap("back");
             at = "the map"; Must(A.Page == "home", "back on the island"); yield return Beat(.3f); foreach (int i in new[] { 12, 3, 19 }) { var e = new PointerEventData(EventSystem.current) { position = Vector2.Scale(A.StopOnScreen(i), new Vector2(rt.width, rt.height)) }; var top = Under(e); Must(top && top.GetComponent<TapPad>(), $"stop {i} is covered"); ExecuteEvents.Execute(top, e, ExecuteEvents.pointerClickHandler); yield return Beat(.3f); Must(A.Stop == i, $"tapped stop {i}, got {A.Stop}"); yield return Shot("map-" + i); }
@@ -99,7 +111,7 @@ namespace RoadLife.App
             Time.timeScale = 1; at = "all solved"; yield return Shot("won-last"); yield return Tap("home"); yield return Tap("levels"); yield return Shot("levels-all");
 
             // other phones: nothing may sit under a button
-            foreach (var (w, h, name) in new[] { (750, 1334, "small"), (1536, 2048, "tablet") }) { at = name; Size(w, h); App.TestSafeArea = new Rect(0, 0, 1, .97f); A.Home(); yield return Beat(.3f); yield return Shot("home-" + name); A.Play(Library.Road[29]); while (!A.Landed) yield return null; yield return Shot("card-" + name); yield return Tap("go"); yield return Beat(.6f); yield return Shot("play-" + name); Covered(); A.List(); yield return Beat(.2f); yield return Shot("levels-" + name); }
+            foreach (var (w, h, name) in new[] { (750, 1334, "small"), (1536, 2048, "tablet") }) { at = name; Size(w, h); App.TestSafeArea = new Rect(0, 0, 1, .97f); A.Home(); yield return Beat(.3f); yield return Shot("home-" + name); A.Play(Library.Road[29]); while (!A.Landed) yield return null; yield return Shot("card-" + name); yield return Tap("go"); yield return Beat(.6f); yield return Shot("play-" + name); Covered(); A.List(); yield return Beat(.2f); yield return Shot("levels-" + name); A.Wardrobe(); yield return Beat(.4f); yield return Shot("closet-" + name); }
             Stop(null);
         }
 

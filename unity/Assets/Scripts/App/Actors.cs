@@ -11,6 +11,14 @@ namespace RoadLife.App
         public float Face, Scare = 9, Glad; readonly MeshFilter lips; readonly Mesh dot; float look, lean, reach, fear;
         public Duckling(Transform world, bool kid, int no) { this.kid = kid; this.no = no; T = Models.Make(world, kid ? "kid" : "you", true, p); p["happy"].gameObject.SetActive(false); lips = p["mouth"].GetComponent<MeshFilter>(); dot = lips.sharedMesh; T.localScale = Vector3.one * (kid ? 1.08f : 1.12f); }
 
+        // hats turn with the head, the rest hangs on the body
+        readonly List<Transform> clothes = new List<Transform>(); Transform cape;
+        public void Dress(IEnumerable<Closet.Wear> outfit)
+        {
+            foreach (var c in clothes) if (c) Object.Destroy(c.gameObject); clothes.Clear(); cape = null;
+            foreach (var w in outfit) { var t = Models.Make(p[w.Head ? "head" : "body"], w.Model); if (w.Id == "cape") { t.localPosition = new Vector3(0, .47f, 0); cape = t; } clothes.Add(t); }
+        }
+
         public struct Act { public Vector3 At; public float Yaw, LookAt, Step, Won, Hit, Dt; public bool Moved, Pushing, Hold, Risk, Bored, HoldsRope; }
         static float Ease(float dt, float speed) => 1 - Mathf.Exp(-dt * speed);
         static Quaternion Turn(float x, float y, float z) => Quaternion.Euler(x * Mathf.Rad2Deg, y * Mathf.Rad2Deg, z * Mathf.Rad2Deg);
@@ -32,6 +40,7 @@ namespace RoadLife.App
             p["body"].localRotation = Turn(lean, 0, -roll); p["body"].localScale = new Vector3(1 / Mathf.Sqrt(squash), squash, 1 / Mathf.Sqrt(squash));
             float toYou = Mathf.SmoothStep(0, 1, (Mathf.Cos((Face + look - Viewer) * Mathf.Deg2Rad) + .5f) / 1.3f); p["head"].localRotation = Quaternion.Euler(0, look, 0) * Turn(-.38f * toYou - lean * .55f, 0, 0);
 
+            if (cape) cape.localRotation = Turn(.05f + .03f * Mathf.Sin(now * 2.3f) + (going ? Mathf.Sin(k * Mathf.PI) * .42f : 0) + (won ? .12f + Mathf.Sin(now * 9) * .1f : 0), 0, Mathf.Sin(now * 1.7f) * .02f);
             float stride = going ? Mathf.Sin(k * Mathf.PI * (a.Pushing || kid ? 4 : 2)) * .8f : 0; p["leg0"].localRotation = Turn(stride - lean, 0, 0); p["leg1"].localRotation = Turn(-stride - lean, 0, 0);
             for (int i = 0; i < 2; i++)
             {

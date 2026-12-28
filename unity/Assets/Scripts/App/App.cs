@@ -55,7 +55,7 @@ namespace RoadLife.App
         void Open(string name)
         {
             Page = name; title = false; cityTag = null; foreach (Transform t in root) Destroy(t.gameObject);
-            sheet = null; steps = null; lamp = null; lightBox = null; undo = null; goalBox = null; bubble = null; ruleTag = null; StopGuide(); shout = null; flash = null;
+            Mirror.Close(); sheet = null; steps = null; lamp = null; lightBox = null; undo = null; goalBox = null; bubble = null; ruleTag = null; StopGuide(); shout = null; flash = null;
             page = Ui.Rect(root, name).Fill();
         }
         static Rect SafeArea => TestSafeArea ?? new Rect(Screen.safeArea.x / Screen.width, Screen.safeArea.y / Screen.height, Screen.safeArea.width / Screen.width, Screen.safeArea.height / Screen.height);
@@ -80,7 +80,7 @@ namespace RoadLife.App
         }
         readonly List<GameObject> hid = new List<GameObject>();
         void Close() { if (sheet) Destroy(sheet.gameObject); sheet = null; foreach (var g in hid) if (g) g.SetActive(true); hid.Clear(); }
-        void Begin(LevelData d) { Def = d; level = new Level(d); solver = null; State = Rules.Begin(level); past.Clear(); ended = false; endTime = 0; Board.Load(level, State); }
+        void Begin(LevelData d) { Def = d; level = new Level(d); solver = null; State = Rules.Begin(level); past.Clear(); ended = false; endTime = 0; Board.Load(level, State); Board.Dress(); }
         void Frame(float bottom, float top, bool glide = false) { frame = new Vector2(bottom, top); aspect = Cam.aspect; Board.Frame(Cam, bottom, !glide); }
 
         // ---- home: the island. The road goes round it: 20 stops, so level 21 is the second time at the first stop ----
@@ -99,13 +99,13 @@ namespace RoadLife.App
             Ui.Label(c, !open ? "先走完前面的關卡，才會走到這裡。" : best > 0 ? $"你的紀錄 {best} 步，最少 {pick.par} 步。" : first ? "你走一步，車子才走一步。慢慢想，不用急。" : Promise(at), 16, Ui.Soft, false, TextAnchor.MiddleCenter);
             if (Library.Next == null && pick == Library.Now) Ui.Button(c, "masters", "整條路走完了！去大師關", List, true, 58); else
             Ui.Button(c, "play", !open ? $"回到第 {Library.At(Library.Now) + 1} 關" : best > 0 ? "再走一次" : first ? "出發" : $"走第 {at + 1} 關", () => Play(pick), true, 58);
-            var more = Ui.Row(c, "more", 10); Ui.Button(more, "levels", "選關卡", List); Ui.Button(more, "settings", "設定", Settings);
+            var more = Ui.Row(c, "more", 10); Ui.Button(more, "levels", "選關卡", List); var dress = Ui.Button(more, "closet", "換裝", Wardrobe); if (Closet.News) Ui.Dot(dress.transform); Ui.Button(more, "settings", "設定", Settings);
         }
         static void Progress(Transform c, int at, int on) { int from = at / Library.Five * Library.Five; Ui.Five(c, from, on, i => Library.Solved(Library.Road[i]), Library.Hard(Library.Road[from + Library.Five - 1])); }
         // what waits at the end of these five
         static string Promise(int at)
         {
-            int left = Library.Five - 1 - at % Library.Five; bool hard = Library.Hard(Library.Road[at + left]); if (left == 0) return hard ? "挑戰關：比較難，過關送 1 個提示。" : "過了這一關，送你 1 個提示。";
+            int left = Library.Five - 1 - at % Library.Five; bool hard = Library.Hard(Library.Road[at + left]); if (left == 0) return hard ? "挑戰關：比較難，過關有新造型和提示。" : "過了這一關，送你新造型和提示。";
             return hard ? $"再走 {left} 關，就到挑戰關。" : $"再走 {left} 關，就到有禮物的那一關。";
         }
         // the stop closest to the finger
@@ -262,8 +262,9 @@ namespace RoadLife.App
         // every fifth level: a box you open yourself, with a hint in it that looks like the button it belongs to
         void Present(int n, int st, int at, LevelData next)
         {
-            var c = Sheet(true); int now = Save.Data.hints; Ui.Present(c, now, () => Sound.Unlock()); Ui.Label(c, $"得到 1 個提示！現在有 {now} 個", 22, Ui.Ink, true, TextAnchor.MiddleCenter);
-            Ui.Label(c, $"卡住的時候，按畫面下方的「提示」，\n會帶你走 {GuideSteps} 步。", 16, Ui.Ink, false, TextAnchor.MiddleCenter); Onward(c, n, st, at, next);
+            var c = Sheet(true); int now = Save.Data.hints; var w = Closet.From(Def); Closet.Put(w); Closet.See(w); Save.Write();
+            Ui.Present(c, now, Mirror.Picture(w, Ui.Coins), () => { Sound.Unlock(); Board.Dress(true); }); Ui.Label(c, $"新造型：{w.Name}！", 24, Ui.Ink, true, TextAnchor.MiddleCenter);
+            Ui.Label(c, $"已經幫你穿上了，首頁的「換裝」可以換。\n再送 1 個提示：卡住時按它，會帶你走 {GuideSteps} 步。", 15, Ui.Ink, false, TextAnchor.MiddleCenter); Onward(c, n, st, at, next);
         }
         void Onward(Transform c, int n, int st, int at, LevelData next)
         {
@@ -303,7 +304,7 @@ namespace RoadLife.App
                 }
             }
             Ui.Label(c, $"走完 {Library.Walked} 關，共 {Library.Road.Length} 關", 15, Ui.Soft);
-            head($"第 1～{Library.Lessons} 關　學會走路", "每 5 關送 1 個提示"); rows(Library.Road.Take(Library.Lessons).ToArray(), true, 0);
+            head($"第 1～{Library.Lessons} 關　學會走路", "每 5 關有 1 份禮物：小鴨的新造型和提示"); rows(Library.Road.Take(Library.Lessons).ToArray(), true, 0);
             head($"第 {Library.Lessons + 1}～{Library.Road.Length} 關　真正上路", "每 5 關有 1 個比較難的挑戰關"); rows(Library.Road.Skip(Library.Lessons).ToArray(), true, Library.Lessons);
             head("大師關", Library.MastersOpen ? "非常難，想挑戰再來，不影響前面的路" : $"非常難。走完前 {Library.Lessons} 關就會打開"); rows(Library.Masters, false, 0);
             // open where you are: that stop, or the hardest ones when the road is done
@@ -317,6 +318,35 @@ namespace RoadLife.App
             var c = Sheet(); Ui.Label(c, "提示用完了", 24, Ui.Ink, true); Ui.Label(c, $"1 個提示會帶你走 {GuideSteps} 步。每走 5 關送 1 個，現在就想要的話：", 16, Ui.Ink);
             foreach (int k in new[] { 5, 20 }) { var b = Ui.Button(c, "buy-" + k, null, () => { Save.Data.hints += k; Save.Write(); Sound.Unlock(); Close(); Hud(); Say($"多了 {k} 個提示", 2); }, false, 60); var r = Ui.Row(b.transform, "row", 8, 16).Fill(); Ui.Label(r, $"{k} 個提示", 18, Ui.Ink, true).rectTransform.Size(-1, -1); Ui.Label(r, "價格未定", 15, Ui.Soft, false, TextAnchor.MiddleRight).rectTransform.Size(100, 28); }
             Ui.Label(c, "測試版：不會真的收費。", 14, Ui.Soft, false, TextAnchor.MiddleCenter); Ui.Button(c, "back", "先不用，我自己想", Close, true, 56);
+        }
+
+        // the mirror, and everything there is to wear; what you don't have yet says where it waits
+        public void Wardrobe()
+        {
+            Open("closet"); Ui.Panel(page, "paper", Ui.Paper).rectTransform.Fill(); var safe = Safe(); Ui.IconButton(safe, "back", "left", Ui.Plain, Home).image.rectTransform.Pin(0, 1, 14, -8, 48, 48);
+            var t = Ui.Label(safe, "換裝", 20, Ui.Ink, true, TextAnchor.MiddleCenter).rectTransform; t.anchorMin = new Vector2(0, 1); t.anchorMax = Vector2.one; t.offsetMin = new Vector2(70, -56); t.offsetMax = new Vector2(-70, -8);
+            var glass = Ui.Rect(Ui.Rect(safe, "hold").Fill(0, 304, 0, 58), "mirror").gameObject.AddComponent<RawImage>(); glass.raycastTarget = false; glass.texture = Mirror.Open(Ui.Paper); var fit = glass.gameObject.AddComponent<AspectRatioFitter>(); fit.aspectRatio = 1; fit.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
+            var area = Ui.Rect(safe, "area"); area.anchorMin = Vector2.zero; area.anchorMax = new Vector2(1, 0); area.pivot = new Vector2(.5f, 0); area.offsetMin = new Vector2(18, 12); area.offsetMax = new Vector2(-18, 304);
+            var col = Ui.Col(area, "col", 10).Fill(); var note = Ui.Label(col, Closet.All.Any(Closet.Owned) ? "點一下穿上，再點一下脫掉" : $"走完第 {Library.Five} 關，就會拿到第一件", 15, Ui.Soft, false, TextAnchor.MiddleCenter); note.rectTransform.Size(-1, 24); var rows = Ui.Col(col, "rows", 8);
+            void fill()
+            {
+                foreach (Transform o in rows) Destroy(o.gameObject);
+                for (int i = 0; i < Closet.All.Length; i += 4)
+                {
+                    var r = Ui.Row(rows, "row", 8); foreach (var w in Closet.All.Skip(i).Take(4))
+                    {
+                        bool own = Closet.Owned(w), on = Closet.Worn(w); var back = on ? Ui.Main : own ? Color.white : Ui.Plain; var b = Ui.Button(r, "wear-" + w.Id, null, () =>
+                        {
+                            if (!own) { note.text = $"走完第 {Closet.Level(w)} 關，就會拿到{w.Name}"; return; }
+                            if (on) Closet.Take(w); else { Closet.Put(w); Sound.Unlock(); } Save.Write(); Mirror.Dress(!on, !w.Head); note.text = "點一下穿上，再點一下脫掉"; fill();
+                        }, on, 118); b.GetComponent<LayoutElement>().preferredWidth = 0; b.image.color = back;
+                        var pic = Ui.Rect(b.transform, "picture").gameObject.AddComponent<RawImage>(); pic.raycastTarget = false; pic.texture = Mirror.Picture(w, back); pic.color = new Color(1, 1, 1, own ? 1 : .38f); pic.rectTransform.Pin(.5f, 1, 0, -6, 74, 74);
+                        var name = Ui.Label(b.transform, own ? w.Name : $"第 {Closet.Level(w)} 關", 14, own ? Ui.Ink : Ui.Soft, true, TextAnchor.MiddleCenter).rectTransform; name.anchorMin = Vector2.zero; name.anchorMax = new Vector2(1, 0); name.offsetMin = new Vector2(2, 8); name.offsetMax = new Vector2(-2, 32);
+                        if (!own) Ui.Pic(b.transform, "lock", Ui.Soft, 16).rectTransform.Pin(1, 1, -7, -7, 16, 16); else if (!Save.Data.seen.Contains(w.Id)) Ui.Dot(b.transform);
+                    }
+                }
+            }
+            fill(); foreach (var w in Closet.All) if (Closet.Owned(w)) Closet.See(w); Save.Write();
         }
 
         public void Settings()
@@ -377,13 +407,13 @@ namespace RoadLife.App
             Listen(); KeepUp(); var screen = ((RectTransform)canvas.transform).rect.size; float bob = Mathf.Sin(Time.time * 3) * 3;
             if (!title && fly < 1) fly = Mathf.Min(1, fly + Mathf.Min(Time.deltaTime, .05f) / 2.9f * (hurry ? 1.8f : 1)); if (!title && !greeted && fly >= 1 && Landed && State.Steps == 0 && !sheet) { greeted = true; Board.Greet(); } float a = title ? 0 : fly; isle.Cloud(a);
             if (!title && Mathf.Abs(Cam.aspect - aspect) > .001f && Board.L != null) Frame(frame.x, frame.y); // the window changed shape
-            if (first > 0) { isle.Cloud(first > 3 ? .4f : a); Cam.cullingMask = ~(1 << Isle.Layer); Board.MoveCamera(Cam); if (--first == 0) Destroy(cover.gameObject); return; }
+            if (first > 0) { isle.Cloud(first > 3 ? .4f : a); Cam.cullingMask = ~(1 << Isle.Layer | 1 << Mirror.Layer); Board.MoveCamera(Cam); if (--first == 0) Destroy(cover.gameObject); return; }
             if (Isle.Above(a))
             {
                 Cam.cullingMask = 1 << Isle.Layer | 1 << 1 | 1 << 5; isle.Pose(Cam, a, stop, card ? Mathf.Clamp(card.rect.height / screen.y, .1f, .6f) : .3f, i => { int k = (shown == null ? 0 : Lap(shown)) * Isle.Count + i; return k < Library.Road.Length && Library.Solved(Library.Road[k]); });
                 if (cityTag) { var v = isle.OnScreen(Cam, stop); cityTag.gameObject.SetActive(card && card.rect.height > 1); float half = cityTag.rectTransform.sizeDelta.x / 2 + 8; cityTag.rectTransform.anchoredPosition = new Vector2(Mathf.Clamp(v.x * screen.x, half, screen.x - half), v.y * screen.y + 20 + bob); }
             }
-            else { Cam.cullingMask = ~(1 << Isle.Layer); Board.MoveCamera(Cam, Isle.Fall(a), Isle.Grow(a)); }
+            else { Cam.cullingMask = ~(1 << Isle.Layer | 1 << Mirror.Layer); Board.MoveCamera(Cam, Isle.Fall(a), Isle.Grow(a)); }
             if (!goalBox) return;
             bool play = !sheet && State.Status == Status.Play && a > .9f, fresh = play && State.Steps < 2 && !Board.Risk;
             var g = Follow(goalBox, play, Board.GoalTop, 10 + bob); var y = Follow(youTag, fresh && !bubble, Board.YouTop, 10 + bob); Follow(carTag, play && Board.Risk && !bubble, Board.YouTop, 10); Rule(play); if (lamp) Follow(lightBox, play, Board.LampTop, 4); if (bubble) Follow(bubble, !sheet, Board.YouTop, 10);
