@@ -46,6 +46,26 @@ namespace RoadLife.App
                 Stop(null); yield break;
             }
 
+            // ROAD_DIARY=<address> with ROAD_DIARY_TEST=1: what a stranger's first minutes write down, and that no means no
+            if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("ROAD_DIARY_TEST")))
+            {
+                at = "diary"; A.Home(); yield return Shot("diary"); Must(Diary.Ask && Diary.Waiting == 0, "asked first, nothing written"); yield return Tap("diary-no"); A.Play(Library.Road[0]); yield return Tap("go"); yield return Solve(true); Must(Diary.Waiting == 0 && !Diary.On, "no means no");
+                yield return Tap("home"); Must(!Diary.Ask, "asked only once"); yield return Shot("home"); yield return Tap("settings"); yield return Shot("settings"); yield return Tap("diary"); Must(Diary.On, "yes after all"); yield return Tap("back");
+                for (int i = 1; i < 5; i++) { A.Play(Library.Road[i]); yield return Tap("go"); if (i == 2) { yield return Tap("wait"); yield return Tap("undo"); yield return Tap("hint"); yield return Thought(); yield return Tap("menu"); yield return Tap("again"); } if (i == 3) { yield return GetHit(); yield return Tap("again"); } yield return Solve(true); }
+                yield return Tap("open-gift"); yield return Beat(1.2f); yield return Tap("unwrap"); yield return Beat(5.5f); yield return Tap("next"); yield return Tap("go"); yield return Tap("menu"); yield return Tap("home"); for (float t = 0; t < 25 && Diary.Waiting > 0; t += Time.deltaTime) yield return null; Debug.Log("DIARY_WAITING " + Diary.Waiting); Stop(null); yield break;
+            }
+
+            // ROAD_FILM=1: every frame of a short film for showing the game to strangers, and a list of what sounds when; game/tools/film.py cuts it
+            if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("ROAD_FILM")))
+            {
+                at = "film"; Size(1080, 1920); App.TestSafeArea = new Rect(0, .02f, 1, .95f); Save.Data.all = true; for (int i = 0; i < 24; i++) Save.Data.Record(Library.Road[i].id, Library.Road[i].par); Save.Data.wear.Clear(); UnityEngine.Random.InitState(5); Time.captureDeltaTime = 1 / 30f; Sound.Heard = Hear; StartCoroutine(Film()); LevelData level(int id) => Library.Road.First(l => l.id == id);
+                A.Play(level(202)); while (!A.Landed) yield return null; yield return Tap("go"); yield return Beat(.7f); Roll("hit"); Caption("過馬路\n比你想的難", 54); yield return Beat(.7f); yield return GetHit(); rolling = false;
+                A.Play(level(24)); while (!A.Landed) yield return null; yield return Tap("go"); yield return Beat(.7f); Roll("walk"); Caption("你走一步\n車才走一步", 54); yield return Solve(true); rolling = false;
+                Save.Data.wear.Add("straw"); A.Play(level(213)); while (!A.Landed) yield return null; yield return Tap("go"); yield return Beat(.7f); Roll("kids"); Caption("牽好小朋友\n一起回家", 54); yield return Solve(true); rolling = false;
+                Save.Data.wear.Clear(); A.Rehearsed = 3; A.Settings(); yield return Tap("rehearse"); Roll("gift"); Caption(null, 0); yield return Beat(1.5f); yield return Tap("unwrap"); yield return Beat(5.2f); rolling = false;
+                Save.Data.wear.Add("crown"); A.Home(); yield return Beat(.4f); foreach (var i in FindObjectsByType<Image>(FindObjectsSortMode.None)) if (i.name == "card" || i.name == "city") i.gameObject.SetActive(false); Roll("end"); Caption("找人試玩中！", 58); caption.anchorMin = caption.anchorMax = new Vector2(.5f, .27f); yield return Beat(3.2f); rolling = false; Stop(null); yield break;
+            }
+
             // ROAD_ICON=1: the app icon, the duck close up on a plain colour; pick one of the pictures and copy it to Assets/Icon.png
             if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("ROAD_ICON")))
             {
@@ -99,7 +119,7 @@ namespace RoadLife.App
                 Stop(null); yield break;
             }
 
-            at = "first start"; Must(A.Page == "home", "no home page"); Debug.Log("FONTS " + string.Join(", ", Font.GetOSInstalledFontNames().Where(f => f.Contains("TC") || f.Contains("PingFang") || f.Contains("Hei")))); yield return Shot("home-first"); yield return Tap("play"); while (!A.Landed) yield return null;
+            at = "first start"; Must(A.Page == "home", "no home page"); Debug.Log("FONTS " + string.Join(", ", Font.GetOSInstalledFontNames().Where(f => f.Contains("TC") || f.Contains("PingFang") || f.Contains("Hei")))); yield return Shot("home-first"); if (Diary.Ask) { yield return Shot("diary"); Must(Diary.Waiting == 0, "nothing is written down before you say yes"); yield return Tap("diary-yes"); Must(Diary.On, "said yes"); yield return Shot("home-asked"); } yield return Tap("play"); while (!A.Landed) yield return null;
             // the road, one level after the other, the way a new player gets there
             // ROAD_FROM=31: start at that level instead of the first
             int.TryParse(Environment.GetEnvironmentVariable("ROAD_FROM"), out int start); if (start > 1) { foreach (var l in Library.Road.Take(start - 1)) Save.Data.Record(l.id, l.par); A.Play(Library.Road[start - 1]); while (!A.Landed) yield return null; Time.timeScale = 3; }
@@ -157,6 +177,19 @@ namespace RoadLife.App
         {
             var urp = UnityEngine.Rendering.Universal.UniversalRenderPipeline.asset; float scale = urp.renderScale; urp.renderScale = .73f; yield return null; yield return null; urp.renderScale = scale;
             var g = Mirror.Glass; var was = RenderTexture.active; RenderTexture.active = g; var t = new Texture2D(g.width, g.height, TextureFormat.RGB24, false); t.ReadPixels(new Rect(0, 0, g.width, g.height), 0, 0); RenderTexture.active = was; File.WriteAllBytes(Path.Combine(dir, $"{shots++:00}-{name}.jpg"), t.EncodeToJPG(95)); Destroy(t);
+        }
+        bool rolling; int frame; RectTransform caption; readonly List<string> heard = new List<string>();
+        void Roll(string name) { heard.Add($"{frame}|cut|{name}"); rolling = true; }
+        void Caption(string s, int size) { if (caption) Destroy(caption.gameObject); if (s == null) return; caption = Ui.Shout(FindFirstObjectByType<Canvas>().transform, s, Models.Hex("1f6158"), size); caption.anchorMin = caption.anchorMax = new Vector2(.5f, .76f); }
+        void Hear(string name, AudioClip c, float vol, float pan, float wait) { if (!rolling) return; heard.Add(FormattableString.Invariant($"{frame}|{name}|{vol}|{pan}|{wait}")); string f = Path.Combine(dir, name + ".raw"); if (File.Exists(f)) return; var d = new float[c.samples * 2]; c.GetData(d, 0); var b = new byte[d.Length * 4]; Buffer.BlockCopy(d, 0, b, 0, b.Length); File.WriteAllBytes(f, b); }
+        IEnumerator Film()
+        {
+            var t = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
+            while (true)
+            {
+                yield return null; if (!rolling) continue; if (caption && A.Page == "play" && A.State.Status != Status.Play) Caption(null, 0); A.Cam.Render(); var was = RenderTexture.active; RenderTexture.active = rt; t.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0); RenderTexture.active = was;
+                File.WriteAllBytes(Path.Combine(dir, $"f{frame++:00000}.jpg"), t.EncodeToJPG(93)); File.WriteAllLines(Path.Combine(dir, "film.txt"), heard); shots++;
+            }
         }
         IEnumerator Beat(float secs) { for (float t = 0; t < secs; t += Time.deltaTime) yield return null; yield return null; yield return null; }
 

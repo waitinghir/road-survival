@@ -11,3 +11,6 @@ unity/*.csproj
 unity/*.sln*
 unity/Tests~/bin/
 unity/Tests~/obj/
+
+# 短影片檔案太大，不放進 git；用 game/tools/film.py 重做
+promo/*.mp4

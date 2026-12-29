@@ -6,3 +6,5 @@ extern "C" void RoadBuzz(int kind)
     UIImpactFeedbackStyle s = kind == 0 ? UIImpactFeedbackStyleLight : kind == 1 ? UIImpactFeedbackStyleMedium : UIImpactFeedbackStyleHeavy;
     [[[UIImpactFeedbackGenerator alloc] initWithStyle:s] impactOccurred];
 }
+// the build number, for the diary
+extern "C" int RoadBuild() { return [[[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleVersion"] intValue]; }

@@ -33,7 +33,7 @@ namespace RoadLife.App
 
         void Awake()
         {
-            I = this; Application.targetFrameRate = 60; QualitySettings.vSyncCount = 0; Save.Load(); Library.Load();
+            I = this; Application.targetFrameRate = 60; QualitySettings.vSyncCount = 0; Save.Load(); Library.Load(); Diary.Begin();
             Board = new GameObject("Board").AddComponent<Board>(); Sound = gameObject.AddComponent<Sound>();
             var c = new GameObject("Canvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster)); c.layer = 5;
             canvas = c.GetComponent<Canvas>(); canvas.sortingOrder = 10;
@@ -87,7 +87,8 @@ namespace RoadLife.App
         static int StopOf(LevelData d) { int i = Library.At(d); return (i >= 0 ? i : d.id * 7) % Isle.Count; }
         static int Lap(LevelData d) => Mathf.Max(0, Library.At(d)) / Isle.Count;
         LevelData shown;
-        public void Home() { Save.Write(); Home(Library.Now); }
+        public void Home() { Leaving(); Save.Write(); Home(Library.Now); if (Diary.Ask) MayWe(); }
+        void Leaving() { if (Page == "play" && State != null && State.Status != Status.Win) Diary.Put("quit", Def, State.Steps); }
         void Home(LevelData pick)
         {
             var d = Save.Data; Open("home"); title = true; shown = pick; stop = StopOf(pick); int at = Library.At(pick), best = d.Best(pick.id); bool first = Library.Walked == 0 && at == 0, open = Library.Open(pick);
@@ -119,7 +120,7 @@ namespace RoadLife.App
         public void Play(LevelData d)
         {
             if (!Library.Open(d)) { Home(Library.Now); return; }
-            bool dive = Page != "play"; Open("play"); Begin(d); greeted = false; if (dive) { fly = 0; hurry = true; stop = StopOf(d); Sound.Dive(); } Frame(.44f, .83f);
+            Leaving(); bool dive = Page != "play"; Open("play"); Begin(d); Diary.Put("start", d); greeted = false; if (dive) { fly = 0; hurry = true; stop = StopOf(d); Sound.Dive(); } Frame(.44f, .83f);
             var pad = Ui.Panel(page, "pad", new Color(0, 0, 0, 0)); pad.rectTransform.Fill(); var swipe = pad.gameObject.AddComponent<SwipePad>(); swipe.Swiped = v => Act(Board.FromSwipe(v));
             swipe.Tapped = p => { Vector2 you = Cam.WorldToScreenPoint(Board.Wrap(Board.YouTop + Vector3.down * 1.1f)); if (!sheet && fly >= .94f && State.Status == Status.Play && !Board.Risk && (you - p).magnitude < Screen.width * .13f) { Board.Greet(); Sound.Hello(); } }; // tap the duck
             goalBox = Ui.Tag(page, "goal", GoalName, Models.Goal, Color.white, true); youTag = Ui.Tag(page, "you", "你", Models.You, Ui.Ink); pushTag = Ui.Tag(page, "push", level.HasStroller ? Metro ? "推我去電梯" : "推我回家" : "推得動", Models.Push, Color.white); carTag = Ui.Tag(page, "car", "車來了！", Models.Red, Color.white); granTag = Ui.Tag(page, "gran", "回來啦！", Models.Goal, Color.white); ruleTag = Ui.Tag(page, "rule", "嬰兒車過不去", Ui.Paper, Ui.Ink);
@@ -153,8 +154,8 @@ namespace RoadLife.App
             if (m != Move.Wait && n.Kids.Count > 0) Sound.Hum(n.Steps - 1); if (Board.Nearest(true, out float far, out var at)) Sound.Car(far, Side(at)); if (Board.Passed != 0 && n.Status == Status.Play) Sound.Whoosh(Board.Passed > 0);
             Hud(); if (n.Status != Status.Play) return; if (guideLeft > 0) Follow(m); else Notice();
         }
-        void Undo() { if (past.Count == 0) return; Sound.Back(); StopGuide(); var s = past[past.Count - 1]; past.RemoveAt(past.Count - 1); Return(s); }
-        void Again() { StopGuide(); past.Clear(); Return(Rules.Begin(level)); }
+        void Undo() { if (past.Count == 0) return; Diary.Undone(); Sound.Back(); StopGuide(); var s = past[past.Count - 1]; past.RemoveAt(past.Count - 1); Return(s); }
+        void Again() { Diary.Put("again", Def, State.Steps); StopGuide(); past.Clear(); Return(Rules.Begin(level)); }
         void Return(GameState s) { State = s; ended = false; endTime = 0; Close(); if (Page == "play") { Clear(true); if (shout) Destroy(shout.gameObject); flash.color = Color.clear; Hush(); Frame(.17f, .81f, true); } Board.Snap(s); Hud(); }
 
         // why you can't go there, when it isn't obvious
@@ -204,7 +205,7 @@ namespace RoadLife.App
             Think((a, p) =>
             {
                 if (a != Solver.Answer.Found) { Stuck(a); return; } if (Save.Data.hints <= 0) { Shop(); return; }
-                Save.Data.hints--; Save.Write(); guide = p; guideLeft = GuideSteps; Hud(); Point(true); // paid for only when there is something to show
+                Save.Data.hints--; Save.Write(); Diary.Put("hint", Def, State.Steps); guide = p; guideLeft = GuideSteps; Hud(); Point(true); // paid for only when there is something to show
             });
         }
         void Point(bool begin = false) { Coin(); var m = guide[0]; string way = Way(m); Say((begin ? $"帶你走 {Mathf.Min(guideLeft, guide.Count)} 步\n先" : "") + (m == Move.Wait ? "按「等一步」" : $"往{way}{(State.Pushables.Exists(p => p.At == State.Player + Rules.Delta(m)) ? "推" : "走")}"), 1e9f, true); }
@@ -218,7 +219,7 @@ namespace RoadLife.App
         // no way home from here. Saying so costs nothing, and neither does going back to where there still was one
         void Stuck(Solver.Answer a)
         {
-            bool dead = a == Solver.Answer.Dead; var c = Sheet(); Ui.Label(c, dead ? "這樣走，到不了終點了" : "這裡有點複雜", 24, Ui.Ink, true);
+            Diary.Put("stuck", Def, State.Steps); bool dead = a == Solver.Answer.Dead; var c = Sheet(); Ui.Label(c, dead ? "這樣走，到不了終點了" : "這裡有點複雜", 24, Ui.Ink, true);
             Ui.Label(c, dead ? "有東西卡住了，再走也到不了。退回還走得通的地方，再試一次。這次不會用掉提示。" : "從這裡看不出好走法。多退幾步再按提示，這次不會用掉提示。", 17, Ui.Ink);
             if (dead) Ui.Button(c, "rescue", "退回走得通的地方", Rescue, true, 56); else Ui.Button(c, "again", "從頭來", Again, true, 56); Ui.Button(c, "back", "我再想想", Close);
         }
@@ -242,7 +243,7 @@ namespace RoadLife.App
             if (sheet || State.Status != Status.Play) return;
             var c = Sheet(); Ui.Label(c, $"{Library.Title(Def)}　{Def.name}", 24, Ui.Ink, true); var text = Ui.Label(c, Def.intro, 17, Ui.Ink);
             Button t = null; t = Ui.Button(c, "tip", "看這關的訣竅（免費）", () => { text.text = Def.tip.Replace("紅框", "紅色"); t.gameObject.SetActive(false); });
-            int at = Library.At(Def); if (at >= 0 && !Library.Solved(Def) && at + 1 < Library.Road.Length && Library.Open(Library.Road[at + 1])) Ui.Button(c, "skip", "先跳過，等一下再回來", () => Play(Library.Road[at + 1]));
+            int at = Library.At(Def); if (at >= 0 && !Library.Solved(Def) && at + 1 < Library.Road.Length && Library.Open(Library.Road[at + 1])) Ui.Button(c, "skip", "先跳過，等一下再回來", () => { Diary.Put("skip", Def, State.Steps); Play(Library.Road[at + 1]); });
             var r = Ui.Row(c, "row", 10); Ui.Button(r, "again", "重來", Again); Ui.Button(r, "home", "回首頁", Home); Ui.Button(c, "back", "繼續走", Close, true, 56);
         }
 
@@ -262,7 +263,7 @@ namespace RoadLife.App
         // every fifth level: a box you open yourself, with something new to wear in it, and a hint
         public void Present(int n, int st, int at, LevelData next)
         {
-            var w = Closet.From(Def); var before = Closet.Outfit.ToList(); Closet.Put(w); Closet.See(w); Save.Write(); Board.Dress(); Unpack(w, before, c => { Ui.OneMore(c, Save.Data.hints, $"卡住時按「提示」，\n會帶你走 {GuideSteps} 步。"); Onward(c, n, st, at, next); });
+            var w = Closet.From(Def); var before = Closet.Outfit.ToList(); Closet.Put(w); Closet.See(w); Save.Write(); Diary.Put("gift", Def); Board.Dress(); Unpack(w, before, c => { Ui.OneMore(c, Save.Data.hints, $"卡住時按「提示」，\n會帶你走 {GuideSteps} 步。"); Onward(c, n, st, at, next); });
         }
         Party party;
         void Unpack(Closet.Wear w, List<Closet.Wear> before, Action<Transform> rest)
@@ -281,7 +282,7 @@ namespace RoadLife.App
             };
         }
         // for trying it out: open every gift again, one after the other. Nothing is given
-        int again; void Rehearse() { var w = Closet.All[again++ % Closet.All.Length]; Unpack(w, Closet.Outfit.ToList(), c => { Ui.Button(c, "more", "再拆下一個", Rehearse, true, 56); Ui.Button(c, "enough", "回設定", Settings); }); }
+        public int Rehearsed; void Rehearse() { var w = Closet.All[Rehearsed++ % Closet.All.Length]; Unpack(w, Closet.Outfit.ToList(), c => { Ui.Button(c, "more", "再拆下一個", Rehearse, true, 56); Ui.Button(c, "enough", "回設定", Settings); }); }
         void Onward(Transform c, int n, int st, int at, LevelData next)
         {
             if (next != null) Ui.Button(c, "next", (Library.At(next) >= 0 && Library.Hard(next) ? "挑戰關：" : Library.At(next) < at ? "回到跳過的：" : "下一關：") + next.name, () => Play(next), true, 56);
@@ -331,7 +332,7 @@ namespace RoadLife.App
         // out of hints. Nothing here is ever needed to go on: the tips are free, a level can be left for later, and every fifth level brings a hint
         void Shop()
         {
-            var c = Sheet(); Ui.Label(c, "提示用完了", 24, Ui.Ink, true); Ui.Label(c, $"1 個提示會帶你走 {GuideSteps} 步。每走 5 關送 1 個，現在就想要的話：", 16, Ui.Ink);
+            Diary.Put("shop", Def, State.Steps); var c = Sheet(); Ui.Label(c, "提示用完了", 24, Ui.Ink, true); Ui.Label(c, $"1 個提示會帶你走 {GuideSteps} 步。每走 5 關送 1 個，現在就想要的話：", 16, Ui.Ink);
             foreach (int k in new[] { 5, 20 }) { var b = Ui.Button(c, "buy-" + k, null, () => { Save.Data.hints += k; Save.Write(); Sound.Unlock(); Close(); Hud(); Say($"多了 {k} 個提示", 2); }, false, 60); var r = Ui.Row(b.transform, "row", 8, 16).Fill(); Ui.Label(r, $"{k} 個提示", 18, Ui.Ink, true).rectTransform.Size(-1, -1); Ui.Label(r, "價格未定", 15, Ui.Soft, false, TextAnchor.MiddleRight).rectTransform.Size(100, 28); }
             Ui.Label(c, "測試版：不會真的收費。", 14, Ui.Soft, false, TextAnchor.MiddleCenter); Ui.Button(c, "back", "先不用，我自己想", Close, true, 56);
         }
@@ -365,10 +366,19 @@ namespace RoadLife.App
             fill(); foreach (var w in Closet.All) if (Closet.Owned(w)) Closet.See(w); Save.Write();
         }
 
+        const string DiarySays = "只記玩到哪一關、走幾步、被撞幾次、在哪裡停下來。沒有名字、帳號或位置，也不會拿去做廣告。關掉就不再記錄。";
+        // asked once, before anything is written down
+        void MayWe()
+        {
+            var c = Sheet(); Ui.Label(c, "可以幫忙讓遊戲變好玩嗎？", 24, Ui.Ink, true); Ui.Label(c, "這是測試版。想知道大家在哪一關卡住，所以想請你分享匿名的遊玩紀錄。", 17, Ui.Ink); Ui.Label(c, DiarySays + "到「設定」隨時可以改。", 14, Ui.Soft);
+            Ui.Button(c, "diary-yes", "好，可以記", () => { Diary.Answer(true); Home(); }, true, 56); Ui.Button(c, "diary-no", "不要記", () => { Diary.Answer(false); Home(); }, false, 56);
+        }
+
         public void Settings()
         {
             var c = Paper("settings", "設定", Home); var d = Save.Data; string sound() => d.muted ? "聲音：關" : "聲音：開"; Text t = null;
             t = Ui.Button(c, "sound", sound(), () => { d.muted = !d.muted; t.text = sound(); Save.Write(); }).GetComponentInChildren<Text>();
+            if (Diary.Exists) { Ui.Button(c, "diary", Diary.On ? "匿名遊玩紀錄：開" : "匿名遊玩紀錄：關", () => { Diary.Answer(!Diary.On); Settings(); }); Ui.Label(c, DiarySays, 14, Ui.Soft); }
             Ui.Rect(c, "gap").Size(-1, 8); Ui.Label(c, "原型測試用", 17, Ui.Ink, true); Ui.Label(c, "正式版不會有這些按鈕。", 14, Ui.Soft);
             Ui.Button(c, "all", d.all ? "改回照順序打開關卡" : "打開全部關卡", () => { d.all = !d.all; Save.Write(); Settings(); }); Ui.Button(c, "hints", $"提示加到 10 個（現在 {d.hints} 個）", () => { d.hints = 10; Save.Write(); Settings(); });
             Ui.Button(c, "rehearse", "看拆禮物的畫面（不會多送）", Rehearse);
@@ -391,7 +401,7 @@ namespace RoadLife.App
             if (Page == "play" && State.Status != Status.Play && !Board.Moving)
             {
                 bool won = State.Status == Status.Win;
-                if (!ended) { ended = true; if (won) Sound.Win(Rules.Stars(Def, State.Steps), Def.goal == "捷運", State.Kids.Count > 0 || level.Pushables.Exists(p => p.Kind == Kind.Stroller)); else Sound.Crash(Board.Gentle(State), Side(Board.Place(State.Player))); }
+                if (!ended) { ended = true; Diary.Put(won ? "win" : "hit", Def, State.Steps); if (won) Sound.Win(Rules.Stars(Def, State.Steps), Def.goal == "捷運", State.Kids.Count > 0 || level.Pushables.Exists(p => p.Kind == Kind.Stroller)); else Sound.Crash(Board.Gentle(State), Side(Board.Place(State.Player))); }
                 // first the family, then the numbers; a tap goes on sooner
                 float was = endTime; endTime += Time.deltaTime; bool at(float secs) => was <= secs && endTime > secs;
                 if (won && was == 0) { Board.FrameHome(Cam, .12f, .7f); Clear(false); } if (won && !sheet && at(.55f)) shout = Ui.Shout(page, $"到{(Metro ? "捷運站" : Def.goal)}了！", Models.Goal);
@@ -454,6 +464,6 @@ namespace RoadLife.App
             if (tag.gameObject.activeSelf != on) tag.gameObject.SetActive(on); if (!on) return default; var v = Cam.WorldToViewportPoint(Board.Wrap(at)); var size = ((RectTransform)canvas.transform).rect.size; float w = tag.rectTransform.sizeDelta.x / 2 + 8;
             return tag.rectTransform.anchoredPosition = new Vector2(Mathf.Clamp(v.x * size.x, w, size.x - w), Mathf.Min(v.y * size.y + up, size.y * SafeArea.yMax - 100));
         }
-        void OnApplicationPause(bool p) { if (p) Save.Write(); }
+        void OnApplicationPause(bool p) { if (!p) return; Save.Write(); Diary.Put("away", Page == "play" ? Def : null, Page == "play" ? State.Steps : 0); }
     }
 }

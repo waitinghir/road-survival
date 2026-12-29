@@ -169,10 +169,10 @@ namespace RoadLife.App
             for (int i = 0; i < 3; i++) Pic(r, "star", i < n ? Star : Line, size);
         }
         // a few big words with a thick edge, a little askew, that jump out at you
-        public static RectTransform Shout(Transform p, string s, Color edge)
+        public static RectTransform Shout(Transform p, string s, Color edge, int size = 60)
         {
             var r = Rect(p, "shout"); r.anchorMin = r.anchorMax = new Vector2(.5f, .8f); r.sizeDelta = new Vector2(380, 90); r.localRotation = Quaternion.Euler(0, 0, 5);
-            for (int i = 0; i <= 20; i++) { float a = i * Mathf.PI / 10; var t = Label(r, s, 60, i < 20 ? edge : Color.white, true, TextAnchor.MiddleCenter); t.rectTransform.Fill(); t.rectTransform.anchoredPosition = i < 20 ? new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 6 : Vector2.zero; }
+            for (int i = 0; i <= 20; i++) { float a = i * Mathf.PI / 10; var t = Label(r, s, size, i < 20 ? edge : Color.white, true, TextAnchor.MiddleCenter); t.rectTransform.Fill(); t.rectTransform.anchoredPosition = i < 20 ? new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 6 : Vector2.zero; }
             r.gameObject.AddComponent<Pop>(); return r;
         }
         // a little name plate with a point, that floats over something

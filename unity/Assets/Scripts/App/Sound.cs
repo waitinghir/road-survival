@@ -100,7 +100,8 @@ namespace RoadLife.App
         }
         AudioSource Loop(AudioClip c) { var a = gameObject.AddComponent<AudioSource>(); a.clip = c; a.loop = true; a.volume = 0; a.Play(); return a; }
         AudioClip Get(string k) => clips.TryGetValue(k, out var c) ? c : clips[k] = recipes[k]().Clip(k);
-        void Say(string k, float vol = 1, float pan = 0, float at = 0) { if (Save.Data.muted || vol < .02f) return; var m = Array.Find(mouths, x => !x.isPlaying); if (!m) m = mouths[mouth = (mouth + 1) % mouths.Length]; m.Stop(); m.clip = Get(k); m.volume = vol; m.panStereo = Mathf.Clamp(pan, -.9f, .9f); if (at > 0) m.PlayDelayed(at); else m.Play(); }
+        public static Action<string, AudioClip, float, float, float> Heard; // for the film: what sounds, how loud, from which side, after how long
+        void Say(string k, float vol = 1, float pan = 0, float at = 0) { if (Save.Data.muted || vol < .02f) return; var m = Array.Find(mouths, x => !x.isPlaying); if (!m) m = mouths[mouth = (mouth + 1) % mouths.Length]; m.Stop(); m.clip = Get(k); Heard?.Invoke(k, m.clip, vol, Mathf.Clamp(pan, -.9f, .9f), at); m.volume = vol; m.panStereo = Mathf.Clamp(pan, -.9f, .9f); if (at > 0) m.PlayDelayed(at); else m.Play(); }
 
         public void Tap() => Say("tap");
         public void Hello() => Say("quack");
