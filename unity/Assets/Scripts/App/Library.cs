@@ -15,6 +15,7 @@ namespace RoadLife.App
         public List<string> wear = new List<string>(), seen = new List<string>(); // what the duckling has on, and which things you have looked at (see Closet)
         public int hints = 3; // how many times you can still be shown the way
         public bool all; // prototype only: every level is open
+        public bool tester; // shows the buttons for trying things out; such a phone does not count in the diary
 
         public int Best(int id) { int i = ids.IndexOf(id); return i < 0 ? 0 : best[i]; }
         // returns the old record (0: none)
@@ -32,7 +33,7 @@ namespace RoadLife.App
         public static SaveData Data = new SaveData();
         public static void Load() { Data = PlayerPrefs.HasKey(Key) ? JsonUtility.FromJson<SaveData>(PlayerPrefs.GetString(Key)) : new SaveData(); }
         public static void Write() { PlayerPrefs.SetString(Key, JsonUtility.ToJson(Data)); PlayerPrefs.Save(); }
-        public static void Reset() { Data = new SaveData { muted = Data.muted }; Write(); }
+        public static void Reset() { Data = new SaveData { muted = Data.muted, tester = Data.tester }; Write(); }
     }
 
     // One road for everybody, from the first step to the last level, easy to hard in waves: four levels to enjoy, then a harder one with a hint as the reward.

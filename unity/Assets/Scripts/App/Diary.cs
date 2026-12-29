@@ -26,7 +26,8 @@ namespace RoadLife.App
         {
             var a = Resources.Load<TextAsset>("diary"); var lines = a ? a.text.Split('\n').Select(l => l.Trim()).Where(l => l != "" && l[0] != '#').ToArray() : new string[0]; url = lines.ElementAtOrDefault(0); pass = lines.ElementAtOrDefault(1);
 #if UNITY_EDITOR
-            url = Environment.GetEnvironmentVariable("ROAD_DIARY"); pass = "test"; if (Sound.Testing) { key = "road.diary.tour"; PlayerPrefs.DeleteKey(key); } // the editor never writes to the real one
+            string to = Environment.GetEnvironmentVariable("ROAD_DIARY"); if (to != "file") { url = to; pass = "test"; } // "file": the real one, to see that it arrives
+            if (Sound.Testing) { key = "road.diary.tour"; PlayerPrefs.DeleteKey(key); } // otherwise the editor never writes to the real one
 #endif
             if (!Exists) return; it = new GameObject("Diary").AddComponent<Diary>(); it.visit = Guid.NewGuid().ToString("N"); try { book = PlayerPrefs.HasKey(key) ? JsonUtility.FromJson<Book>(PlayerPrefs.GetString(key)) ?? new Book() : new Book(); } catch (ArgumentException) { book = new Book(); }
             Put("open");
@@ -40,10 +41,11 @@ namespace RoadLife.App
         public static void Put(string what, LevelData d = null, int steps = 0)
         {
             if (!On) return; if (what == "start") { it.secs = 0; it.undone = 0; }
-            book.lines.Add(JsonUtility.ToJson(new Line { id = Guid.NewGuid().ToString("N"), player = book.player, visit = it.visit, what = what, build = Build, level = d?.id ?? 0, nr = d == null ? 0 : Library.At(d) + 1, steps = steps, secs = Mathf.RoundToInt(it.secs), count = it.undone, hints = Save.Data.hints, open = Save.Data.all }));
+            book.lines.Add(JsonUtility.ToJson(new Line { id = Guid.NewGuid().ToString("N"), player = book.player, visit = it.visit, what = what, build = Build, level = d?.id ?? 0, nr = d == null ? 0 : Library.At(d) + 1, steps = steps, secs = Mathf.RoundToInt(it.secs), count = it.undone, hints = Save.Data.hints, open = Save.Data.all || Save.Data.tester }));
             if (book.lines.Count > Most) book.lines.RemoveRange(0, book.lines.Count - Most); Keep(); if (what == "win" || what == "away" || what == "quit") it.Send();
         }
         static int Build => int.TryParse(Number(), out int n) ? n : 0;
+        public static string Version => $"版本 {Application.version}（{Build}）";
 #if UNITY_IOS && !UNITY_EDITOR
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern int RoadBuild(); static string Number() => RoadBuild().ToString();
 #else

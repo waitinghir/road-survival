@@ -379,14 +379,20 @@ namespace RoadLife.App
             var c = Paper("settings", "設定", Home); var d = Save.Data; string sound() => d.muted ? "聲音：關" : "聲音：開"; Text t = null;
             t = Ui.Button(c, "sound", sound(), () => { d.muted = !d.muted; t.text = sound(); Save.Write(); }).GetComponentInChildren<Text>();
             if (Diary.Exists) { Ui.Button(c, "diary", Diary.On ? "匿名遊玩紀錄：開" : "匿名遊玩紀錄：關", () => { Diary.Answer(!Diary.On); Settings(); }); Ui.Label(c, DiarySays, 14, Ui.Soft); }
-            Ui.Rect(c, "gap").Size(-1, 8); Ui.Label(c, "原型測試用", 17, Ui.Ink, true); Ui.Label(c, "正式版不會有這些按鈕。", 14, Ui.Soft);
-            Ui.Button(c, "all", d.all ? "改回照順序打開關卡" : "打開全部關卡", () => { d.all = !d.all; Save.Write(); Settings(); }); Ui.Button(c, "hints", $"提示加到 10 個（現在 {d.hints} 個）", () => { d.hints = 10; Save.Write(); Settings(); });
-            Ui.Button(c, "rehearse", "看拆禮物的畫面（不會多送）", Rehearse);
-            Ui.Button(c, "reset", "清除所有進度", () =>
+            if (d.tester)
             {
-                var s = Sheet(); Ui.Label(s, "清除所有進度？", 24, Ui.Ink, true); Ui.Label(s, "每一關的紀錄都會刪掉，不能復原。", 16, Ui.Ink);
-                var r = Ui.Row(s, "row", 10); Ui.Button(r, "keep", "保留", Close, true, 56); Ui.Button(r, "wipe", "清除", () => { Save.Reset(); Home(); }, false, 56);
-            });
+                Ui.Rect(c, "gap").Size(-1, 8); Ui.Label(c, "原型測試用", 17, Ui.Ink, true); Ui.Label(c, "正式版不會有這些按鈕。", 14, Ui.Soft);
+                Ui.Button(c, "all", d.all ? "改回照順序打開關卡" : "打開全部關卡", () => { d.all = !d.all; Save.Write(); Settings(); }); Ui.Button(c, "hints", $"提示加到 10 個（現在 {d.hints} 個）", () => { d.hints = 10; Save.Write(); Settings(); });
+                Ui.Button(c, "rehearse", "看拆禮物的畫面（不會多送）", Rehearse);
+                Ui.Button(c, "reset", "清除所有進度", () =>
+                {
+                    var s = Sheet(); Ui.Label(s, "清除所有進度？", 24, Ui.Ink, true); Ui.Label(s, "每一關的紀錄都會刪掉，不能復原。", 16, Ui.Ink);
+                    var r = Ui.Row(s, "row", 10); Ui.Button(r, "keep", "保留", Close, true, 56); Ui.Button(r, "wipe", "清除", () => { Save.Reset(); Home(); }, false, 56);
+                });
+            }
+            // seven taps on the version show or hide the buttons for trying things out
+            int taps = 0; Ui.Rect(c, "gap").Size(-1, 8); var v = Ui.Panel(c, "version", new Color(0, 0, 0, 0)); v.rectTransform.Size(-1, 44); Ui.Label(v.transform, Diary.Version, 14, Ui.Soft, false, TextAnchor.MiddleCenter).rectTransform.Fill(); var b = v.gameObject.AddComponent<Button>(); b.targetGraphic = v; b.transition = Selectable.Transition.None;
+            b.onClick.AddListener(() => { if (++taps < 7) return; d.tester = !d.tester; if (!d.tester) d.all = false; Save.Write(); Sound.Tap(); Settings(); });
         }
 
         // ---- every frame ----

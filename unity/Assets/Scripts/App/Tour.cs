@@ -37,7 +37,7 @@ namespace RoadLife.App
         IEnumerator Start()
         {
             foreach (var l in File.ReadAllLines("Tests~/obj/solutions.txt")) { var p = l.Split('|'); way[int.Parse(p[0])] = p[1]; }
-            yield return null; Size(1170, 2532); yield return Beat(.3f);
+            yield return null; Size(1170, 2532); yield return Beat(.3f); Must(!Save.Data.tester, "strangers don't get the test buttons"); Save.Data.tester = true;
 
             // ROAD_HIT=30: only get hit and step back, that many times
             if (int.TryParse(Environment.GetEnvironmentVariable("ROAD_HIT"), out int hits))
@@ -50,7 +50,7 @@ namespace RoadLife.App
             if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("ROAD_DIARY_TEST")))
             {
                 at = "diary"; A.Home(); yield return Shot("diary"); Must(Diary.Ask && Diary.Waiting == 0, "asked first, nothing written"); yield return Tap("diary-no"); A.Play(Library.Road[0]); yield return Tap("go"); yield return Solve(true); Must(Diary.Waiting == 0 && !Diary.On, "no means no");
-                yield return Tap("home"); Must(!Diary.Ask, "asked only once"); yield return Shot("home"); yield return Tap("settings"); yield return Shot("settings"); yield return Tap("diary"); Must(Diary.On, "yes after all"); yield return Tap("back");
+                yield return Tap("home"); Must(!Diary.Ask, "asked only once"); yield return Shot("home"); yield return Tap("settings"); yield return Shot("settings"); Must(GameObject.Find("all"), "the test buttons"); for (int i = 0; i < 7; i++) yield return Tap("version"); Must(!Save.Data.tester && !GameObject.Find("all"), "no test buttons for strangers"); yield return Shot("settings-stranger"); Save.Data.tester = true; yield return Tap("diary"); Must(Diary.On, "yes after all"); yield return Tap("back");
                 for (int i = 1; i < 5; i++) { A.Play(Library.Road[i]); yield return Tap("go"); if (i == 2) { yield return Tap("wait"); yield return Tap("undo"); yield return Tap("hint"); yield return Thought(); yield return Tap("menu"); yield return Tap("again"); } if (i == 3) { yield return GetHit(); yield return Tap("again"); } yield return Solve(true); }
                 yield return Tap("open-gift"); yield return Beat(1.2f); yield return Tap("unwrap"); yield return Beat(5.5f); yield return Tap("next"); yield return Tap("go"); yield return Tap("menu"); yield return Tap("home"); for (float t = 0; t < 25 && Diary.Waiting > 0; t += Time.deltaTime) yield return null; Debug.Log("DIARY_WAITING " + Diary.Waiting); Stop(null); yield break;
             }
