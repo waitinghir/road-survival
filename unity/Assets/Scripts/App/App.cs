@@ -87,7 +87,7 @@ namespace RoadLife.App
         static int StopOf(LevelData d) { int i = Library.At(d); return (i >= 0 ? i : d.id * 7) % Isle.Count; }
         static int Lap(LevelData d) => Mathf.Max(0, Library.At(d)) / Isle.Count;
         LevelData shown;
-        public void Home() { Leaving(); Save.Write(); Home(Library.Now); if (Diary.Ask) MayWe(); }
+        public void Home() { Leaving(); Save.Write(); Home(Library.Now); }
         void Leaving() { if (Page == "play" && State != null && State.Status != Status.Win) Diary.Put("quit", Def, State.Steps); }
         void Home(LevelData pick)
         {
@@ -366,19 +366,10 @@ namespace RoadLife.App
             fill(); foreach (var w in Closet.All) if (Closet.Owned(w)) Closet.See(w); Save.Write();
         }
 
-        const string DiarySays = "只記玩到哪一關、走幾步、被撞幾次、在哪裡停下來。沒有名字、帳號或位置，也不會拿去做廣告。關掉就不再記錄。";
-        // asked once, before anything is written down
-        void MayWe()
-        {
-            var c = Sheet(); Ui.Label(c, "可以幫忙讓遊戲變好玩嗎？", 24, Ui.Ink, true); Ui.Label(c, "這是測試版。想知道大家在哪一關卡住，所以想請你分享匿名的遊玩紀錄。", 17, Ui.Ink); Ui.Label(c, DiarySays + "到「設定」隨時可以改。", 14, Ui.Soft);
-            Ui.Button(c, "diary-yes", "好，可以記", () => { Diary.Answer(true); Home(); }, true, 56); Ui.Button(c, "diary-no", "不要記", () => { Diary.Answer(false); Home(); }, false, 56);
-        }
-
         public void Settings()
         {
             var c = Paper("settings", "設定", Home); var d = Save.Data; string sound() => d.muted ? "聲音：關" : "聲音：開"; Text t = null;
             t = Ui.Button(c, "sound", sound(), () => { d.muted = !d.muted; t.text = sound(); Save.Write(); }).GetComponentInChildren<Text>();
-            if (Diary.Exists) { Ui.Button(c, "diary", Diary.On ? "匿名遊玩紀錄：開" : "匿名遊玩紀錄：關", () => { Diary.Answer(!Diary.On); Settings(); }); Ui.Label(c, DiarySays, 14, Ui.Soft); }
             if (d.tester)
             {
                 Ui.Rect(c, "gap").Size(-1, 8); Ui.Label(c, "原型測試用", 17, Ui.Ink, true); Ui.Label(c, "正式版不會有這些按鈕。", 14, Ui.Soft);

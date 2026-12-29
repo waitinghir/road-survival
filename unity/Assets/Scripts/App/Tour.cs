@@ -46,13 +46,13 @@ namespace RoadLife.App
                 Stop(null); yield break;
             }
 
-            // ROAD_DIARY=<address> with ROAD_DIARY_TEST=1: what a stranger's first minutes write down, and that no means no
+            // ROAD_DIARY=<address> with ROAD_DIARY_TEST=1: what a stranger's first minutes write down
             if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("ROAD_DIARY_TEST")))
             {
-                at = "diary"; A.Home(); yield return Shot("diary"); Must(Diary.Ask && Diary.Waiting == 0, "asked first, nothing written"); yield return Tap("diary-no"); A.Play(Library.Road[0]); yield return Tap("go"); yield return Solve(true); Must(Diary.Waiting == 0 && !Diary.On, "no means no");
-                yield return Tap("home"); Must(!Diary.Ask, "asked only once"); yield return Shot("home"); yield return Tap("settings"); yield return Shot("settings"); Must(GameObject.Find("all"), "the test buttons"); for (int i = 0; i < 7; i++) yield return Tap("version"); Must(!Save.Data.tester && !GameObject.Find("all"), "no test buttons for strangers"); yield return Shot("settings-stranger"); Save.Data.tester = true; yield return Tap("diary"); Must(Diary.On, "yes after all"); yield return Tap("back");
+                at = "diary"; Must(Diary.Waiting > 0, "writes from the start"); A.Play(Library.Road[0]); yield return Tap("go"); yield return Solve(true);
+                yield return Tap("home"); yield return Shot("home"); yield return Tap("settings"); yield return Shot("settings"); Must(GameObject.Find("all"), "the test buttons"); for (int i = 0; i < 7; i++) yield return Tap("version"); Must(!Save.Data.tester && !GameObject.Find("all"), "no test buttons for strangers"); yield return Shot("settings-stranger"); Save.Data.tester = true; yield return Tap("back");
                 for (int i = 1; i < 5; i++) { A.Play(Library.Road[i]); yield return Tap("go"); if (i == 2) { yield return Tap("wait"); yield return Tap("undo"); yield return Tap("hint"); yield return Thought(); yield return Tap("menu"); yield return Tap("again"); } if (i == 3) { yield return GetHit(); yield return Tap("again"); } yield return Solve(true); }
-                yield return Tap("open-gift"); yield return Beat(1.2f); yield return Tap("unwrap"); yield return Beat(5.5f); yield return Tap("next"); yield return Tap("go"); yield return Tap("menu"); yield return Tap("home"); for (float t = 0; t < 25 && Diary.Waiting > 0; t += Time.deltaTime) yield return null; Debug.Log("DIARY_WAITING " + Diary.Waiting); Stop(null); yield break;
+                yield return Tap("open-gift"); yield return Beat(1.2f); yield return Tap("unwrap"); yield return Beat(5.5f); yield return Card(); yield return Tap("next"); yield return Tap("go"); yield return Tap("menu"); yield return Tap("home"); for (float t = 0; t < 25 && Diary.Waiting > 0; t += Time.deltaTime) yield return null; Debug.Log("DIARY_WAITING " + Diary.Waiting); Stop(null); yield break;
             }
 
             // ROAD_FILM=1: every frame of a short film for showing the game to strangers, and a list of what sounds when; game/tools/film.py cuts it
@@ -119,14 +119,14 @@ namespace RoadLife.App
                 Stop(null); yield break;
             }
 
-            at = "first start"; Must(A.Page == "home", "no home page"); Debug.Log("FONTS " + string.Join(", ", Font.GetOSInstalledFontNames().Where(f => f.Contains("TC") || f.Contains("PingFang") || f.Contains("Hei")))); yield return Shot("home-first"); if (Diary.Ask) { yield return Shot("diary"); Must(Diary.Waiting == 0, "nothing is written down before you say yes"); yield return Tap("diary-yes"); Must(Diary.On, "said yes"); yield return Shot("home-asked"); } yield return Tap("play"); while (!A.Landed) yield return null;
+            at = "first start"; Must(A.Page == "home", "no home page"); Debug.Log("FONTS " + string.Join(", ", Font.GetOSInstalledFontNames().Where(f => f.Contains("TC") || f.Contains("PingFang") || f.Contains("Hei")))); yield return Shot("home-first"); yield return Tap("play"); while (!A.Landed) yield return null;
             // the road, one level after the other, the way a new player gets there
             // ROAD_FROM=31: start at that level instead of the first
             int.TryParse(Environment.GetEnvironmentVariable("ROAD_FROM"), out int start); if (start > 1) { foreach (var l in Library.Road.Take(start - 1)) Save.Data.Record(l.id, l.par); A.Play(Library.Road[start - 1]); while (!A.Landed) yield return null; Time.timeScale = 3; }
             for (int i = Mathf.Max(0, start - 1); i < Library.Road.Length; i++)
             {
                 var d = Library.Road[i]; at = $"road {i + 1}, {d.id} {d.name}"; Must(A.Def == d, "the road should go on here"); yield return Beat(.3f); yield return Shot("card-" + d.id); yield return Tap("go"); yield return Beat(.4f); yield return Shot("road-" + d.id);
-                if (i == 3) yield return Hints(); if (d.id == 25) yield return Hopeless(); int had = Save.Data.hints; yield return Solve(true); Must(Save.Data.Best(d.id) == d.par && Library.Walked == i + 1, "record not kept"); Must(Save.Data.hints == had + (i % 5 == 4 ? 1 : 0), "every fifth level brings a hint"); if (i % 5 == 4 || i == 1) yield return Shot($"done-{d.id}"); if (i % 5 == 4) { yield return Tap("open-gift"); yield return Beat(1.2f); yield return Tap("unwrap"); yield return Beat(5.5f); yield return Shot($"gift-{d.id}"); Must(Closet.Worn(Closet.From(d)) && Closet.All.Count(Closet.Owned) == i / 5 + 1, "the gift should be on the duckling"); }
+                if (i == 3) yield return Hints(); if (d.id == 25) yield return Hopeless(); int had = Save.Data.hints; yield return Solve(true); Must(Save.Data.Best(d.id) == d.par && Library.Walked == i + 1, "record not kept"); Must(Save.Data.hints == had + (i % 5 == 4 ? 1 : 0), "every fifth level brings a hint"); if (i % 5 == 4 || i == 1) yield return Shot($"done-{d.id}"); if (i % 5 == 4) { yield return Tap("open-gift"); yield return Beat(1.2f); yield return Tap("unwrap"); yield return Beat(5.5f); yield return Card(); yield return Shot($"gift-{d.id}"); Must(Closet.Worn(Closet.From(d)) && Closet.All.Count(Closet.Owned) == i / 5 + 1, "the gift should be on the duckling"); }
                 if (i == 1)
                 {
                     yield return Tap("home"); Must(A.Stop == 2, "the front page should show level 3"); yield return Shot("home-road"); yield return Tap("levels"); yield return Shot("levels-road"); yield return Tap("level-5"); Must(A.Page == "home" && A.Stop == 4, "level 5 should be closed"); yield return Shot("home-closed"); yield return Tap("play"); yield return Tap("play"); while (!A.Landed) yield return null;
@@ -202,6 +202,8 @@ namespace RoadLife.App
 
         // what a finger at this spot would touch
         GameObject Under(PointerEventData e) { var hits = new List<RaycastResult>(); EventSystem.current.RaycastAll(e, hits); e.pointerCurrentRaycast = hits.FirstOrDefault(); return hits.Count > 0 ? hits[0].gameObject : null; }
+        // the card after a gift comes later on a busy computer
+        IEnumerator Card() { for (float t = 0; t < 30 && !GameObject.Find("again") && !GameObject.Find("enough"); t += Time.unscaledDeltaTime) yield return null; yield return Beat(.6f); }
         IEnumerator Tap(string name)
         {
             yield return Beat(.12f); var b = FindObjectsByType<Button>(FindObjectsSortMode.None).FirstOrDefault(x => x.name == name && x.interactable); Must(b, "no button " + name);
