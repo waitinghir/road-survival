@@ -414,7 +414,7 @@ function paintSpill() { const N = 512, sx = 44, sz = 56, x0 = -sx / 2, z0 = -34;
 // ===================== the line of children (放學路隊): small ducklings behind you, all holding on to one rope =====================
 let kids = [], ropes = [];
 function satchel(o) { new Kit().add(box(.25, .24, .11, .045), '#b5673a', 0, .37, -.225, { rx: .12 }).add(box(.255, .1, .02, .01), '#96512b', 0, .43, -.285, { rx: .12 }).add(box(.05, .035, .015, .005), '#f1e2c2', 0, .385, -.295).mesh(SOLID, o.body); }
-function makeKids() { ropes = S.kids.map(() => new Kit().add(cyl(.022, .022, 1, 7), '#fff6dc', 0, 0, .5, { rx: Math.PI / 2 }).mesh(SOLID)); kids = S.kids.map(() => makePlayer(true)); kids.forEach(k => { k.at = [0, 0, 0]; }); }
+function makeKids() { ropes = S.kids.map(() => new Kit().add(cyl(.022, .022, 1, 7), '#fff6dc', 0, 0, .5, { rx: Math.PI / 2 }).mesh(SOLID)); kids = S.kids.map((_, i) => makePlayer(i + 1)); /* each child looks different */ kids.forEach(k => { k.at = [0, 0, 0]; }); }
 const FROM = V3(), TO = V3();
 function drawKids({ from, e, k, now, dt, tt, won, hitT, bored }) {
   let px = player.g.position.x, py = player.g.position.y, pz = player.g.position.z; const near = won > 0 ? smooth(clamp(won * 2.5, 0, 1)) * .28 : 0;

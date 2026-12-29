@@ -66,7 +66,7 @@ namespace RoadLife.App
                 at = "wearing"; A.Home(); yield return Tap("closet"); yield return Shot("closet-none"); yield return Tap("wear-crown"); yield return Shot("closet-locked"); yield return Tap("back"); foreach (var l in Library.Road.Take(20)) Save.Data.Record(l.id, l.par); A.Home(); yield return Shot("home-news"); yield return Tap("closet"); yield return Beat(1); yield return Shot("closet-half"); yield return Tap("back"); Save.Data.all = true;
                 foreach (var (a, b) in new[] { ("straw", "satchel"), ("flowers", "scarf"), ("crown", "cape"), ("parasol", "satchel"), ("helmet", "cape") })
                 {
-                    A.Home(); yield return Tap("closet"); foreach (var id in new[] { a, b }) if (!Save.Data.wear.Contains(id)) yield return Tap("wear-" + id); yield return Beat(.8f); yield return Shot("closet-" + a); yield return Beat(2.4f); yield return Shot("closet-" + a + "-front"); yield return Tap("back"); A.Play(Library.Road[7]); while (!A.Landed) yield return null; yield return Tap("go"); yield return Beat(.6f); yield return Shot("play-" + a); yield return Swipe(Vector2.up); yield return Beat(.08f); yield return Shot("walk-" + a, 0); yield return Beat(.6f); yield return Shot("away-" + a);
+                    A.Home(); yield return Tap("closet"); foreach (var id in new[] { a, b }) if (!Save.Data.wear.Contains(id)) yield return Tap("wear-" + id); yield return Beat(.8f); yield return Shot("closet-" + a); yield return Beat(2.4f); yield return Shot("closet-" + a + "-front"); yield return Glass("glass-" + a); yield return Tap("back"); A.Play(Library.Road[7]); while (!A.Landed) yield return null; yield return Tap("go"); yield return Beat(.6f); yield return Shot("play-" + a); yield return Swipe(Vector2.up); yield return Beat(.08f); yield return Shot("walk-" + a, 0); yield return Beat(.6f); yield return Shot("away-" + a);
                 }
                 Stop(null); yield break;
             }
@@ -135,6 +135,12 @@ namespace RoadLife.App
         IEnumerator Thought() { yield return null; while (A.Thinking) yield return null; yield return Beat(.3f); }
 
         void Size(int w, int h) { var old = rt; rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 4 }; A.Cam.targetTexture = rt; if (old) old.Release(); }
+        // the mirror as a phone draws it, where the street has fewer dots than the screen (see App.Sharp)
+        IEnumerator Glass(string name)
+        {
+            var urp = UnityEngine.Rendering.Universal.UniversalRenderPipeline.asset; float scale = urp.renderScale; urp.renderScale = .73f; yield return null; yield return null; urp.renderScale = scale;
+            var g = Mirror.Glass; var was = RenderTexture.active; RenderTexture.active = g; var t = new Texture2D(g.width, g.height, TextureFormat.RGB24, false); t.ReadPixels(new Rect(0, 0, g.width, g.height), 0, 0); RenderTexture.active = was; File.WriteAllBytes(Path.Combine(dir, $"{shots++:00}-{name}.jpg"), t.EncodeToJPG(95)); Destroy(t);
+        }
         IEnumerator Beat(float secs) { for (float t = 0; t < secs; t += Time.deltaTime) yield return null; yield return null; yield return null; }
 
         IEnumerator Shot(string name, float beat = .12f)

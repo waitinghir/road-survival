@@ -3,13 +3,13 @@ using UnityEngine;
 
 namespace RoadLife.App
 {
-    // A person in a duck raincoat, you or a child: how they walk, push, look at traffic, get a fright and are glad to be home. Same moves as acting() in game/template3d.html
+    // You in a duck raincoat, or one of the three children (a bunny, a bear, a calico cat): how they walk, push, look at traffic, get a fright and are glad to be home. Same moves as acting() in game/template3d.html
     public class Duckling
     {
         public readonly Transform T; readonly Dictionary<string, Transform> p = new Dictionary<string, Transform>(); readonly bool kid; readonly int no;
         public static float Viewer = 180; // the way to the camera
         public float Face, Scare = 9, Glad; readonly MeshFilter lips; readonly Mesh dot; float look, lean, reach, fear;
-        public Duckling(Transform world, bool kid, int no) { this.kid = kid; this.no = no; T = Models.Make(world, kid ? "kid" : "you", true, p); p["happy"].gameObject.SetActive(false); lips = p["mouth"].GetComponent<MeshFilter>(); dot = lips.sharedMesh; T.localScale = Vector3.one * (kid ? 1.08f : 1.12f); }
+        public Duckling(Transform world, bool kid, int no) { this.kid = kid; this.no = no; T = Models.Make(world, kid ? "kid" + ((no - 1) % 3 + 1) : "you", true, p); p["happy"].gameObject.SetActive(false); lips = p["mouth"].GetComponent<MeshFilter>(); dot = lips.sharedMesh; T.localScale = Vector3.one * (kid ? 1.08f : 1.12f); }
 
         // hats turn with the head, the rest hangs on the body
         readonly List<Transform> clothes = new List<Transform>(); Transform cape;

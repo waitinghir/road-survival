@@ -47,7 +47,7 @@ namespace RoadLife.App
             if (p.wide) { m.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32; m.SetIndices(Read<int>(p.at[4], p.tris, 4), MeshTopology.Triangles, 0); } else m.SetIndices(Read<ushort>(p.at[4], p.tris, 2), MeshTopology.Triangles, 0);
             return m;
         }
-        static Mesh SolidOf(Model m, Node n) { if (n.SolidMesh) return n.SolidMesh; var o = Unpack(n.solid, m.name); if (o && (m.name == "you" || m.name == "kid" || n.name == "baby")) Cute(o, n.name); return n.SolidMesh = o; }
+        static Mesh SolidOf(Model m, Node n) { if (n.SolidMesh) return n.SolidMesh; var o = Unpack(n.solid, m.name); if (o && (m.name == "you" || m.name.StartsWith("kid") || n.name == "baby")) Cute(o, n.name); return n.SolidMesh = o; }
         // larger eyes with a second light in them, rounder cheeks
         static void Cute(Mesh m, string part)
         {
