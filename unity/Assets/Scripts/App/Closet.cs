@@ -34,14 +34,16 @@ namespace RoadLife.App
             if (it) return it; it = new GameObject("Mirror").AddComponent<Mirror>(); it.transform.position = Spot; var c = it.cam = new GameObject("lens").AddComponent<Camera>(); c.transform.SetParent(it.transform, false);
             c.enabled = false; c.cullingMask = 1 << Layer; c.clearFlags = CameraClearFlags.SolidColor; c.allowHDR = false; c.nearClipPlane = .1f; c.farClipPlane = 30; c.fieldOfView = 20; return it;
         }
-        static void Mine(Transform t) { foreach (var x in t.GetComponentsInChildren<Transform>(true)) x.gameObject.layer = Layer; }
+        public static Transform Stage(string name) => Models.Group(Get().transform, name); // for something else to be played here; the mirror is closed then
+        public static void Take(RenderTexture to, Vector3 from, Vector3 at, float lens) { var m = Get(); float was = m.cam.fieldOfView; m.cam.fieldOfView = lens; m.cam.farClipPlane = 60; m.Take(to, Color.black, from, at); m.cam.fieldOfView = was; m.cam.farClipPlane = 30; }
+        public static void Mine(Transform t) { foreach (var x in t.GetComponentsInChildren<Transform>(true)) x.gameObject.layer = Layer; }
         // the street lies on a ball that follows the player: while this picture is taken the ball is under the stage, and hardly round
         void Take(RenderTexture to, Color back, Vector3 from, Vector3 at)
         {
             var ball = Shader.GetGlobalVector("_Ball"); float focus = Shader.GetGlobalFloat("_Focus"), fog = Shader.GetGlobalFloat("_Fog"), grow = Shader.GetGlobalFloat("_Grow"); Shader.SetGlobalVector("_Ball", new Vector4(Spot.x, Spot.z, 5000, 0)); Shader.SetGlobalFloat("_Focus", 0); Shader.SetGlobalFloat("_Fog", 0); Shader.SetGlobalFloat("_Grow", 99);
             var sun = FindFirstObjectByType<Light>(); var was = sun ? sun.transform.rotation : default; if (sun) sun.transform.rotation = Quaternion.LookRotation(-new Vector3(.5f, .8f, -.75f));
             // the street may be drawn with fewer dots than the screen has, and its shadow map covers the whole street: neither is good enough this close
-            var urp = UnityEngine.Rendering.Universal.UniversalRenderPipeline.asset; float scale = urp.renderScale, reach = urp.shadowDistance; urp.renderScale = 1; urp.shadowDistance = Mathf.Max(from.magnitude, 1) + 3;
+            var urp = UnityEngine.Rendering.Universal.UniversalRenderPipeline.asset; float scale = urp.renderScale, reach = urp.shadowDistance; urp.renderScale = 1; urp.shadowDistance = Mathf.Max((from - at).magnitude, 1) + 3;
             cam.backgroundColor = back; cam.targetTexture = to; cam.transform.position = Spot + from; cam.transform.LookAt(Spot + at); cam.Render(); cam.targetTexture = null; urp.renderScale = scale; urp.shadowDistance = reach;
             if (sun) sun.transform.rotation = was; Shader.SetGlobalVector("_Ball", ball); Shader.SetGlobalFloat("_Focus", focus); Shader.SetGlobalFloat("_Fog", fog); Shader.SetGlobalFloat("_Grow", grow);
         }

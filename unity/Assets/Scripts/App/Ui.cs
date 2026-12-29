@@ -153,16 +153,11 @@ namespace RoadLife.App
         // something new is waiting here
         public static void Dot(Transform p) { var o = Panel(p, "news", Paper, 9, false); o.rectTransform.Pin(1, 1, 5, 5, 18, 18); Panel(o.transform, "dot", Models.Goal, 6, false).rectTransform.Fill(3, 3, 3, 3); }
         public static readonly Color Coins = Models.Hex("fdf8ec");
-        // a gift box that opens: the lid flies off, and the new thing to wear and a hint come up out of it
-        public static void Present(Transform p, int now, Texture thing, Action open)
+        // one more hint than before: the coin you know from the game, and what it is good for
+        public static void OneMore(Transform p, int now, string what)
         {
-            var area = Rect(p, "present").Size(-1, 196); var a = area.gameObject.AddComponent<Unwrap>(); a.Open = open; a.Now = now; Color box = Models.Goal, dark = new Color(box.r * .8f, box.g * .8f, box.b * .8f), band = Coins;
-            var coin = Rect(area, "coin"); coin.Pin(.5f, 0, 0, 0, 84, 90); Panel(coin, "edge", new Color(band.r * .8f, band.g * .78f, band.b * .72f), 42, false).rectTransform.Pin(.5f, 0, 0, 0, 84, 84); var face = Panel(coin, "face", band, 42, false); face.rectTransform.Pin(.5f, 0, 0, 6, 84, 84); a.Says = Label(face.transform, "", 18, Ink, true, TextAnchor.MiddleCenter); a.Says.rectTransform.Fill(); a.Coin = coin;
-            var big = Rect(area, "thing"); big.Pin(.5f, 0, 0, 0, 108, 114); Panel(big, "edge", new Color(band.r * .8f, band.g * .78f, band.b * .72f), 54, false).rectTransform.Pin(.5f, 0, 0, 0, 108, 108); var front = Panel(big, "face", band, 54, false); front.rectTransform.Pin(.5f, 0, 0, 6, 108, 108); var pic = Rect(front.transform, "picture").gameObject.AddComponent<RawImage>(); pic.texture = thing; pic.raycastTarget = false; pic.rectTransform.Pin(.5f, .5f, 0, 0, 78, 78); a.Thing = big;
-            var body = Panel(area, "body", box, 8, false).rectTransform; body.Pin(.5f, 0, 0, 0, 112, 74); Panel(body, "band", band, 0, false).rectTransform.Pin(.5f, 0, 0, 0, 18, 74); a.Body = body;
-            var lid = Rect(area, "lid"); lid.Pin(.5f, 0, 0, 66, 128, 26); lid.pivot = new Vector2(.5f, .5f); lid.anchoredPosition = new Vector2(0, 79); a.Lid = lid; a.Fade = lid.gameObject.AddComponent<CanvasGroup>();
-            foreach (float s in new[] { -1f, 1f }) { var bow = Panel(lid, "bow", band, 9, false).rectTransform; bow.Pin(.5f, 1, s * 14, 12, 30, 18); bow.localRotation = Quaternion.Euler(0, 0, s * 24); }
-            Panel(lid, "top", dark, 7, false).rectTransform.Fill(); Panel(lid, "band", band, 0, false).rectTransform.Pin(.5f, 0, 0, 0, 18, 26);
+            var row = Panel(p, "hint-gift", Plain, 14, false).transform; Flow(row, false, 14, new RectOffset(14, 14, 10, 12)); var coin = Rect(row, "coin").Size(74, 80); Panel(coin, "edge", new Color(Coins.r * .8f, Coins.g * .78f, Coins.b * .72f), 37, false).rectTransform.Pin(.5f, 0, 0, 0, 74, 74); var face = Panel(coin, "face", Coins, 37, false); face.rectTransform.Pin(.5f, 0, 0, 6, 74, 74);
+            var says = Label(face.transform, "", 16, Ink, true, TextAnchor.MiddleCenter); says.rectTransform.Fill(); var c = coin.gameObject.AddComponent<CountUp>(); c.Says = says; c.Now = now; var text = Col(row, "text", 2); text.Size(-1, -1); Label(text, "再送你 1 個提示", 18, Ink, true); Label(text, what, 14, Soft);
         }
         public static Button IconButton(Transform p, string name, string icon, Color back, Action go)
         {
@@ -213,19 +208,10 @@ namespace RoadLife.App
         void Update() { t += Time.deltaTime; float k = Mathf.Clamp01((t - Wait) / .24f); if (k > 0 && Then != null) { Then(); Then = null; } transform.localScale = Vector3.one * (k <= 0 ? 0 : 1 + 2.6f * Mathf.Pow(k - 1, 3) + 1.6f * Mathf.Pow(k - 1, 2)); }
     }
 
-    public class Unwrap : MonoBehaviour
+    public class CountUp : MonoBehaviour
     {
-        public Action Open; public int Now; public Text Says; public RectTransform Coin, Thing, Body, Lid; public CanvasGroup Fade; float t;
-        void Start() => Update();
-        void Update()
-        {
-            t += Time.deltaTime; float shake = t < .5f ? Mathf.Sin(t * 45) * 4 * Mathf.Clamp01(t * 4) : 0, o = Mathf.Clamp01((t - .5f) / .55f), up = Mathf.Clamp01((t - .55f) / .5f), e = 1 + 2.6f * Mathf.Pow(up - 1, 3) + 1.6f * Mathf.Pow(up - 1, 2);
-            if (t > .5f && Open != null) { Open(); Open = null; }
-            Body.localRotation = Quaternion.Euler(0, 0, shake); Lid.localRotation = Quaternion.Euler(0, 0, shake - o * 70); Lid.anchoredPosition = new Vector2(o * 110, 79 + Mathf.Sin(o * 2.4f) * 70); Fade.alpha = 1 - Mathf.Clamp01((o - .55f) / .45f);
-            Coin.anchoredPosition = new Vector2(Mathf.LerpUnclamped(0, 62, e), Mathf.LerpUnclamped(0, 88, e)); Thing.anchoredPosition = new Vector2(Mathf.LerpUnclamped(0, -46, e), Mathf.LerpUnclamped(0, 80, e)); Thing.localScale = Vector3.one * Mathf.LerpUnclamped(.6f, 1, e); Thing.gameObject.SetActive(up > 0); Coin.localScale = Vector3.one * Mathf.LerpUnclamped(.6f, 1, e); Coin.gameObject.SetActive(up > 0);
-            // one more than before
-            float count = Mathf.Clamp01((t - 1.35f) / .3f); Says.text = $"提示\n<size=15>剩 {(count > 0 ? Now : Now - 1)} 個</size>"; Says.transform.localScale = Vector3.one * (1 + Mathf.Sin(count * Mathf.PI) * .25f);
-        }
+        public int Now; public Text Says; float t; void Start() => Update();
+        void Update() { t += Time.deltaTime; float k = Mathf.Clamp01((t - .6f) / .35f); Says.text = $"提示\n<size=13>剩 {(k > 0 ? Now : Now - 1)} 個</size>"; transform.localScale = Vector3.one * (1 + Mathf.Sin(k * Mathf.PI) * .2f); }
     }
 
     // Unity breaks Chinese lines anywhere; this takes one character along when a line would begin with a full stop or a closing bracket.

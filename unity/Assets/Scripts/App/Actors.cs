@@ -19,6 +19,8 @@ namespace RoadLife.App
             foreach (var w in outfit) { var t = Models.Make(p[w.Head ? "head" : "body"], w.Model); if (w.Id == "cape") { t.localPosition = new Vector3(0, .47f, 0); cape = t; } clothes.Add(t); }
         }
 
+        public Transform Wearing(Closet.Wear w) => clothes.Find(c => c && c.name == w.Model);
+
         public struct Act { public Vector3 At; public float Yaw, LookAt, Step, Won, Hit, Dt; public bool Moved, Pushing, Hold, Risk, Bored, HoldsRope; }
         static float Ease(float dt, float speed) => 1 - Mathf.Exp(-dt * speed);
         static Quaternion Turn(float x, float y, float z) => Quaternion.Euler(x * Mathf.Rad2Deg, y * Mathf.Rad2Deg, z * Mathf.Rad2Deg);

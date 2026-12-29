@@ -259,13 +259,29 @@ namespace RoadLife.App
             if (!string.IsNullOrEmpty(Def.fact)) { var f = Ui.Panel(c, "fact", Ui.Plain, 14, false).transform; Ui.Flow(f, true, 0, new RectOffset(14, 14, 11, 12)); Ui.Label(f, Def.fact, 14, Ui.Soft); }
             if (at >= 0) Progress(c, at, -1); if (gift) Ui.Button(c, "open-gift", "打開禮物", () => Present(n, st, at, next), true, 56); else Onward(c, n, st, at, next);
         }
-        // every fifth level: a box you open yourself, with a hint in it that looks like the button it belongs to
-        void Present(int n, int st, int at, LevelData next)
+        // every fifth level: a box you open yourself, with something new to wear in it, and a hint
+        public void Present(int n, int st, int at, LevelData next)
         {
-            var c = Sheet(true); int now = Save.Data.hints; var w = Closet.From(Def); Closet.Put(w); Closet.See(w); Save.Write();
-            Ui.Present(c, now, Mirror.Picture(w, Ui.Coins), () => { Sound.Unlock(); Board.Dress(true); }); Ui.Label(c, $"新造型：{w.Name}！", 24, Ui.Ink, true, TextAnchor.MiddleCenter);
-            Ui.Label(c, $"已經幫你穿上了，首頁的「換裝」可以換。\n再送 1 個提示：卡住時按它，會帶你走 {GuideSteps} 步。", 15, Ui.Ink, false, TextAnchor.MiddleCenter); Onward(c, n, st, at, next);
+            var w = Closet.From(Def); var before = Closet.Outfit.ToList(); Closet.Put(w); Closet.See(w); Save.Write(); Board.Dress(); Unpack(w, before, c => { Ui.OneMore(c, Save.Data.hints, $"卡住時按「提示」，\n會帶你走 {GuideSteps} 步。"); Onward(c, n, st, at, next); });
         }
+        Party party;
+        void Unpack(Closet.Wear w, List<Closet.Wear> before, Action<Transform> rest)
+        {
+            Close(); before.Remove(w); var after = before.Where(o => o.Head != w.Head).Append(w).ToList(); var mine = sheet = Ui.Rect(page, "sheet").Fill(); var glass = Ui.Rect(sheet, "party").Fill().gameObject.AddComponent<RawImage>(); party = Party.Open(glass, Cam.pixelWidth, Cam.pixelHeight, before, after, w); var p = party;
+            var title = Ui.Shout(sheet, "送你禮物！", Models.Hex("1f6158")); title.GetComponent<Pop>().Wait = .5f;
+            var tag = Ui.Bubble(sheet, "點一下打開", Models.Hex("1f6158"), Color.white); tag.rectTransform.anchorMin = tag.rectTransform.anchorMax = new Vector2(.5f, .17f); tag.GetComponent<Pop>().Wait = 1; Ui.Flip(tag, true); var white = Ui.Panel(sheet, "white", new Color(1, .97f, .88f, 0), 0, false); white.rectTransform.Fill(); flash = white;
+            var hand = Ui.Panel(sheet, "unwrap", new Color(0, 0, 0, 0)); hand.rectTransform.Fill(); var b = hand.gameObject.AddComponent<Button>(); b.targetGraphic = hand; b.transition = Selectable.Transition.None; b.navigation = new Navigation { mode = Navigation.Mode.None }; // anywhere will do
+            b.onClick.AddListener(() => { p.Tap(); if (tag && p.Tapped) Destroy(tag.gameObject); });
+            p.Opened = () => { Sound.Burst(); white.color = new Color(1, .97f, .88f, .95f); Destroy(title.gameObject); title = Ui.Shout(sheet, w.Name + "！", Models.Hex("1f6158")); title.anchorMin = title.anchorMax = new Vector2(.5f, .87f); title.GetComponent<Pop>().Wait = .4f; };
+            p.Worn = () => Sound.Worn();
+            p.Ready = () =>
+            {
+                var c = Card(mine); c.gameObject.AddComponent<Rise>(); int have = Closet.All.Count(Closet.Owned); Ui.Label(c, $"穿上新造型了！收集到 {have}／{Closet.All.Length} 件", 20, Ui.Ink, true, TextAnchor.MiddleCenter); Ui.Label(c, "想換的時候，到首頁按「換裝」。", 15, Ui.Soft, false, TextAnchor.MiddleCenter);
+                rest(c);
+            };
+        }
+        // for trying it out: open every gift again, one after the other. Nothing is given
+        int again; void Rehearse() { var w = Closet.All[again++ % Closet.All.Length]; Unpack(w, Closet.Outfit.ToList(), c => { Ui.Button(c, "more", "再拆下一個", Rehearse, true, 56); Ui.Button(c, "enough", "回設定", Settings); }); }
         void Onward(Transform c, int n, int st, int at, LevelData next)
         {
             if (next != null) Ui.Button(c, "next", (Library.At(next) >= 0 && Library.Hard(next) ? "挑戰關：" : Library.At(next) < at ? "回到跳過的：" : "下一關：") + next.name, () => Play(next), true, 56);
@@ -355,6 +371,7 @@ namespace RoadLife.App
             t = Ui.Button(c, "sound", sound(), () => { d.muted = !d.muted; t.text = sound(); Save.Write(); }).GetComponentInChildren<Text>();
             Ui.Rect(c, "gap").Size(-1, 8); Ui.Label(c, "原型測試用", 17, Ui.Ink, true); Ui.Label(c, "正式版不會有這些按鈕。", 14, Ui.Soft);
             Ui.Button(c, "all", d.all ? "改回照順序打開關卡" : "打開全部關卡", () => { d.all = !d.all; Save.Write(); Settings(); }); Ui.Button(c, "hints", $"提示加到 10 個（現在 {d.hints} 個）", () => { d.hints = 10; Save.Write(); Settings(); });
+            Ui.Button(c, "rehearse", "看拆禮物的畫面（不會多送）", Rehearse);
             Ui.Button(c, "reset", "清除所有進度", () =>
             {
                 var s = Sheet(); Ui.Label(s, "清除所有進度？", 24, Ui.Ink, true); Ui.Label(s, "每一關的紀錄都會刪掉，不能復原。", 16, Ui.Ink);
@@ -408,6 +425,7 @@ namespace RoadLife.App
             if (!title && fly < 1) fly = Mathf.Min(1, fly + Mathf.Min(Time.deltaTime, .05f) / 2.9f * (hurry ? 1.8f : 1)); if (!title && !greeted && fly >= 1 && Landed && State.Steps == 0 && !sheet) { greeted = true; Board.Greet(); } float a = title ? 0 : fly; isle.Cloud(a);
             if (!title && Mathf.Abs(Cam.aspect - aspect) > .001f && Board.L != null) Frame(frame.x, frame.y); // the window changed shape
             if (first > 0) { isle.Cloud(first > 3 ? .4f : a); Cam.cullingMask = ~(1 << Isle.Layer | 1 << Mirror.Layer); Board.MoveCamera(Cam); if (--first == 0) Destroy(cover.gameObject); return; }
+            if (party) { Cam.cullingMask = 1 << 5; party.Card = party.Showing && card ? Mathf.Clamp(card.rect.height / screen.y, 0, .6f) : 0; return; } // the street isn't seen now
             if (Isle.Above(a))
             {
                 Cam.cullingMask = 1 << Isle.Layer | 1 << 1 | 1 << 5; isle.Pose(Cam, a, stop, card ? Mathf.Clamp(card.rect.height / screen.y, .1f, .6f) : .3f, i => { int k = (shown == null ? 0 : Lap(shown)) * Isle.Count + i; return k < Library.Road.Length && Library.Solved(Library.Road[k]); });

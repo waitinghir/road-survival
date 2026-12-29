@@ -121,6 +121,38 @@ namespace RoadLife.App
                 }
                 return this;
             }
+            // a triangle that faces the way its corners do
+            void Face(int a, int b, int d) { bool ok = Vector3.Dot(Vector3.Cross(v[b] - v[a], v[d] - v[a]), n[a] + n[b] + n[d]) >= 0; t.Add(a); t.Add(ok ? b : d); t.Add(ok ? d : b); }
+            void Grid(int from, int rows, int cols) { for (int y = 0; y < rows; y++) for (int x = 0; x < cols; x++) { int p = from + y * (cols + 1) + x, q = p + cols + 1; Face(p, p + 1, q); Face(q, p + 1, q + 1); } }
+            // a box with soft edges, like something pressed out of clay
+            public Kit Block(Color col, Vector3 at, Vector3 size, float r, float e = 0)
+            {
+                const int A = 16, B = 9; int i = v.Count; var h = size / 2 - Vector3.one * r;
+                for (int row = -1; row <= B + 1; row++) for (int x = 0; x <= A; x++)
+                {
+                    int y = Mathf.Clamp(row, 0, B); bool cap = y != row; // the flat top and bottom run to one point in the middle
+                    float a = (x + .5f) * Mathf.PI * 2 / A, b = y * Mathf.PI / B, s = Mathf.Max(0, Mathf.Sin(b)); var d = new Vector3(s * Mathf.Cos(a), Mathf.Cos(b), s * Mathf.Sin(a));
+                    v.Add(at + new Vector3(cap ? 0 : Mathf.Sign(Mathf.Cos(a)) * h.x, y * 2 < B ? h.y : -h.y, cap ? 0 : Mathf.Sign(Mathf.Sin(a)) * h.z) + d * r); n.Add(d); u.Add(new Vector3(0, 0, e)); c.Add(col);
+                }
+                Grid(i, B + 2, A); return this;
+            }
+            // a round slab with a soft rim; at is the middle of its underside
+            public Kit Lathe(Color col, Vector3 at, float radius, float tall, float r, float e = 0)
+            {
+                const int A = 72; var line = new List<(float x, float y, float nx, float ny)> { (0, tall, 0, 1) }; for (int k = 0; k <= 5; k++) { float b = k * Mathf.PI / 10; line.Add((radius - r + Mathf.Sin(b) * r, tall - r + Mathf.Cos(b) * r, Mathf.Sin(b), Mathf.Cos(b))); } line.Add((radius, 0, 1, 0));
+                int i = v.Count; foreach (var (x, y, nx, ny) in line) for (int k = 0; k <= A; k++) { float a = k * Mathf.PI * 2 / A; v.Add(at + new Vector3(Mathf.Cos(a) * x, y, Mathf.Sin(a) * x)); n.Add(new Vector3(Mathf.Cos(a) * nx, ny, Mathf.Sin(a) * nx)); u.Add(new Vector3(0, 0, e)); c.Add(col); }
+                Grid(i, line.Count - 1, A); return this;
+            }
+            // a ring standing up, wider than it is tall: one loop of a bow
+            public Kit Ring(Color col, float wide, float tall, float r, float e = 0)
+            {
+                const int A = 28, B = 10; int i = v.Count; for (int y = 0; y <= A; y++) for (int x = 0; x <= B; x++)
+                {
+                    float a = y * Mathf.PI * 2 / A, b = x * Mathf.PI * 2 / B; var o = new Vector3(Mathf.Cos(a) / wide, Mathf.Sin(a) / tall, 0).normalized; var d = o * Mathf.Cos(b) + Vector3.forward * Mathf.Sin(b);
+                    v.Add(new Vector3(Mathf.Cos(a) * wide, Mathf.Sin(a) * tall, 0) + d * r); n.Add(d); u.Add(new Vector3(0, 0, e)); c.Add(col);
+                }
+                Grid(i, A, B); return this;
+            }
             // little flowers on the upper side of a bush
             public Kit Flowers(string name, Vector3 at, float yaw, float s, int seed)
             {

@@ -66,6 +66,15 @@ namespace RoadLife.App
             r["paper"] = () => { var s = new Synth(.8f, 1.35f); for (int i = 0; i < 2; i++) s.Voice(320, 90, .09f, W.Triangle, .22f, i * .12f).Air(2400, 700, .16f, .22f, i * .12f); return s; };
             for (int i = 0; i < 3; i++) { int k = i; r["star" + k] = () => Box(Box(new Synth(1.8f, 1), new[] { 72, 76, 79 }[k], 0, .16f, 1.3f), new[] { 84, 88, 91 }[k], .05f, .07f, 1.2f).Air(5200, 7800, .16f, .035f, up: .03f); }
             r["unlock"] = () => { var s = new Synth(2, 0.8f); for (int i = 0; i < 4; i++) Box(s, new[] { 72, 76, 79, 84 }[i], i * .09f, .12f); return s; };
+            // a gift: it lands, something in it wants out, it bursts open, and the new thing sits
+            r["thud"] = () => new Synth(.6f, 1.2f).Voice(190, 70, .16f, vol: .3f).Air(700, 220, .1f, .3f, low: true).Voice(1050, 800, .05f, W.Triangle, .04f, .02f);
+            r["drum"] = () => { var s = new Synth(1f, 1.1f).Air(300, 3600, .8f, .12f, up: .72f, q: 1.4f); for (int i = 0; i < 15; i++) { float k = i / 14f, at = .8f * (1 - Mathf.Pow(1 - k, .8f)) * .97f; s.Voice(210 + k * 260, 130 + k * 160, .06f, W.Triangle, .07f + k * .13f, at).Air(1700, 900, .035f, .05f + k * .1f, at); } return s; };
+            r["burst"] = () =>
+            {
+                var s = new Synth(3.2f, .8f).Voice(240, 60, .25f, vol: .4f).Air(2600, 400, .3f, .45f).Air(5200, 8200, .9f, .05f, .05f, .06f); foreach (var (n, t, l) in new[] { (67, .06f, .5f), (72, .18f, .5f), (76, .3f, .5f), (79, .42f, .9f), (76, .66f, .4f), (79, .78f, 1.6f) }) { Box(s, n, t, .13f, l + .5f); Box(s, n + 12, t + .006f, .06f, l); }
+                foreach (int n in new[] { 48, 55, 60, 64 }) s.Voice(Synth.Hz(n), Synth.Hz(n), 1.3f, W.Triangle, .07f, .78f, .02f, echo: .4f); for (int i = 0; i < 7; i++) Box(s, new[] { 84, 88, 91, 96, 91, 96, 100 }[i], 1f + i * .09f, .04f, .9f); return s;
+            };
+            r["worn"] = () => { var s = new Synth(2f, .95f).Voice(260, 880, .13f, W.Triangle, .16f, wob: 20, wobHz: 24); for (int i = 0; i < 5; i++) Box(s, new[] { 72, 76, 79, 84, 88 }[i], .08f + i * .06f, .11f, 1.1f); return Quack(Quack(s, .5f, .1f, 1.4f), .66f, .12f, 1.6f); };
             // the whole tune. A better walk gets a fuller band
             for (int i = 1; i < 4; i++)
             {
@@ -112,6 +121,10 @@ namespace RoadLife.App
         public void Lose() => Say("lose");
         public void Win(int stars, bool metro, bool child) { Say(metro ? "chime" : "door"); Say("win" + stars, 1, 0, .3f); Say("paper", 1, 0, .55f); if (!metro) Say("hello", 1, .3f, .95f); if (child) Say("giggle", 1, 0, 1.75f); }
         public void Star(int i) => Say("star" + i);
+        public void Thud() => Say("thud");
+        public void Drum() => Say("drum");
+        public void Burst() => Say("burst");
+        public void Worn() => Say("worn");
         public void Unlock() => Say("unlock");
 
         // what the street sounds like when nothing happens. x: where the train is along its bridge, 0 straight ahead
