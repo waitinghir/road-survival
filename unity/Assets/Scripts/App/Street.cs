@@ -11,6 +11,7 @@ namespace RoadLife.App
     {
         const int Beyond = 20, Behind = 9; const float SW = Board.Pavement;
         readonly Level L; readonly Transform world; readonly List<Bounds> houses; readonly float side, begin, end; readonly Models.Kit floor = new Models.Kit(), small = new Models.Kit(); readonly Board board;
+        public const float Back = .26f; // the house fronts stand this far behind the edge of the pavement, so that no hood brushes an awning
         static Color C(string h) => Models.Hex(h);
         static float Hash(float a, float b) { float v = Mathf.Sin(a * 127.1f + b * 311.7f) * 43758.5453f; return v - Mathf.Floor(v); }
         static T Pick<T>(T[] a, float h) => a[Mathf.Min(a.Length - 1, (int)(h * a.Length))];
@@ -62,7 +63,7 @@ namespace RoadLife.App
                 bool way = t == '.'; floor.Box(C(way ? "a09a90" : "8d8371"), at + Vector3.up * SW / 2, new Vector3(1, SW, 1), way ? .4f : .3f);
                 if (!way) { string bush = "bush" + (x * 3 + y & 3); small.Add(bush, at + Vector3.up * SW, Hash(x, y) * 360, .95f); if (inside) { small.Flowers(bush, at + Vector3.up * SW, Hash(x, y) * 360, .95f, x * 3 + y); Bushes.Add(at); } } Kerb(i, y, at, inside); return;
             }
-            if (rows[y] == Row.Wall && t == '#') { floor.Box(C("a09a90"), at + Vector3.up * (SW - .02f) / 2, new Vector3(1, SW - .02f, 1), .3f); return; }
+            if (rows[y] == Row.Wall && t == '#') { floor.Box(C("a09a90"), at + Vector3.up * (SW - .02f) / 2, new Vector3(1, SW - .02f, 1), .3f); foreach (int b in new[] { -1, 1 }) floor.Box(C("a8a196"), at + new Vector3(-s * (.5f - Back / 2), SW - .025f, b * .25f), new Vector3(Back + .02f, .05f, .488f), .4f); return; }
             // pavement: four slabs to a cell
             floor.Box(C("a09a90"), at + Vector3.up * (SW - .02f) / 2, new Vector3(1, SW - .02f, 1), .4f);
             foreach (int a in new[] { -1, 1 }) foreach (int b in new[] { -1, 1 }) floor.Box(C(Pick(new[] { "b3aca1", "aba59b", "b9b2a7" }, Hash(x * 2 + a, y * 2 + b))), at + new Vector3(a * .25f, SW - .025f, b * .25f), new Vector3(.488f, .05f, .488f), .4f);
@@ -89,7 +90,7 @@ namespace RoadLife.App
         // neighbouring lots become one building of one to three cells
         void Houses(int y, int s)
         {
-            float front = X(y) - s * .5f; string[] order = { "noodle", "house", "tools", "moto", "closed" }; int count = Mathf.Abs(L.Data.id) % 5, low = L.Data.id % 4;
+            float front = X(y) - s * (.5f - Back); string[] order = { "noodle", "house", "tools", "moto", "closed" }; int count = Mathf.Abs(L.Data.id) % 5, low = L.Data.id % 4;
             bool inside(int i) => i >= 0 && i < L.W; bool free(int i) => i < L.W + Beyond && !(inside(i) ? rows[y] != Row.Wall || L.Tiles[MapX(i), y] != '#' : Crossing(Z(i)) || Mathf.Abs(Z(i) - Bridge) < 1.2f);
             // a doorway or an empty shop front in this row must not be hidden by the building in front of it
             bool open(int i) => inside(i) && "PGr".IndexOf(L.Tiles[MapX(i), y]) >= 0; bool flat(int i) => i > -4 && i < L.W + 5 && s != side || open(i + 1) || open(i + 2) || open(i + 3);
@@ -100,7 +101,8 @@ namespace RoadLife.App
                 float z = Z(i) + (n - 1) / 2f, h; string name; float r = Hash(i + 40, y + L.Data.id);
                 if (f) { low = (low + 1 + (int)(r * 2.99f)) % 4; name = low == 0 ? $"low-roof{(n > 1 ? (int)(r * 4.99f) : 3 + (int)(r * 1.99f))}-{n}" : $"low-{new[] { "", "plot", "tin", "yard" }[low]}-{n}"; h = .5f; }
                 else { int tall = r < .5f ? 0 : 1; string kind = n < 2 ? (r < .4f ? "house" : "closed") : order[count++ % 5]; name = $"shop-{kind}-{n}-{tall}"; h = tall == 0 ? 2 : 2.76f; }
-                Stand(name, new Vector3(front, 0, z), -s * 90); houses.Add(new Bounds(new Vector3(front + s * 1, h / 2, z), new Vector3(1.6f, h, n))); i += n;
+                // a head leans back up the street: the shop behind a doorway leaves some room for it
+                float gap = open(i - 1) ? .36f : 0; z += gap / 2; Stand(name, new Vector3(front, 0, z), -s * 90).localScale = new Vector3((n - gap) / n, 1, 1); houses.Add(new Bounds(new Vector3(front + s * 1, h / 2, z), new Vector3(1.6f, h, n - gap))); i += n;
             }
         }
 

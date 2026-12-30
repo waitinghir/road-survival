@@ -8,8 +8,8 @@ namespace RoadLife.App
     {
         public readonly Transform T; readonly Dictionary<string, Transform> p = new Dictionary<string, Transform>(); readonly bool kid; readonly int no;
         public static float Viewer = 180; // the way to the camera
-        public float Face, Scare = 9, Glad; readonly MeshFilter lips; readonly Mesh dot; float look, lean, reach, fear;
-        public Duckling(Transform world, bool kid, int no) { this.kid = kid; this.no = no; T = Models.Make(world, kid ? "kid" + ((no - 1) % 3 + 1) : "you", true, p); p["happy"].gameObject.SetActive(false); lips = p["mouth"].GetComponent<MeshFilter>(); dot = lips.sharedMesh; T.localScale = Vector3.one * (kid ? 1.08f : 1.12f); }
+        public const float Size = 1.12f, Leap = .22f; public float Face, Scare = 9, Glad, Low = 1; readonly MeshFilter lips; readonly Mesh dot; float look, lean, reach, fear;
+        public Duckling(Transform world, bool kid, int no) { this.kid = kid; this.no = no; T = Models.Make(world, kid ? "kid" + ((no - 1) % 3 + 1) : "you", true, p); p["happy"].gameObject.SetActive(false); lips = p["mouth"].GetComponent<MeshFilter>(); dot = lips.sharedMesh; T.localScale = Vector3.one * (kid ? 1.08f : Size); }
 
         // hats turn with the head, the rest hangs on the body
         readonly List<Transform> clothes = new List<Transform>(); Transform cape;
@@ -35,7 +35,7 @@ namespace RoadLife.App
             float wantLean = going && a.Pushing ? .5f : risk ? -.16f : a.Hold && !won ? .1f : 0, wantReach = going && a.Pushing ? 1 : a.Hold && !won && !risk ? .8f : 0;
             lean = Mathf.Lerp(lean, wantLean, Ease(dt, wantLean > lean ? 26 : 9)); reach = Mathf.Lerp(reach, wantReach, Ease(dt, wantReach > reach ? 30 : 10)); fear = Mathf.Lerp(fear, risk ? 1 : 0, Ease(dt, risk ? 26 : 8));
 
-            Vector3 at = a.At + Vector3.up * at0; if (going) at.y += kid ? Mathf.Abs(Mathf.Sin(k * Mathf.PI * 2 + no)) * .07f : Mathf.Sin(k * Mathf.PI) * .2f; if (won) at.y += Mathf.Abs(Mathf.Sin(a.Won * 7 + no * 1.3f)) * .22f * Mathf.Max(.25f, 1 - a.Won / 2.6f); if (jump) at.y += Mathf.Sin(Scare / .42f * Mathf.PI) * .2f;
+            Vector3 at = a.At + Vector3.up * at0; if (going) at.y += kid ? Mathf.Abs(Mathf.Sin(k * Mathf.PI * 2 + no)) * .07f : Mathf.Sin(k * Mathf.PI) * .2f; if (won) at.y += Mathf.Abs(Mathf.Sin(a.Won * 7 + no * 1.3f)) * Leap * Low * Mathf.Clamp01(a.Won * 3) * Mathf.Max(.25f, 1 - a.Won / 2.6f); if (jump) at.y += Mathf.Sin(Scare / .42f * Mathf.PI) * .2f;
             if (a.Risk) at.x += (Mathf.FloorToInt(now / .042f) & 1) == 0 ? .012f : -.012f;
             T.localPosition = at; T.localRotation = Quaternion.Euler(kid ? 8 : 14, 0, 0) * Quaternion.Euler(0, Face, 0); // leans back a little, so the face shows from above
             float roll = going ? Mathf.Sin(k * Mathf.PI * (a.Pushing ? 4 : 2)) * (a.Pushing ? .05f : .1f) : Mathf.Sin(now * 2 + no) * (a.Bored ? .07f : .035f), squash = 1 + Mathf.Sin(now * 3.4f + no) * .028f + (going ? Mathf.Sin(k * Mathf.PI) * .08f : 0) - (going && k > .7f ? Mathf.Sin((k - .7f) / .3f * Mathf.PI) * .2f : 0) + (wave ? Mathf.Sin(Glad * 16) * .06f : 0);
@@ -61,7 +61,7 @@ namespace RoadLife.App
     {
         readonly Transform home, gran; readonly Transform[] doors = new Transform[2]; readonly Dictionary<string, Transform> p = new Dictionary<string, Transform>();
         Vector3 spot, baby; float viewer = 180; bool right, stairs, lift;
-        public bool HasGran => gran; public Vector3 GranTop => gran.position + Vector3.up * 1.25f;
+        public bool HasGran => gran; public Transform Gran => gran; public Vector3 GranTop => gran.position + Vector3.up * 1.25f;
         public Homecoming(Transform home, bool metro, bool pram)
         {
             this.home = home; stairs = metro && !pram; lift = metro && pram;
@@ -70,7 +70,7 @@ namespace RoadLife.App
         }
         // the two glass leaves of a lift slide apart
         static Vector3 Shut(int i, float open) => new Vector3((i == 0 ? 1 : -1) * (.155f + open * .27f), 0, -.1f - i * .012f);
-        public Vector3 Door => home.TransformPoint(new Vector3(0, Board.Pavement, .05f));
+        public Vector3 Door => home.TransformPoint(new Vector3(0, Board.Pavement, .22f));
         // spot: where grandma waits; baby: whom she bends down to; viewer: the way to the camera
         public void Meet(Vector3 spot, Vector3 baby, float viewer) { this.spot = spot; this.baby = baby; this.viewer = viewer; right = Vector3.Dot(Quaternion.Euler(0, viewer, 0) * Vector3.right, spot - baby) > 0; }
         public void Hide() { if (gran) gran.gameObject.SetActive(false); if (!stairs) for (int i = 0; i < 2; i++) if (lift) doors[i].localPosition = Shut(i, 0); else doors[i].localRotation = Quaternion.identity; }

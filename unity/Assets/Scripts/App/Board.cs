@@ -52,7 +52,7 @@ namespace RoadLife.App
             world = Models.Group(transform, "level"); marks = Models.Group(world, "marks");
             var sun = FindFirstObjectByType<Light>(); if (sun) sun.transform.rotation = Quaternion.LookRotation(-new Vector3(-side * .62f, .72f, -.5f));
             street = new Street(this, world, side, houses, lamps); Goal(goal); foreach (var g in lamps) if (g.axis == 'v') LampTop = g.red.parent.localPosition + Vector3.up * 1.75f;
-            foreach (var p in L.Parked) { var o = Models.Make(world, "scooter" + (p.At.X * 3 + p.At.Y * 5) % 8, false); o.localPosition = On(p.At); o.localRotation = Quaternion.Euler(0, Dir * 90 + (p.At.X * 37 + p.At.Y * 11) % 24 - 12, 0); }
+            foreach (var p in L.Parked) { var o = Models.Make(world, "scooter" + (p.At.X * 3 + p.At.Y * 5) % 8, false); o.localPosition = On(p.At); o.localRotation = Quaternion.Euler(0, Dir * 90 + (p.At.X * 37 + p.At.Y * 11) % 16 - 8, 0); o.localScale = Vector3.one * .92f; }
             foreach (var p in L.Pushables) { var parts = new Dictionary<string, Transform>(); things.Add(Models.Make(world, p.Kind == Kind.Stroller ? "stroller" : p.Kind == Kind.Sign ? "sign" : p.Kind == Kind.Bin ? "bin" : p.Kind == Kind.Cone ? "cone" : "plant", true, parts)); if (parts.TryGetValue("baby", out var child)) { baby = child; cot = child.localPosition; } }
             pram = L.Pushables.FindIndex(p => p.Kind == Kind.Stroller);
             foreach (var _ in L.Kids) { kids.Add(new Duckling(world, true, kids.Count + 1)); ropes.Add(Models.Make(world, "rope")); }
@@ -66,7 +66,7 @@ namespace RoadLife.App
         void Goal(Cell c)
         {
             var from = new[] { new Cell(1, 0), new Cell(-1, 0), new Cell(0, 1), new Cell(0, -1) }.First(d => ".rZ^".IndexOf(L.Tile(c + d)) >= 0);
-            Models.Mark(world, 6, On(c) + Vector3.up * .03f); bool metro = L.Data.goal == "捷運"; var home = Models.Make(world, metro ? L.HasStroller ? "lift" : "metro" : "home", false); home.localPosition = At(c.X - from.X * .5f, c.Y - from.Y * .5f); home.localRotation = Quaternion.Euler(0, Yaw(from.X, from.Y), 0);
+            Models.Mark(world, 6, On(c) + Vector3.up * .03f); bool metro = L.Data.goal == "捷運"; var home = Models.Make(world, metro ? L.HasStroller ? "lift" : "metro" : "home", false); float back = .5f + (metro ? .3f : Street.Back); home.localPosition = At(c.X - from.X * back, c.Y - from.Y * back); home.localRotation = Quaternion.Euler(0, Yaw(from.X, from.Y), 0);
             // the cat of the street sleeps where an exit now stands: then it lies on the roof
             if (metro && street.Cat && (street.Cat.localPosition - home.localPosition).magnitude < 1.6f) street.Cat.localPosition = home.localPosition + home.localRotation * new Vector3(.42f, Pavement + (L.HasStroller ? 1.35f : 1.285f), -.42f);
             var out_ = home.localRotation * Vector3.forward; doorSide = Mathf.Abs(out_.x) > .5f ? -Mathf.Sign(out_.x) : 0; welcome = new Homecoming(home, metro, L.HasStroller); GoalTop = home.localPosition + home.localRotation * new Vector3(0, 1.75f, -.1f);
@@ -84,12 +84,18 @@ namespace RoadLife.App
             }
             return true;
         }
+        // what stands within so much of the goal
+        public Walls Around(float r) => new Walls(world, new Bounds(On(goal) + Vector3.up * 1.4f, new Vector3(r * 2, 2, r * 2)));
         void Meet()
         {
             if (met) return; met = true; // the sum takes a while
             var me = On(now.Player); var pram = L.HasStroller ? On(now.Pushables.Find(p => p.Kind == Kind.Stroller).At) : (Vector3?)null; var heart = pram ?? me; bool gran = welcome.HasGran; var kin = now.Kids.Select(On).ToList();
             var spots = new List<Vector3>(); for (float x = -1.6f; x < 1.7f; x += .16f) for (float z = -1.6f; z < 1.7f; z += .16f) { var p = heart + new Vector3(x, 0, z); if (Free(p, .22f) && kin.All(k => (k - p).magnitude > .55f)) spots.Add(p); }
             var yous = spots.Where(p => (p - me).magnitude < 1.2f && (pram == null || (p - heart).magnitude > .7f)).Append(me).ToList(); var grans = gran ? spots.Where(p => (p - heart).magnitude > .7f).Append(welcome.Door).ToList() : new List<Vector3> { heart };
+            // nobody jumps up into an awning or the front of the station
+            var walls = Around(2.6f); var mine = Walls.Eggs(you.T).Select(e => { if (e.Name == "head") e.M *= Matrix4x4.Scale(new Vector3(1.32f, 1.2f, 1.32f)); return e; }).ToList(); /* room for any hat */ var hers = gran ? Walls.Eggs(welcome.Gran) : null; var known = new Dictionary<(Vector3, bool), float>();
+            float deep(List<Walls.Egg> eggs, Vector3 p, float up, float size, float tilt) { var m = Matrix4x4.TRS(p + Vector3.up * up, Quaternion.Euler(tilt, 0, 0) * Quaternion.Euler(0, 180, 0), Vector3.one * size); return eggs.Max(e => walls.Into(e, m, out _)); }
+            float stuck(Vector3 p, bool me_) => known.TryGetValue((p, me_), out float v) ? v : known[(p, me_)] = me_ ? Mathf.Max(deep(mine, p, 0, Duckling.Size, 14), deep(mine, p, Duckling.Leap, Duckling.Size, 14)) : deep(hers, p, 0, 1, 12);
             float best = 1e9f, basic = doorSide != 0 ? -doorSide * .55f : -side * .16f;
             foreach (float da in new[] { 0, -.22f, .22f, -.44f, .44f, -.66f, .66f })
             {
@@ -104,18 +110,21 @@ namespace RoadLife.App
                 float family = veil(heart) * 3; foreach (var k in kin) family += veil(k);
                 foreach (var y in yous)
                 {
-                    float c1 = family + veil(y) * 2 + Mathf.Abs(da) * .5f + (y - me).magnitude * .35f + (pram != null ? over(y, heart) * 10 : 0); foreach (var k in kin) c1 += over(y, k) * 2; if (c1 >= best) continue;
+                    float c1 = family + veil(y) * 2 + Mathf.Abs(da) * .5f + (y - me).magnitude * .35f + (pram != null ? over(y, heart) * 10 : 0) + stuck(y, true) * 40; foreach (var k in kin) c1 += over(y, k) * 2; if (c1 >= best) continue;
                     foreach (var g in grans)
                     {
-                        if (gran && (g - y).magnitude < .72f) continue; float c = c1; if (gran) { c += veil(g) + Mathf.Abs((g - heart).magnitude - .85f) * .8f + (g - welcome.Door).magnitude * .15f + over(g, y) * 4 + (pram != null ? over(g, heart) * 8 : 0) + (g == welcome.Door ? .6f : 0); foreach (var k in kin) c += over(g, k) * 6; }
+                        if (gran && (g - y).magnitude < .72f) continue; float c = c1; if (gran) { c += veil(g) + Mathf.Abs((g - heart).magnitude - .85f) * .8f + (g - welcome.Door).magnitude * .15f + over(g, y) * 4 + (pram != null ? over(g, heart) * 8 : 0) + (g == welcome.Door ? .6f : 0); if (c >= best) continue; c += stuck(g, false) * 40; foreach (var k in kin) c += over(g, k) * 6; }
                         if (c < best) { best = c; meetYou = y; meetGran = g; turn = a; }
                     }
                 }
             }
+            you.Low = 1; while (you.Low > .3f && deep(mine, meetYou, Duckling.Leap * you.Low, Duckling.Size, 14) > .02f) you.Low -= .2f; // little room above: jump lower
             // the middle of the family as the camera sees it, and how wide it is
             var all = new List<Vector3> { meetYou, heart }; if (gran) all.Add(meetGran); all.AddRange(kin); var across = new Vector3(Mathf.Cos(turn), 0, Mathf.Sin(turn)); var along = new Vector3(-across.z, 0, across.x); float x0 = all.Min(p => Vector3.Dot(p, across)), x1 = all.Max(p => Vector3.Dot(p, across)), z0 = all.Min(p => Vector3.Dot(p, along)), z1 = all.Max(p => Vector3.Dot(p, along));
             middle = across * (x0 + x1) / 2 + along * (z0 + z1) / 2; half = (x1 - x0) / 2; Duckling.Viewer = 180 - turn * Mathf.Rad2Deg; welcome.Meet(meetGran, heart, Duckling.Viewer);
         }
+        // for the Tour: everybody who must not stick in a wall
+        public IEnumerable<Transform> Folk { get { yield return you.T; foreach (var k in kids) yield return k.T; if (Pram) yield return Pram; if (welcome.HasGran && ended && now.Status == Status.Win && after > 1.2f) yield return welcome.Gran; } }
         public bool Gran(out Vector3 top) { bool on = welcome.HasGran && ended && now.Status == Status.Win && after > 1 && after < 2.8f; top = on ? welcome.GranTop : default; return on; }
         // what to name in the first steps: the pram, or else the nearest thing that can be pushed
         public bool Thing(out Vector3 top) { var o = Pram; if (!o && things.Count > 0) o = things.OrderBy(k => (k.position - you.T.position).sqrMagnitude).First(); top = o ? o.position + Vector3.up * 1.05f : default; return o; }

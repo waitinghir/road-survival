@@ -108,6 +108,20 @@ namespace RoadLife.App
                 Stop(null); yield break;
             }
 
+            // ROAD_CLIP=1 (or 212,303): walks every level and lists who sticks in a house, a station or a sign, and how deep; every hat gets its turn
+            var clip = Environment.GetEnvironmentVariable("ROAD_CLIP"); if (!string.IsNullOrEmpty(clip))
+            {
+                Save.Data.all = true; Size(585, 1266); Time.captureDeltaTime = .05f; int stuck = 0; foreach (var d in Library.Road.Concat(Library.Masters).Where(l => clip == "1" || clip.Split(',').Contains(l.id.ToString())))
+                {
+                    at = "clip " + d.id; A.Play(d); while (!A.Landed) yield return null; yield return null; var go = GameObject.Find("go"); if (go) yield return Tap("go"); var walls = A.Board.Around(99); int turn = 0; deep.Clear();
+                    IEnumerator watch(int frames, string when) { for (int i = 0; i < frames; i++) { Save.Data.wear.Clear(); if (turn % 6 > 0) Closet.Put(Closet.All.Where(w => w.Head).ElementAt(turn % 6 - 1)); A.Board.Dress(); turn++; yield return null; Stuck(walls, when, deep); } }
+                    foreach (char c in way[d.id]) { A.Act(c == '.' ? Move.Wait : c == 'U' ? Move.Up : c == 'D' ? Move.Down : c == 'L' ? Move.Left : Move.Right); yield return watch(5, "walk"); }
+                    Must(A.State.Status == Status.Win, "the solution doesn't win"); yield return watch(44, "home"); yield return Shot("clip-" + d.id, 0);
+                    foreach (var k in deep.OrderBy(k => k.Key)) { Debug.Log($"CLIP {d.id} {k.Key} {k.Value:0.000}"); if (k.Value > .11f) stuck++; }
+                }
+                Time.captureDeltaTime = 0; Debug.Log("CLIP_TOTAL " + stuck); Stop(stuck == 0 ? null : stuck + " stick in something"); yield break;
+            }
+
             // ROAD_LOOK=212,303: only pictures of these levels, for working on the look
             var look = Environment.GetEnvironmentVariable("ROAD_LOOK"); if (!string.IsNullOrEmpty(look))
             {
@@ -216,6 +230,12 @@ namespace RoadLife.App
         {
             var e = new PointerEventData(EventSystem.current) { position = new Vector2(rt.width * .5f, rt.height * .4f) }; var pad = Under(e); Must(pad && pad.GetComponent<SwipePad>(), "the board can't be swiped");
             ExecuteEvents.Execute(pad, e, ExecuteEvents.pointerDownHandler); e.position += way * rt.width * .12f; ExecuteEvents.Execute(pad, e, ExecuteEvents.dragHandler); ExecuteEvents.Execute(pad, e, ExecuteEvents.pointerUpHandler); yield return null;
+        }
+
+        readonly Dictionary<string, float> deep = new Dictionary<string, float>();
+        static void Stuck(Walls walls, string when, Dictionary<string, float> deep)
+        {
+            walls.Doors(); foreach (var who in A.Board.Folk) foreach (var egg in Walls.Eggs(who)) { float into = walls.Into(egg, who.localToWorldMatrix, out var what); if (into < .03f) continue; string key = $"{when} {who.name}/{egg.Name} in {what}"; if (!deep.TryGetValue(key, out float was) || into > was) deep[key] = into; }
         }
 
         // the swipe that means this move, found by asking the board
